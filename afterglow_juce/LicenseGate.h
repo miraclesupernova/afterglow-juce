@@ -27,7 +27,8 @@ class LicenseGate {
     void process(juce::AudioBuffer<Sample>& buffer, bool audioEnabled) noexcept {
         gain_.setTargetValue(audioEnabled ? 1.0F : 0.0F);
         if (!gain_.isSmoothing()) {
-            if (gain_.getCurrentValue() == 0.0F) {
+            // Settled, the gain is its target: silent exactly when audio is off.
+            if (!audioEnabled) {
                 buffer.clear();
             }
             return;

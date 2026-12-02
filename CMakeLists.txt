@@ -24,6 +24,7 @@ if(MSVC)
                            $<$<BOOL:${AFTERGLOW_WARNINGS_AS_ERRORS}>:/WX>)
 else()
     target_compile_options(afterglow_sdk_warnings INTERFACE -Wall -Wextra -Wpedantic -Wconversion -Wshadow
+                           -Wfloat-equal -Woverloaded-virtual
                            $<$<BOOL:${AFTERGLOW_WARNINGS_AS_ERRORS}>:-Werror>)
 endif()
 
