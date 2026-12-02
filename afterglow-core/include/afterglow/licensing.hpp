@@ -1,0 +1,212 @@
+/// @file licensing.hpp
+/// One product's licence on this device: the licence file, the client API and the state
+/// machine, joined. afterglow_juce's LicenseController owns one per plugin binary and calls
+/// it from its background thread; nothing here is thread-safe or audio-thread safe.
+///
+/// - load() reads the licence file (no network: safe while a host scans). tick() does what
+///   is due: it re-reads the file, checks the clock, ends what expired and makes the call
+///   the schedule (schedule.hpp) plans. Call tick() right after load(), then whenever
+///   nextTickUnix() passes and at least every minute, so another format's activation or
+///   deactivation is seen.
+/// - Answers to this object's own requests are fresh; tokens read from the file are not
+///   (license_state.hpp): a file can resolve Loading or bring a newer denial, never lift one.
+/// - The licence file is written under the Lock. An activation or a trial (a new seat and
+///   credential) replaces it. Any other answer only updates a file that still holds the
+///   same licence and credential: another format may have activated again (which rotates
+///   the credential) or deactivated, and its file wins. A file that disappears
+///   means another format deactivated this device. A new seat whose file could not be
+///   written (FILE_NOT_SAVED) is kept and written at a later tick, unless another format's
+///   file has appeared meanwhile.
+/// - An activation's or a trial's denial (a wrong serial, TRIAL_USED) leaves the licence in
+///   hand alone; the Outcome says why.
+/// - The clock guard's mark is the latest fresh token's iat, advanced as time passes and
+///   saved with the file at least hourly. A clock behind it applies ClockRolledBack.
+#pragma once
+
+#include "afterglow/api_client.hpp"
+#include "afterglow/license_cache.hpp"
+#include "afterglow/license_state.hpp"
+#include "afterglow/ports.hpp"
+#include "afterglow/schedule.hpp"
+#include "afterglow/token.hpp"
+
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <string_view>
+
+namespace afterglow {
+
+/// How long a writer waits for the licence file's lock.
+constexpr int kLockTimeoutMs = 2'000;
+
+/// Outcome codes of the SDK's own, beside the API's result and error codes.
+namespace outcome {
+constexpr std::string_view kBadConfig = "BAD_CONFIG";       ///< validConfig() fails: a build bug.
+constexpr std::string_view kNoDeviceId = "NO_DEVICE_ID";    ///< No usable machine ID.
+constexpr std::string_view kNoLicense = "NO_LICENSE";       ///< Nothing to validate or free.
+constexpr std::string_view kUnreadable = "FILE_UNREADABLE"; ///< The licence file was not read.
+constexpr std::string_view kNoEntropy = "NO_ENTROPY";       ///< No random bytes for a nonce.
+constexpr std::string_view kFileInvalid = "LICENSE_FILE_INVALID"; ///< Not a file for this request.
+constexpr std::string_view kNoRequest = "NO_OFFLINE_REQUEST";     ///< No device request to answer.
+constexpr std::string_view kNotSaved = "FILE_NOT_SAVED"; ///< The licence file was not written.
+/// An approved activation by account whose token did not verify (often this computer's clock):
+/// the server used the grant, so polling again would only say it expired.
+constexpr std::string_view kNotTrusted = "ACTIVATION_NOT_TRUSTED";
+} // namespace outcome
+
+/// The ports a Licensing object uses. Each must outlive it.
+struct LicensingPorts {
+    Transport& transport;
+    Storage& storage;
+    Lock& lock;
+    Clock& clock;
+    Fingerprint& fingerprint;
+    Entropy& entropy;
+};
+
+/// What one call did, for the controller and the UI.
+struct Outcome {
+    enum class Kind {
+        Ok,          ///< Done: a valid token, or a release or deactivation.
+        Denied,      ///< The server answered with a denial; code says which.
+        Refused,     ///< The server refused the request (4xx); code is its error code.
+        Unreachable, ///< No usable answer; try again later.
+        Failed,      ///< A local failure; code is one of outcome::.
+        Idle,        ///< Nothing was due.
+        Waiting,     ///< Activation by account: not approved yet (code says which wait).
+    };
+    Kind kind = Kind::Idle;
+    std::string code;      ///< "VALID", a denial or error code, or an outcome:: code.
+    Transition transition; ///< What the state did (changed is false when nothing did).
+    /// A tick that polled activation by account: the UI shows its outcome (approved, denied,
+    /// expired) as it would a command's.
+    bool accountSignIn = false;
+};
+
+/// Activation by account in progress: what the plugin shows while the customer
+/// approves in the browser.
+struct AccountSignIn {
+    std::string userCode;                ///< "KQ7-4MX".
+    std::string verificationUri;         ///< The approval page.
+    std::string verificationUriComplete; ///< With the code: open it, or offer to copy it.
+    std::int64_t expiresAtUnix = 0;      ///< When the code stops working.
+};
+
+/// A device request for an air-gapped machine (offline_file.hpp), and how making it went.
+struct OfflineRequest {
+    Outcome outcome;  ///< Ok; FILE_NOT_SAVED when only this run remembers its nonce.
+    std::string text; ///< The request file's text, for the customer to carry; empty on failure.
+};
+
+/// One product's licence on this device.
+class Licensing {
+  public:
+    /// Cheap: no IO until load().
+    Licensing(ApiConfig config, LicensingPorts ports);
+
+    /// Reads the licence file and resolves Loading (or, for a floating licence whose lease
+    /// ended, leaves it to the first tick()'s lease).
+    Outcome load(std::int64_t nowMs);
+    /// Does what is due. See the file comment.
+    Outcome tick(std::int64_t nowMs);
+    /// When tick() next has a call to make or an expiry to apply, Unix seconds.
+    std::int64_t nextTickUnix() const noexcept;
+
+    /// Asks the server about the licence in hand now (the UI's "check again"): validates a
+    /// node-locked licence or a trial, renews a floating lease.
+    Outcome check(std::int64_t nowMs);
+    /// Takes a seat with a serial, replacing the licence in hand on success.
+    Outcome activate(std::string_view serial, std::int64_t nowMs);
+    /// Starts or resumes this device's trial. email may be empty.
+    Outcome startTrial(std::string_view email, std::int64_t nowMs);
+    /// Takes a floating seat now (after release(), or when the customer asks to retry).
+    Outcome lease(std::int64_t nowMs);
+    /// Holds the floating seat offline for up to seconds (0: the policy's most).
+    Outcome borrow(std::int64_t seconds, std::int64_t nowMs);
+    /// Gives the floating seat back (at shutdown): no seat is taken again until lease().
+    Outcome release(std::int64_t nowMs);
+    /// Frees this device's seat and forgets the licence.
+    Outcome deactivate(std::int64_t nowMs);
+
+    /// Offline activation, step 1: a device request with a fresh nonce, which is
+    /// kept in the licence file so whichever format imports the answer can check it. A new
+    /// request replaces the last one.
+    OfflineRequest offlineRequest(std::int64_t nowMs);
+    /// Step 2: the licence file the customer brought back. It must answer the pending request
+    /// (its nonce, this device and product, an offline token); then it takes the seat like
+    /// an activation. Its deadline is the file's end: no grace period on an air-gapped
+    /// machine, and the clock guard trusts only this machine's own clock.
+    Outcome importLicenseFile(std::string_view text, std::int64_t nowMs);
+
+    /// Activation by account: asks the server for a code to show; then tick()
+    /// polls it, and once the customer approves in the browser the poll activates as
+    /// activate() does. A new sign-in replaces one in progress, cancelling its code.
+    Outcome beginAccountSignIn(std::int64_t nowMs);
+    /// Stops polling (the customer closed the screen) and tells the server, so the code ends
+    /// now: its page says it expired, and an approval later activates nothing. The telling is
+    /// best effort (one call, no retry): offline, the code still ends with its lifetime.
+    void cancelAccountSignIn();
+    /// The sign-in in progress, or nothing.
+    std::optional<AccountSignIn> accountSignIn() const;
+
+    /// The update check for the licence in hand: whether a newer release is
+    /// offered to this plugin (its version from ApiConfig's DeviceDetails, its platform from
+    /// the fingerprint port), and covered. Changes nothing. Refused with NO_LICENSE when there
+    /// is none, NO_VERSION when the plugin did not say its version. channel "" is stable.
+    UpdateCheck checkForUpdates(std::string_view channel = {});
+
+    const Snapshot& snapshot() const noexcept { return snapshot_; }
+    /// The verified token in hand: what the UI shows (trial end, entitlements, coverage).
+    const std::optional<Claims>& claims() const noexcept { return claims_; }
+    const std::string& licenseId() const noexcept { return licenseId_; }
+    /// A floating seat given back on purpose (release()), not lost to others: the UI says
+    /// so, and no seat is taken until lease().
+    bool seatGivenBack() const noexcept { return released_; }
+
+  private:
+    enum class Op { Activate, Trial, Validate, Lease };
+
+    struct PendingGrant {
+        DeviceGrant grant;
+        std::int64_t expiresAt = 0;  ///< Unix seconds.
+        std::int64_t nextPollAt = 0; ///< Unix seconds.
+    };
+    Outcome pollGrant(std::int64_t nowMs);
+
+    bool ensureClient();
+    void apply(EventKind kind, std::int64_t nowMs, Outcome& out);
+    void apply(const Event& event, Outcome& out);
+    void answer(Op op, const Answer& a, std::int64_t nowMs, Outcome& out);
+    void scheduledCall(std::int64_t nowMs, Outcome& out);
+    void call(bool validate, std::int64_t nowMs, Outcome& out);
+    void checkTime(std::int64_t nowMs, Outcome& out);
+    bool persist(bool newSeat);
+    void sync(std::int64_t nowMs, Outcome& out);
+    void adopt(const LicenseCache& file);
+    std::optional<Claims> verifyStored(const std::string& token,
+                                       const std::string& licenseId) const;
+    void forget();
+    ScheduleInput scheduleInput() const noexcept;
+
+    ApiConfig config_;
+    LicensingPorts ports_;
+    std::optional<ApiClient> client_;
+    Snapshot snapshot_;
+    std::string licenseId_;
+    std::string credential_;
+    std::string token_;
+    std::optional<Claims> claims_;
+    bool floating_ = false;
+    bool released_ = false;
+    bool confirmNow_ = false;
+    std::string pendingRequest_;        ///< The last device request's nonce.
+    std::optional<PendingGrant> grant_; ///< Activation by account in progress.
+    bool unsaved_ = false; ///< The seat in hand never reached the file (the lock was busy).
+    std::int64_t highWater_ = 0;
+    std::int64_t savedHighWaterAt_ = 0;
+    int failures_ = 0;
+    std::int64_t lastFailureAt_ = 0;
+};
+
+} // namespace afterglow

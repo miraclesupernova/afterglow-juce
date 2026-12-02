@@ -1,0 +1,138 @@
+// Plugin formats sharing one machine's licence file: one activation serves them all, one
+// check serves them all, and no format undoes another's activation or deactivation.
+#include "afterglow/licensing.hpp"
+#include "machine.hpp"
+
+#include <catch2/catch_test_macros.hpp>
+
+using afterglow::decodeLicenseCache;
+using afterglow::Outcome;
+using S = afterglow::LicenseState;
+using namespace afterglow::test;
+
+namespace {
+struct TwoFormats {
+    World w;
+    Machine& m = w.machine();
+    std::unique_ptr<Format> vst3 = m.format();
+    std::unique_ptr<Format> au = m.format();
+
+    TwoFormats() {
+        w.api.addLicense("SERIAL-1");
+        (*vst3)->load(w.ms);
+        (*au)->load(w.ms);
+    }
+    void activateBoth() {
+        REQUIRE((*vst3)->activate("SERIAL-1", w.ms).kind == Outcome::Kind::Ok);
+        (*au)->tick(w.ms);
+        REQUIRE(au->state() == S::Licensed);
+    }
+};
+} // namespace
+
+TEST_CASE("formats: an activation in one reaches a running other", "[formats]") {
+    TwoFormats t;
+    CHECK(t.au->state() == S::Unlicensed);
+    REQUIRE((*t.vst3)->activate("SERIAL-1", t.w.ms).kind == Outcome::Kind::Ok);
+    const Outcome out = (*t.au)->tick(t.w.ms);
+    CHECK(t.au->state() == S::Licensed); // a fresh answer of its own confirmed the seat
+    CHECK(out.transition.changed);
+    CHECK(t.w.api.calls("/validate") == 1);
+    CHECK((*t.au)->licenseId() == (*t.vst3)->licenseId());
+}
+
+TEST_CASE("formats: one daily check serves every format", "[formats]") {
+    TwoFormats t;
+    t.activateBoth();
+    const int before = t.w.api.calls("/validate");
+    t.w.pass(afterglow::kRefreshSeconds);
+    (*t.vst3)->tick(t.w.ms);
+    (*t.au)->tick(t.w.ms);
+    CHECK(t.w.api.calls("/validate") == before + 1); // the AU took the VST3's answer
+    CHECK(t.au->state() == S::Licensed);
+}
+
+TEST_CASE("formats: a denial one format saw reaches the other without a call", "[formats]") {
+    TwoFormats t;
+    t.activateBoth();
+    t.w.api.license((*t.vst3)->licenseId()).code = "REVOKED";
+    t.w.pass(afterglow::kRefreshSeconds);
+    (*t.vst3)->tick(t.w.ms);
+    CHECK(t.vst3->state() == S::Revoked);
+    const int before = t.w.api.calls("/validate");
+    (*t.au)->tick(t.w.ms);
+    CHECK(t.au->state() == S::Revoked);
+    CHECK(t.w.api.calls("/validate") == before);
+}
+
+TEST_CASE("formats: a grace period ends for both when one gets through", "[formats]") {
+    TwoFormats t;
+    t.activateBoth();
+    t.w.api.down = true;
+    t.w.pass(afterglow::kRefreshSeconds);
+    (*t.vst3)->tick(t.w.ms);
+    (*t.au)->tick(t.w.ms);
+    REQUIRE(t.au->state() == S::GracePeriod);
+    t.w.api.down = false;
+    t.w.pass(afterglow::kValidateRetrySeconds);
+    (*t.vst3)->tick(t.w.ms);
+    CHECK(t.vst3->state() == S::Licensed);
+    (*t.au)->tick(t.w.ms); // the file's token cannot lift it; its own fresh answer does
+    CHECK(t.au->state() == S::Licensed);
+}
+
+TEST_CASE("formats: a re-activation in one is not undone by the other", "[formats]") {
+    TwoFormats t;
+    t.activateBoth();
+    REQUIRE((*t.vst3)->activate("SERIAL-1", t.w.ms).kind == Outcome::Kind::Ok); // new credential
+    const auto fresh = decodeLicenseCache(*t.m.file->blob)->credential;
+    // The AU misses the change (its read fails) and validates with what it holds: its
+    // answer must not put the old credential back.
+    t.m.file->failReads = true;
+    t.w.pass(afterglow::kRefreshSeconds);
+    (*t.au)->tick(t.w.ms);
+    t.m.file->failReads = false;
+    CHECK(decodeLicenseCache(*t.m.file->blob)->credential == fresh);
+    (*t.au)->tick(t.w.ms);
+    CHECK(t.au->state() == S::Licensed);
+}
+
+TEST_CASE("formats: a deactivation in one reaches the other", "[formats]") {
+    TwoFormats t;
+    t.activateBoth();
+    REQUIRE((*t.vst3)->deactivate(t.w.ms).kind == Outcome::Kind::Ok);
+    const int before = static_cast<int>(t.w.api.requests().size());
+    const Outcome out = (*t.au)->tick(t.w.ms);
+    CHECK(t.au->state() == S::Unlicensed);
+    CHECK_FALSE(out.transition.showNotice); // the customer did it
+    CHECK(static_cast<int>(t.w.api.requests().size()) == before);
+    t.w.pass(afterglow::kRefreshSeconds); // and it does not write the file back
+    (*t.au)->tick(t.w.ms);
+    CHECK_FALSE(t.m.file->blob);
+}
+
+TEST_CASE("formats: deactivating frees the seat the file holds now", "[formats]") {
+    TwoFormats t;
+    t.activateBoth();
+    REQUIRE((*t.vst3)->activate("SERIAL-1", t.w.ms).kind == Outcome::Kind::Ok); // rotated
+    // The AU has not ticked since: it deactivates with the file's credential, not its own.
+    CHECK((*t.au)->deactivate(t.w.ms).kind == Outcome::Kind::Ok);
+    CHECK_FALSE(t.m.file->blob);
+    t.w.pass(afterglow::kRefreshSeconds);
+    (*t.vst3)->tick(t.w.ms);
+    CHECK(t.vst3->state() == S::Unlicensed);
+}
+
+TEST_CASE("formats: an unsaved seat gives way to another format's file", "[formats]") {
+    TwoFormats t;
+    t.m.lock.available = false;
+    REQUIRE((*t.vst3)->activate("SERIAL-1", t.w.ms).code == afterglow::outcome::kNotSaved);
+    t.m.lock.available = true;
+    REQUIRE((*t.au)->activate("SERIAL-1", t.w.ms).kind == Outcome::Kind::Ok); // its file lands
+    (*t.vst3)->tick(t.w.ms); // takes the AU's seat, and drops its own unsaved one
+    CHECK((*t.vst3)->licenseId() == (*t.au)->licenseId());
+    REQUIRE((*t.au)->deactivate(t.w.ms).kind == Outcome::Kind::Ok);
+    (*t.vst3)->tick(t.w.ms);
+    CHECK(t.vst3->state() == S::Unlicensed);
+    CHECK_FALSE(t.m.file->blob); // not written back
+}

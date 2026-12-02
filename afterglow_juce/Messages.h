@@ -1,0 +1,40 @@
+/// @file Messages.h
+/// The words the activation screens show: a headline for the licence's state, and a sentence
+/// for a command's outcome. Kept apart from the component so a plugin can reuse or replace
+/// them, and so they are tested without a UI.
+#pragma once
+
+namespace afterglow::juce_adapter {
+
+struct View;
+
+/// One line for where the licence stands, e.g. "Trial: 9 days left". nowUnix dates it.
+juce::String headline(const View& view, std::int64_t nowUnix);
+
+/// What the customer should know about a command's outcome; empty when there is nothing to
+/// say (Idle, or a success the headline already shows).
+juce::String outcomeMessage(const Outcome& outcome);
+
+/// How the customer's last action went, kept on screen until the next one: a success says
+/// what it did ("Checked with the licence server at 14:32: ..."), anything else is
+/// outcomeMessage(). Empty before the first action.
+juce::String resultMessage(const View& view);
+
+/// What the licence means on this computer right now, under the headline: how a floating
+/// seat behaves, a borrow's end, when it was last checked; then the licence ID, for support.
+juce::String detailsLine(const View& view, std::int64_t nowUnix);
+
+/// What the last update check offers, for the line under the details: "Version 1.4.0 is
+/// available." or "Version 2.0.0 is out; your licence's updates ended before it.", with the
+/// button's label beside it ("Download 1.4.0", "See upgrade"). Both empty when nothing is
+/// offered.
+struct UpdateLine {
+    juce::String text;
+    juce::String button;
+};
+UpdateLine updateLine(const View& view);
+
+/// The label of the button that removes the licence from this computer.
+inline const char* const kRemoveLabel = "Remove from this computer";
+
+} // namespace afterglow::juce_adapter

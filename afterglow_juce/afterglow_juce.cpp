@@ -1,0 +1,26 @@
+// Unity source for the afterglow_juce module, compiled once by JUCE's module system. The
+// sources below use the headers above them, so clang-format must not regroup these includes.
+// clang-format off
+#include "afterglow_juce.h"
+
+#include <afterglow/platform/file_lock.hpp>
+#include <afterglow/platform/file_storage.hpp>
+#include <afterglow/platform/machine_id.hpp>
+#include <afterglow/platform/paths.hpp>
+#include <afterglow/platform/system.hpp>
+
+#include <algorithm>
+#include <filesystem>
+
+// Host and plugin format come from here; every plugin build has the module (tests may not).
+#if JUCE_MODULE_AVAILABLE_juce_audio_processors
+#include <juce_audio_processors/juce_audio_processors.h>
+#endif
+
+#include "DeviceDetails.cpp"
+#include "JuceTransport.cpp"
+#include "LicenseController.cpp"
+#include "Messages.cpp"
+#include "SkinLookAndFeel.cpp"
+#include "ActivationComponent.cpp"
+// clang-format on

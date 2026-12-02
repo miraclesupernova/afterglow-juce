@@ -1,0 +1,8 @@
+# Afterglow Demo
+
+A gain effect gated by an Afterglow licence, as VST3, AU, CLAP and Standalone: the worked example of `afterglow_juce`. Built by the SDK's `dev` preset (`AFTERGLOW_BUILD_JUCE`).
+
+- **Seller:** pass the cache variables listed at the top of `CMakeLists.txt` with `-D` when you configure: `AFTERGLOW_DEMO_ACCOUNT`, `AFTERGLOW_DEMO_PRODUCT`, `AFTERGLOW_DEMO_KEY` (a publishable key), `AFTERGLOW_DEMO_SIGNING_KEYS` and, for another API, `AFTERGLOW_DEMO_API`. Unset, the plugin shows `BAD_CONFIG` and passes no audio.
+- **What it shows:** `PluginSession` latched in `prepareToPlay`, `LicenseGate` after the processing, and the `ActivationComponent` in the editor.
+- **Artefacts:** `build/dev/demo/AfterglowDemo_artefacts/`. A plain build never installs.
+- **One build folder:** the demo's settings live in the `dev` preset's CMake cache, which the SDK's tests share, so they stay until you set them again.

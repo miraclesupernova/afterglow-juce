@@ -1,0 +1,48 @@
+# Unit tests for afterglow-core, using Catch2 v3 fetched at configure time.
+include(FetchContent)
+FetchContent_Declare(
+    Catch2
+    GIT_REPOSITORY https://github.com/catchorg/Catch2.git
+    # v3.8.1, pinned by commit so a moved tag cannot change what we build.
+    GIT_TAG 2b60af89e23d28eefc081bc930831ee9d45ea58b
+)
+FetchContent_MakeAvailable(Catch2)
+
+add_executable(afterglow_core_tests
+    serial_test.cpp
+    license_state_test.cpp
+    session_test.cpp
+    clock_guard_test.cpp
+    token_test.cpp
+    base64url_test.cpp
+    claims_json_test.cpp
+    fingerprint_test.cpp
+    offline_file_test.cpp
+    license_cache_test.cpp
+    json_test.cpp
+    api_client_test.cpp
+    schedule_test.cpp
+    licensing_test.cpp
+    licensing_formats_test.cpp
+    licensing_floating_test.cpp
+    licensing_offline_test.cpp
+    licensing_account_test.cpp
+    updates_test.cpp
+)
+# The fake API and ports, shared with the afterglow_juce tests.
+add_library(afterglow_test_fakes STATIC fake_api.cpp fake_api_grants.cpp)
+target_include_directories(afterglow_test_fakes PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/../src)
+target_link_libraries(afterglow_test_fakes PUBLIC afterglow::core PRIVATE afterglow::monocypher
+    afterglow::warnings)
+target_link_libraries(afterglow_core_tests PRIVATE afterglow_test_fakes)
+target_include_directories(afterglow_core_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../src)
+# The fake API signs tokens, so the tests link Monocypher themselves.
+target_link_libraries(afterglow_core_tests PRIVATE afterglow::core afterglow::monocypher afterglow::warnings
+    Catch2::Catch2WithMain)
+target_compile_definitions(afterglow_core_tests PRIVATE
+    AFTERGLOW_VECTORS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../../vectors")
+
+list(APPEND CMAKE_MODULE_PATH ${catch2_SOURCE_DIR}/extras)
+include(Catch)
+catch_discover_tests(afterglow_core_tests PROPERTIES TIMEOUT 60)

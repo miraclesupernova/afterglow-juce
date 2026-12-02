@@ -1,0 +1,206 @@
+/// @file LicenseController.h
+/// Headless licence controller: one per plugin binary in a process (each format is its own
+/// binary with hidden symbols, so formats share the licence *file*, not this object). Every
+/// instance of the plugin reaches it through juce::SharedResourcePointer.
+///
+/// It owns afterglow-core's Licensing (licensing.hpp) on one worker thread, the
+/// only thread that touches it:
+/// - start() (from PluginSession::prepare, never a constructor: scan safety) starts the
+///   worker, which loads the licence file and ticks: at once, then when nextTickUnix() passes
+///   and at least every kTickMs, so another format's activation is seen.
+/// - The UI's commands (activate, trial, deactivate, ...) are queued from the message thread
+///   and run on the worker in order; busy() is true until the last one has run.
+/// - After each step the worker publishes the snapshot to two lock-free atomics, which
+///   PluginSession reads on the audio thread, and posts a View to the message thread
+///   (callAsync, guarded by a WeakReference), then broadcasts a change.
+/// - The destructor (the last instance closing) cancels the request in flight, gives a
+///   floating seat back within kShutdownReleaseMs, and joins the worker before the binary can
+///   be unloaded (a thread outliving its plugin crashes the host).
+#pragma once
+
+#include <afterglow/licensing.hpp>
+#include <atomic>
+#include <cstdint>
+#include <deque>
+#include <functional>
+#include <memory>
+#include <mutex>
+
+namespace afterglow::juce_adapter {
+
+class JuceTransport;
+
+/// The ports a controller runs on. The production one is built from pluginConfig(); tests
+/// pass their own.
+struct Backend {
+    virtual ~Backend() = default;
+    virtual Licensing& licensing() = 0;
+    /// The wall clock Licensing runs on, so the worker sleeps until its nextTickUnix().
+    virtual const Clock& clock() const = 0;
+    /// Aborts the request in flight and refuses new ones (shutdown). Any thread.
+    virtual void cancel() {}
+    /// Accepts requests again, with this connection timeout (the shutdown release).
+    virtual void resume(int timeoutMs) { (void)timeoutMs; }
+    /// Whether the customer opted in to beta updates on this computer, kept beside the licence
+    /// file so every format of the plugin shares it. Worker thread.
+    virtual bool betaUpdates() const { return false; }
+    /// Remembers the opt-in. Returns false if it could not be saved. Worker thread.
+    virtual bool setBetaUpdates(bool on) { return !on; }
+};
+
+/// What the UI shows: a copy made on the worker, read on the message thread.
+/// What the customer last asked for, so the screen can say how it went ("Checked at 14:32").
+enum class Action {
+    None,
+    Activate,
+    Trial,
+    Check,
+    Lease,
+    Borrow,
+    Release,
+    Deactivate,
+    OfflineRequest,
+    OfflineImport,
+    SignIn,
+    CancelSignIn,
+    BetaUpdates,
+};
+
+struct View {
+    Snapshot snapshot;
+    std::optional<Claims> claims; ///< The verified token in hand.
+    std::string licenseId;
+    Outcome last;                     ///< The last command's outcome (Idle before the first).
+    Action lastAction = Action::None; ///< The command that answered last.
+    std::int64_t lastAtUnix = 0;      ///< When it answered, Unix seconds.
+    bool seatGivenBack = false;       ///< Licensing::seatGivenBack().
+    /// The last update check's answer, once one was made: made in the background
+    /// while a licence is in use, then daily.
+    std::optional<UpdateCheck> update;
+    /// The customer opted in to beta updates: the update check asks the beta channel, which
+    /// also offers newer stable releases.
+    bool betaUpdates = false;
+    /// Activation by account in progress: the code to show and the page to open.
+    std::optional<AccountSignIn> signIn;
+    bool busy = false;         ///< A command is queued or running.
+    std::uint32_t notices = 0; ///< As noticeSerial(), when the View was made.
+};
+
+/// Owns the licence state for this binary and broadcasts changes to the UI.
+class LicenseController : public juce::ChangeBroadcaster, private juce::Thread {
+  public:
+    static_assert(std::atomic<LicenseState>::is_always_lock_free,
+                  "the audio thread reads the published state");
+
+    /// How often the worker ticks at least.
+    static constexpr int kTickMs = 60'000;
+    /// How long shutdown waits to give a floating seat back.
+    static constexpr int kShutdownReleaseMs = 2'000;
+
+    /// Makes the ports, on the worker thread when it starts.
+    using BackendFactory = std::function<std::unique_ptr<Backend>()>;
+
+    /// The production controller, from pluginConfig(). No IO and no pluginConfig() call
+    /// until start(): even the home-folder lookup is a directory-service call on some Macs,
+    /// and hosts construct plugins while scanning.
+    LicenseController();
+    /// A controller on the ports the factory makes (tests).
+    explicit LicenseController(BackendFactory factory);
+    ~LicenseController() override;
+
+    LicenseController(const LicenseController&) = delete;
+    LicenseController& operator=(const LicenseController&) = delete;
+
+    /// Starts the worker once. Later calls do nothing. Any thread.
+    void start();
+
+    /// The caller's monotonic clock for Event::nowMs and SessionInput::nowMs: one clock for
+    /// the controller and every session. Real-time safe.
+    static std::int64_t nowMs() noexcept {
+        return static_cast<std::int64_t>(juce::Time::getMillisecondCounterHiRes());
+    }
+
+    /// The current snapshot, from any thread (lock-free). The loss time is stored before the
+    /// state, so a reader that sees FloatingLeaseLost also sees when it happened.
+    Snapshot published() const noexcept {
+        Snapshot out;
+        out.state = published_.load(std::memory_order_acquire);
+        out.leaseLostAtMs = publishedLostAt_.load(std::memory_order_acquire);
+        return out;
+    }
+
+    /// Increments whenever a transition asks for a notice. The UI remembers the last value it
+    /// showed, so a notice cannot be lost when ChangeBroadcaster coalesces messages.
+    std::uint32_t noticeSerial() const noexcept { return notices_.load(std::memory_order_acquire); }
+
+    /// The latest View. Message thread only.
+    const View& view() const noexcept {
+        JUCE_ASSERT_MESSAGE_THREAD
+        return view_;
+    }
+
+    /// Commands for the UI: queued, run on the worker in order. Message thread.
+    void activate(const juce::String& serial);
+    void startTrial(const juce::String& email);
+    void checkNow();
+    void lease();
+    void borrow(std::int64_t seconds);
+    void release();
+    void deactivate();
+    /// Offline activation: writes this machine's device request to a file the customer
+    /// carries to a connected machine (Outcome code kRequestSaved), then imports the
+    /// licence file they bring back. File IO runs on the worker too.
+    void saveOfflineRequest(const juce::File& to);
+    void importLicenseFile(const juce::File& from);
+    /// Activation by account: asks for a code (View::signIn), which the customer
+    /// approves in the browser; the worker then polls, and an approval activates.
+    void signInWithAccount();
+    /// Stops waiting for the approval.
+    void cancelAccountSignIn();
+    /// Opts in to (or out of) beta updates on this computer, and checks again at once.
+    void setBetaUpdates(bool on);
+
+    /// Outcome codes of the module's own.
+    static constexpr const char* kPreferenceNotSaved = "PREFERENCE_NOT_SAVED";
+    static constexpr const char* kRequestSaved = "REQUEST_SAVED";
+    static constexpr const char* kRequestNotWritten = "REQUEST_NOT_WRITTEN";
+    static constexpr const char* kFileNotRead = "LICENSE_FILE_NOT_READ";
+
+  private:
+    using Command = std::function<Outcome(Licensing&, std::int64_t nowMs)>;
+
+    void run() override;
+    struct Queued {
+        Action action = Action::None;
+        Command run;
+    };
+
+    void enqueue(Action action, Command command);
+    void publish(Licensing& licensing, const Outcome* commandOutcome, Action action = Action::None);
+    /// Checks for updates when one is due, and publishes the answer.
+    void checkUpdatesWhenDue(Licensing& licensing);
+
+    BackendFactory factory_;
+    std::mutex backendMutex_;
+    std::unique_ptr<Backend> backend_; // made and used by the worker; cancel() under the mutex
+    std::atomic<LicenseState> published_{LicenseState::Loading};
+    std::atomic<std::int64_t> publishedLostAt_{0};
+    std::atomic<bool> started_{false};
+    std::atomic<std::uint32_t> notices_{0};
+    std::mutex queueMutex_;
+    std::deque<Queued> queue_; // guarded by queueMutex_
+    std::atomic<int> pending_{0};
+    juce::WaitableEvent wake_;
+    View view_;                         // message thread
+    Outcome lastOutcome_;               // worker
+    Action lastAction_ = Action::None;  // worker
+    std::int64_t lastAt_ = 0;           // worker
+    std::optional<UpdateCheck> update_; // worker
+    std::int64_t nextUpdateCheck_ = 0;  // worker, Unix seconds
+    std::string updateFor_;             // worker: the licence update_ was checked for
+    bool betaUpdates_ = false;          // worker: the customer's opt-in
+
+    JUCE_DECLARE_WEAK_REFERENCEABLE(LicenseController)
+};
+
+} // namespace afterglow::juce_adapter

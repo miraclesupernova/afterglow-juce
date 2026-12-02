@@ -1,0 +1,117 @@
+// LicenseGate's ramp, and the words the screens show.
+#include "juce_harness.hpp"
+
+#include <catch2/catch_test_macros.hpp>
+
+using afterglow::juce_adapter::LicenseGate;
+
+namespace {
+/// Runs blocks of ones through the gate; returns every output sample of channel 0.
+std::vector<float> run(LicenseGate& g, bool enabled, int blocks, int size = 32) {
+    std::vector<float> out;
+    juce::AudioBuffer<float> b(2, size);
+    for (int i = 0; i < blocks; ++i) {
+        for (int ch = 0; ch < 2; ++ch) {
+            juce::FloatVectorOperations::fill(b.getWritePointer(ch), 1.0F, size);
+        }
+        g.process(b, enabled);
+        out.insert(out.end(), b.getReadPointer(0), b.getReadPointer(0) + size);
+    }
+    return out;
+}
+float biggestStep(const std::vector<float>& s) {
+    float most = 0;
+    for (std::size_t i = 1; i < s.size(); ++i) {
+        most = std::max(most, std::abs(s[i] - s[i - 1]));
+    }
+    return most;
+}
+} // namespace
+
+TEST_CASE("gate: open from the first block, ramping down and up without a click", "[gate]") {
+    LicenseGate g;
+    g.prepare(48'000.0);
+    const auto open = run(g, true, 4);
+    CHECK_FALSE(*std::min_element(open.begin(), open.end()) < 1.0F); // pending sessions play
+    const auto down = run(g, false, 40); // 1280 samples, past the 720-sample ramp
+    CHECK_FALSE(down.back() > 0.0F);
+    CHECK(down[600] > 0.0F); // still ramping 12.5 ms in: not cut
+    CHECK(biggestStep(down) < 0.01F);
+    const auto silent = run(g, false, 2);
+    CHECK_FALSE(*std::max_element(silent.begin(), silent.end()) > 0.0F);
+    const auto up = run(g, true, 40);
+    CHECK_FALSE(up.back() < 1.0F);
+    CHECK(biggestStep(up) < 0.01F);
+}
+
+TEST_CASE("words: every state has a headline, every outcome code a sentence", "[words]") {
+    using afterglow::LicenseState;
+    using afterglow::Outcome;
+    afterglow::juce_adapter::View v;
+    for (int s = 0; s <= static_cast<int>(LicenseState::FloatingLeaseLost); ++s) {
+        v.snapshot.state = static_cast<LicenseState>(s);
+        CHECK(afterglow::juce_adapter::headline(v, 0).isNotEmpty());
+    }
+    v.snapshot.state = LicenseState::Trial;
+    v.claims = afterglow::Claims{};
+    v.claims->exp = 9 * 86'400 + 5;
+    CHECK(afterglow::juce_adapter::headline(v, 0) == "Trial: 10 days left");
+    Outcome o;
+    CHECK(afterglow::juce_adapter::outcomeMessage(o).isEmpty()); // Idle
+    o.kind = Outcome::Kind::Ok;
+    o.code = "VALID";
+    CHECK(afterglow::juce_adapter::outcomeMessage(o).isEmpty());
+    o.kind = Outcome::Kind::Denied;
+    for (const char* code : {"NOT_FOUND", "TOO_MANY_ACTIVATIONS", "NO_SEATS_AVAILABLE",
+                             "TRIAL_USED", "EXPIRED", "SUSPENDED", "REVOKED", "NOT_ACTIVATED"}) {
+        o.code = code;
+        CHECK_FALSE(afterglow::juce_adapter::outcomeMessage(o).contains("Something went wrong"));
+    }
+    o.code = "SOMETHING_NEW";
+    CHECK(afterglow::juce_adapter::outcomeMessage(o).contains("SOMETHING_NEW"));
+    o.kind = Outcome::Kind::Unreachable;
+    CHECK(afterglow::juce_adapter::outcomeMessage(o).contains("reach"));
+}
+
+TEST_CASE("words: an action's success says what it did; a seat given back says so", "[words]") {
+    using afterglow::LicenseState;
+    using afterglow::Outcome;
+    using afterglow::juce_adapter::Action;
+    using afterglow::juce_adapter::detailsLine;
+    using afterglow::juce_adapter::headline;
+    using afterglow::juce_adapter::resultMessage;
+    afterglow::juce_adapter::View v;
+    CHECK(resultMessage(v).isEmpty()); // nothing asked yet
+    v.last.kind = Outcome::Kind::Ok;
+    v.lastAtUnix = 1'795'780'800;
+    v.lastAction = Action::Check;
+    v.snapshot.state = LicenseState::Licensed;
+    CHECK(resultMessage(v).startsWith("Checked with the licence server at "));
+    CHECK(resultMessage(v).endsWith("your licence is active."));
+    v.snapshot.state = LicenseState::FloatingLeased;
+    CHECK(resultMessage(v).endsWith("your seat is renewed."));
+    v.lastAction = Action::Release;
+    CHECK(resultMessage(v) == "Others can use the seat now.");
+    v.lastAction = Action::Deactivate;
+    CHECK(resultMessage(v).contains("serial"));
+    v.lastAction = Action::Activate;
+    CHECK(resultMessage(v).isEmpty()); // the headline says it
+    v.lastAction = Action::Check;
+    v.last.kind = Outcome::Kind::Unreachable;
+    CHECK(resultMessage(v).contains("reach"));
+
+    const std::int64_t now = 1'795'780'800;
+    v.claims = afterglow::Claims{};
+    v.claims->leaseUntil = now + 900;
+    v.licenseId = "lic_1";
+    CHECK(detailsLine(v, now).startsWith("Your seat renews while the plugin is open"));
+    CHECK(detailsLine(v, now).endsWith("\nLicence lic_1"));
+    v.claims->leaseUntil = now + 3 * 86'400;
+    CHECK(detailsLine(v, now).startsWith("Borrowed until "));
+    v.snapshot.state = LicenseState::FloatingLeaseLost;
+    v.seatGivenBack = true;
+    CHECK(headline(v, now).startsWith("Seat given back"));
+    CHECK(detailsLine(v, now).contains("Take a seat"));
+    v.seatGivenBack = false;
+    CHECK(headline(v, now) == "No shared seat free right now");
+}

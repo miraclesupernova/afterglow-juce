@@ -1,0 +1,241 @@
+// LicenseController: its worker loads, runs the UI's commands in order, publishes to the
+// audio thread and the UI, and on shutdown gives a seat back without hanging on the network.
+#include "juce_harness.hpp"
+
+#include <catch2/catch_test_macros.hpp>
+
+using afterglow::LicenseState;
+using afterglow::juce_adapter::LicenseController;
+using namespace afterglow::test;
+
+namespace {
+constexpr std::int64_t kNow = 1'795'780'800;
+
+struct Rig {
+    FakeClock server{kNow};
+    FakeClock machine{kNow};
+    FakeApi api{server};
+    std::unique_ptr<LicenseController> controller;
+
+    explicit Rig(afterglow::Transport* transport = nullptr) {
+        controller = std::make_unique<LicenseController>([this, transport] {
+            auto b = std::make_unique<FakeBackend>(api, machine, transport ? *transport : api);
+            backend = b.get();
+            if (onBackend) {
+                onBackend(*b);
+            }
+            made = true;
+            return b;
+        });
+    }
+    std::atomic<FakeBackend*> backend{nullptr};
+    std::atomic<bool> made{false};
+    std::function<void(FakeBackend&)> onBackend;
+    LicenseState state() const { return controller->view().snapshot.state; }
+};
+
+/// Blocks every request until cancelled, as a server that never answers.
+class Hanging final : public afterglow::Transport {
+  public:
+    juce::WaitableEvent cancelled{true};
+    std::atomic<int> sent{0};
+    afterglow::HttpResponse send(const afterglow::HttpRequest&) override {
+        ++sent;
+        cancelled.wait(30'000);
+        return {};
+    }
+};
+} // namespace
+
+TEST_CASE("controller: nothing happens before start, then the file decides", "[controller]") {
+    Rig r;
+    juce::MessageManager::getInstance()->runDispatchLoopUntil(50);
+    CHECK(r.controller->published().state == LicenseState::Loading);
+    CHECK_FALSE(r.made); // no ports, so no IO, before start()
+    r.controller->start();
+    r.controller->start(); // idempotent
+    REQUIRE(waitFor([&] { return r.state() == LicenseState::Unlicensed; }));
+    CHECK(r.controller->published().state == LicenseState::Unlicensed);
+}
+
+TEST_CASE("controller: an activation reaches the audio thread and the UI", "[controller]") {
+    Rig r;
+    r.api.addLicense("SERIAL-1");
+    r.controller->start();
+    REQUIRE(waitFor([&] { return r.state() == LicenseState::Unlicensed; }));
+    r.controller->activate("SERIAL-1");
+    CHECK(r.controller->view().busy); // at once, before the worker has run it
+    REQUIRE(
+        waitFor([&] { return r.state() == LicenseState::Licensed && !r.controller->view().busy; }));
+    CHECK(r.controller->published().state == LicenseState::Licensed);
+    CHECK(r.controller->view().last.code == "VALID");
+    CHECK_FALSE(r.controller->view().licenseId.empty());
+    const auto session = afterglow::startSession(r.controller->published());
+    CHECK(afterglow::sessionAudioEnabled(session));
+}
+
+TEST_CASE("controller: commands run in order, and a notice is counted", "[controller]") {
+    Rig r;
+    auto& lic = r.api.addLicense("SERIAL-1");
+    r.controller->start();
+    r.controller->activate("SERIAL-1");
+    r.controller->deactivate();
+    REQUIRE(waitFor([&] {
+        return !r.controller->view().busy && r.state() == LicenseState::Unlicensed &&
+               r.controller->view().last.kind == afterglow::Outcome::Kind::Ok;
+    }));
+    r.controller->activate("SERIAL-1");
+    REQUIRE(waitFor([&] { return r.state() == LicenseState::Licensed; }));
+    const auto before = r.controller->noticeSerial();
+    lic.code = "REVOKED";
+    r.controller->checkNow();
+    REQUIRE(waitFor([&] { return r.state() == LicenseState::Revoked; }));
+    CHECK(r.controller->noticeSerial() == before + 1);
+    CHECK(r.controller->view().notices == before + 1);
+    r.controller.reset();
+    // The licence's own calls, in order; update checks run beside them.
+    std::vector<afterglow::HttpRequest> reqs;
+    for (const auto& q : r.api.requests()) {
+        if (q.path.find("/updates") == std::string::npos) {
+            reqs.push_back(q);
+        }
+    }
+    REQUIRE(reqs.size() == 4);
+    CHECK(reqs[0].path == "/v1/client/activations");
+    CHECK(reqs[1].path.find("/deactivate") != std::string::npos);
+}
+
+TEST_CASE("controller: shutdown gives a floating seat back", "[controller]") {
+    Rig r;
+    r.api.addLicense("FLOAT-1", true);
+    r.controller->start();
+    r.controller->activate("FLOAT-1");
+    REQUIRE(waitFor([&] { return r.state() == LicenseState::FloatingLeased; }));
+    r.controller.reset();
+    CHECK(r.api.calls("/release") == 1);
+}
+
+TEST_CASE("controller: shutdown does not wait out a request that never answers", "[controller]") {
+    Hanging hanging;
+    Rig r(&hanging);
+    r.onBackend = [&](FakeBackend& b) { b.onCancel = [&] { hanging.cancelled.signal(); }; };
+    r.controller->start();
+    REQUIRE(waitFor([&] { return r.state() == LicenseState::Unlicensed; }));
+    r.controller->activate("SERIAL-1");
+    REQUIRE(waitFor([&] { return hanging.sent.load() == 1; }));
+    const auto t0 = juce::Time::getMillisecondCounter();
+    r.controller.reset(); // joins the worker
+    CHECK(juce::Time::getMillisecondCounter() - t0 < 2'000);
+}
+
+TEST_CASE("controller: a View posted after the controller is gone is dropped", "[controller]") {
+    Rig r;
+    r.controller->start();
+    r.controller.reset(); // its worker may have posted a View; none must reach a dead object
+    juce::MessageManager::getInstance()->runDispatchLoopUntil(100);
+    SUCCEED();
+}
+
+TEST_CASE("controller: offline activation through files", "[controller]") {
+    Rig r;
+    r.api.addLicense("SERIAL-1");
+    r.controller->start();
+    REQUIRE(waitFor([&] { return r.state() == LicenseState::Unlicensed; }));
+    const juce::TemporaryFile request(".txt"), license(".agl");
+    r.controller->saveOfflineRequest(request.getFile());
+    REQUIRE(waitFor([&] { return !r.controller->view().busy; }));
+    CHECK(r.controller->view().last.code == LicenseController::kRequestSaved);
+    const auto text = request.getFile().loadFileAsString().toStdString();
+    REQUIRE(afterglow::parseDeviceRequest(text));
+    REQUIRE(
+        license.getFile().replaceWithText(r.api.offlineLicenseFile("SERIAL-1", text, 30 * 86'400)));
+    r.controller->importLicenseFile(juce::File("/no/such/file.agl"));
+    r.controller->importLicenseFile(license.getFile());
+    REQUIRE(
+        waitFor([&] { return !r.controller->view().busy && r.state() == LicenseState::Licensed; }));
+    CHECK(r.controller->view().claims->offline);
+    r.controller->saveOfflineRequest(juce::File("/no/such/folder/request.txt"));
+    REQUIRE(waitFor([&] { return !r.controller->view().busy; }));
+    CHECK(r.controller->view().last.code == LicenseController::kRequestNotWritten);
+}
+
+TEST_CASE("this computer: its name and OS, as JUCE sees them", "[device]") {
+    const afterglow::DeviceDetails d = afterglow::juce_adapter::thisComputer();
+    CHECK_FALSE(d.os.empty());
+    CHECK(d.os == juce::SystemStats::getOperatingSystemName().toStdString());
+    CHECK(d.name == juce::SystemStats::getComputerName().toStdString());
+#if !JUCE_MODULE_AVAILABLE_juce_audio_processors
+    CHECK(d.host.empty()); // the tests are no plugin: no host, no format
+    CHECK(d.format.empty());
+#endif
+}
+
+// An update offer belongs to the licence it was checked for: removing that licence takes the
+// offer away, and another licence is asked about afresh.
+TEST_CASE("controller: an update offer goes with its licence", "[controller]") {
+    Rig r;
+    r.api.addLicense("SERIAL-1");
+    r.api.updatesBody =
+        R"({"code":"RELEASE_NOT_COVERED","update":null,"newest":{"version":"2.0.0"},)"
+        R"("download_url":"https://p.example/downloads?license=a"})";
+    r.controller->start();
+    r.controller->activate("SERIAL-1");
+    REQUIRE(waitFor([&] { return r.controller->view().update.has_value(); }));
+    const int asked = r.api.calls("/updates");
+    r.controller->deactivate();
+    REQUIRE(waitFor(
+        [&] { return r.state() == LicenseState::Unlicensed && !r.controller->view().busy; }));
+    REQUIRE(waitFor([&] { return !r.controller->view().update.has_value(); }));
+    r.controller->activate("SERIAL-1");
+    REQUIRE(waitFor([&] { return r.controller->view().update.has_value(); }));
+    CHECK(r.api.calls("/updates") == asked + 1); // asked again, not shown from memory
+}
+
+namespace {
+/// The channel the last update check asked about: "" for stable.
+std::string lastChannel(const FakeApi& api) {
+    for (auto it = api.requests().rbegin(); it != api.requests().rend(); ++it) {
+        if (it->path.find("/updates") != std::string::npos) {
+            return it->body.find(R"("channel":"beta")") != std::string::npos ? "beta" : "";
+        }
+    }
+    return "none";
+}
+} // namespace
+
+// Beta updates are the customer's opt-in, remembered for this computer: opting in asks the beta
+// channel at once; a stored opt-in is used from the first check; a setting that can't be saved
+// changes nothing.
+TEST_CASE("controller: beta updates are an opt-in", "[controller]") {
+    Rig r;
+    r.api.addLicense("SERIAL-1");
+    r.controller->start();
+    r.controller->activate("SERIAL-1");
+    REQUIRE(waitFor([&] { return r.controller->view().update.has_value(); }));
+    CHECK(lastChannel(r.api) == "");
+    CHECK_FALSE(r.controller->view().betaUpdates);
+    const int asked = r.api.calls("/updates");
+    r.controller->setBetaUpdates(true);
+    REQUIRE(waitFor([&] { return r.api.calls("/updates") == asked + 1; }));
+    CHECK(lastChannel(r.api) == "beta");
+    REQUIRE(
+        waitFor([&] { return r.controller->view().betaUpdates && !r.controller->view().busy; }));
+    CHECK(r.backend.load()->beta);
+
+    r.backend.load()->saves = false;
+    r.controller->setBetaUpdates(false);
+    REQUIRE(waitFor(
+        [&] { return r.controller->view().last.code == LicenseController::kPreferenceNotSaved; }));
+    CHECK(r.controller->view().betaUpdates); // still on: nothing changed
+}
+
+TEST_CASE("controller: a remembered beta opt-in is used from the first check", "[controller]") {
+    Rig r;
+    r.onBackend = [](FakeBackend& b) { b.beta = true; };
+    r.api.addLicense("SERIAL-1");
+    r.controller->start();
+    r.controller->activate("SERIAL-1");
+    REQUIRE(waitFor([&] { return r.controller->view().update.has_value(); }));
+    CHECK(lastChannel(r.api) == "beta");
+    CHECK(r.controller->view().betaUpdates);
+}

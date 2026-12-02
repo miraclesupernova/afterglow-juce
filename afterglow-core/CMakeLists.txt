@@ -1,0 +1,36 @@
+# afterglow-core: pure C++17 licensing logic with no JUCE dependency.
+add_library(afterglow_core STATIC
+    src/serial.cpp
+    src/license_state.cpp
+    src/session.cpp
+    src/clock_guard.cpp
+    src/base64url.cpp
+    src/claims_json.cpp
+    src/token.cpp
+    src/fingerprint.cpp
+    src/offline_file.cpp
+    src/license_cache.cpp
+    src/json.cpp
+    src/api_client.cpp
+    src/api_grant.cpp
+    src/api_updates.cpp
+    src/schedule.cpp
+    src/licensing.cpp
+    src/licensing_account.cpp
+    src/licensing_updates.cpp
+    src/licensing_events.cpp
+    src/licensing_file.cpp
+    src/licensing_time.cpp
+    src/licensing_offline.cpp
+)
+add_library(afterglow::core ALIAS afterglow_core)
+target_include_directories(afterglow_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
+target_compile_features(afterglow_core PUBLIC cxx_std_17)
+target_link_libraries(afterglow_core PRIVATE afterglow::warnings afterglow::monocypher)
+# Plugins are shared libraries: the static core must be position-independent. Hidden
+# visibility keeps two vendors' plugins (on different SDK versions) in one DAW process from
+# interposing each other's afterglow:: symbols.
+set_target_properties(afterglow_core PROPERTIES
+    POSITION_INDEPENDENT_CODE ON
+    CXX_VISIBILITY_PRESET hidden
+    VISIBILITY_INLINES_HIDDEN ON)

@@ -1,0 +1,88 @@
+// The call plan: daily validation, hourly after a denial, leases at half-life, backoff.
+#include "afterglow/schedule.hpp"
+
+#include <catch2/catch_test_macros.hpp>
+
+using afterglow::Call;
+using afterglow::kNever;
+using afterglow::plan;
+using afterglow::ScheduleInput;
+using S = afterglow::LicenseState;
+
+namespace {
+constexpr std::int64_t kT = 1'795'780'800;
+
+ScheduleInput held(S state) {
+    ScheduleInput in;
+    in.state = state;
+    in.haveLicense = true;
+    in.validatedAt = kT;
+    return in;
+}
+} // namespace
+
+TEST_CASE("schedule: nothing to ask without a licence, or while loading", "[schedule]") {
+    CHECK(plan(ScheduleInput{}).call == Call::None);
+    CHECK(plan(ScheduleInput{}).atUnix == kNever);
+    auto in = held(S::Licensed);
+    in.haveLicense = false;
+    CHECK(plan(in).call == Call::None);
+    CHECK(plan(held(S::Loading)).call == Call::None);
+}
+
+TEST_CASE("schedule: validation is daily in good standing, hourly after a denial", "[schedule]") {
+    for (const S s : {S::Licensed, S::Trial, S::GracePeriod}) {
+        const auto p = plan(held(s));
+        CHECK(p.call == Call::Validate);
+        CHECK(p.atUnix == kT + afterglow::kRefreshSeconds);
+    }
+    for (const S s : {S::Unlicensed, S::Expired, S::Revoked}) {
+        CHECK(plan(held(s)).atUnix == kT + afterglow::kDenialRecheckSeconds);
+    }
+    auto none = held(S::Expired); // no token in hand (it did not verify): ask now
+    none.validatedAt = 0;
+    CHECK(plan(none).atUnix == 0);
+    auto adopted = held(S::Licensed);
+    adopted.confirmNow = true;
+    CHECK(plan(adopted).atUnix == 0);
+}
+
+TEST_CASE("schedule: a floating seat renews halfway, and at once without one", "[schedule]") {
+    auto in = held(S::FloatingLeased);
+    in.floating = true;
+    in.leaseUntil = kT + 900;
+    CHECK(plan(in).call == Call::Lease);
+    CHECK(plan(in).atUnix == kT + 450);
+    for (const S s : {S::FloatingLeaseLost, S::Loading}) {
+        in.state = s;
+        CHECK(plan(in).call == Call::Lease);
+        CHECK(plan(in).atUnix == 0);
+    }
+    in.released = true;
+    CHECK(plan(in).call == Call::None);
+}
+
+TEST_CASE("schedule: failures back off, doubling to a cap", "[schedule]") {
+    auto in = held(S::GracePeriod);
+    in.validatedAt = kT - 2 * afterglow::kRefreshSeconds; // long overdue
+    const std::int64_t failedAt = kT + 1000;
+    in.lastFailureAt = failedAt;
+    const std::int64_t want[] = {300, 600, 1200, 2400, 3600, 3600, 3600};
+    for (int f = 1; f <= 7; ++f) {
+        in.failures = f;
+        CHECK(plan(in).atUnix == failedAt + want[f - 1]);
+    }
+    in.floating = true;
+    in.state = S::FloatingLeaseLost;
+    const std::int64_t lease[] = {30, 60, 120, 240, 300, 300};
+    for (int f = 1; f <= 6; ++f) {
+        in.failures = f;
+        CHECK(plan(in).atUnix == failedAt + lease[f - 1]);
+    }
+    in.failures = 1'000'000; // no overflow on a long outage
+    CHECK(plan(in).atUnix == failedAt + 300);
+    auto due = held(S::Licensed); // a later base time wins over the retry
+    due.failures = 1;
+    due.lastFailureAt = kT;
+    CHECK(plan(due).atUnix == kT + afterglow::kRefreshSeconds);
+}

@@ -1,0 +1,189 @@
+/// @file licensing_file.cpp
+/// The licence in hand and the licence file: reading it at load, seeing other formats'
+/// changes, and writing answers back under the lock.
+#include "afterglow/clock_guard.hpp"
+#include "afterglow/licensing.hpp"
+#include "licensing_events.hpp"
+
+#include <algorithm>
+#include <utility>
+
+namespace afterglow {
+
+namespace {
+bool usable(const std::optional<LicenseCache>& file) {
+    return file && !file->licenseId.empty() && !file->credential.empty();
+}
+} // namespace
+
+Outcome Licensing::load(std::int64_t nowMs) {
+    Outcome out;
+    out.transition.next = snapshot_;
+    if (!validConfig(config_)) {
+        out.kind = Outcome::Kind::Failed;
+        out.code = std::string(outcome::kBadConfig);
+        apply(EventKind::LoadFailed, nowMs, out);
+        return out;
+    }
+    if (!ensureClient()) {
+        out.kind = Outcome::Kind::Failed;
+        out.code = std::string(outcome::kNoDeviceId);
+        apply(EventKind::LoadFailed, nowMs, out);
+        return out;
+    }
+    const StoredBlob blob = ports_.storage.read();
+    if (blob.status == StoredBlob::Status::Missing) {
+        out.kind = Outcome::Kind::Ok;
+        apply(EventKind::CacheEmpty, nowMs, out);
+        return out;
+    }
+    const auto file =
+        blob.status == StoredBlob::Status::Found ? decodeLicenseCache(blob.blob) : std::nullopt;
+    if (file && file->licenseId.empty() && !file->offlineRequest.empty()) {
+        pendingRequest_ = file->offlineRequest; // asked for a licence file; holds none yet
+        out.kind = Outcome::Kind::Ok;
+        apply(EventKind::CacheEmpty, nowMs, out);
+        return out;
+    }
+    if (!usable(file)) {
+        out.kind = Outcome::Kind::Failed;
+        out.code = std::string(outcome::kUnreadable);
+        apply(EventKind::LoadFailed, nowMs, out);
+        return out;
+    }
+    adopt(*file);
+    out.kind = Outcome::Kind::Ok;
+    const std::int64_t now = ports_.clock.nowUnixSeconds();
+    if (claims_ &&
+        checkClock(now, highWater_, detail::guardedIat(claims_)) == ClockCheck::RolledBack) {
+        apply(EventKind::ClockRolledBack, nowMs, out); // before any session can start on it
+        confirmNow_ = true;
+    } else if (claims_) {
+        apply(detail::eventFor(*claims_, false, false, nowMs), out);
+    } else if (!floating_) {
+        // Past its exp (offline beyond the grace), or no longer signed by a key this build
+        // trusts. The first tick asks the server.
+        apply(EventKind::Expired, nowMs, out);
+    }
+    // A floating licence whose lease ended stays Loading: the first tick takes a lease, and
+    // if it cannot, LeaseRenewFailed settles it.
+    return out;
+}
+
+std::optional<Claims> Licensing::verifyStored(const std::string& token,
+                                              const std::string& licenseId) const {
+    const Expect want{licenseId,           config_.productId,
+                      config_.accountId,   std::string(keyMode(config_.publishableKey)),
+                      client_->deviceId(), {}};
+    return verifyFor(token, config_.keys, ports_.clock.nowUnixSeconds(), want);
+}
+
+void Licensing::adopt(const LicenseCache& file) {
+    unsaved_ = false; // another format's file is on disk: it wins
+    licenseId_ = file.licenseId;
+    credential_ = file.credential;
+    token_ = file.token;
+    floating_ = file.floating;
+    released_ = false;
+    failures_ = 0;
+    lastFailureAt_ = 0;
+    highWater_ = std::max(highWater_, file.highWater);
+    pendingRequest_ = file.offlineRequest;
+    claims_ = verifyStored(token_, licenseId_);
+}
+
+void Licensing::sync(std::int64_t nowMs, Outcome& out) {
+    const StoredBlob blob = ports_.storage.read();
+    if (blob.status == StoredBlob::Status::Failed) {
+        return; // keep what is in hand; a read that failed says nothing
+    }
+    if (blob.status == StoredBlob::Status::Missing) {
+        if (unsaved_) {
+            unsaved_ = !persist(true); // our new seat, still to be written
+        } else if (!licenseId_.empty()) {
+            forget(); // another format deactivated this device
+            apply(EventKind::Deactivated, nowMs, out);
+        }
+        return;
+    }
+    const auto file = decodeLicenseCache(blob.blob);
+    if (!usable(file)) {
+        return;
+    }
+    const bool sameSeat = file->licenseId == licenseId_ && file->credential == credential_;
+    if (sameSeat && file->token == token_) {
+        return; // nothing new
+    }
+    if (sameSeat) {
+        // Another format's answer about this seat: taken only when it is newer than ours.
+        highWater_ = std::max(highWater_, file->highWater);
+        auto theirs = verifyStored(file->token, licenseId_);
+        if (!theirs || (claims_ && theirs->validatedAt <= claims_->validatedAt)) {
+            return;
+        }
+        token_ = file->token;
+        claims_ = std::move(theirs);
+        if (detail::isValid(*claims_)) {
+            failures_ = 0;
+            lastFailureAt_ = 0;
+        }
+    } else {
+        adopt(*file); // another format activated: a new licence or a new credential
+    }
+    if (claims_) {
+        apply(detail::eventFor(*claims_, false, false, nowMs),
+              out); // resolves Loading, or brings a newer denial
+    }
+    // A file's valid token cannot lift a denial or a grace period, nor confirm a seat this
+    // object has not asked about: ask the server now, and its fresh answer decides. A newer
+    // denial is the server's latest word already.
+    const bool grants = claims_ && detail::isValid(*claims_);
+    confirmNow_ =
+        !sameSeat ||
+        (grants && (!allowsNewSession(snapshot_) || snapshot_.state == LicenseState::GracePeriod));
+}
+
+bool Licensing::persist(bool newSeat) {
+    if (!ports_.lock.acquire(kLockTimeoutMs)) {
+        return false;
+    }
+    bool ok = true;
+    if (!newSeat) {
+        // Only a file that still holds this seat is updated: another format may have
+        // activated again (a new credential) or deactivated, and its file wins.
+        const StoredBlob blob = ports_.storage.read();
+        const auto file =
+            blob.status == StoredBlob::Status::Found ? decodeLicenseCache(blob.blob) : std::nullopt;
+        ok = file && file->licenseId == licenseId_ && file->credential == credential_;
+        if (ok && pendingRequest_.empty()) {
+            pendingRequest_ = file->offlineRequest; // another format's request stays
+        }
+    }
+    if (ok) {
+        const LicenseCache cache{licenseId_, credential_,
+                                 token_,     highWater_,
+                                 floating_,  newSeat ? std::string() : pendingRequest_};
+        const auto bytes = encodeLicenseCache(cache);
+        ok = bytes && ports_.storage.write(*bytes);
+    }
+    ports_.lock.release();
+    if (ok) {
+        savedHighWaterAt_ = ports_.clock.nowUnixSeconds();
+    }
+    return ok;
+}
+
+void Licensing::forget() {
+    licenseId_.clear();
+    credential_.clear();
+    token_.clear();
+    claims_.reset();
+    floating_ = false;
+    released_ = false;
+    confirmNow_ = false;
+    unsaved_ = false;
+    failures_ = 0;
+    lastFailureAt_ = 0;
+}
+
+} // namespace afterglow

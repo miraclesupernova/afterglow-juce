@@ -1,0 +1,62 @@
+name: Release
+
+# A tag vX.Y.Z runs the tests, then publishes the tagged source as afterglow-juce-X.Y.Z.tar.gz
+# with SHA256SUMS in a GitHub release. A tag with a pre-release part, such as v1.2.0-rc.1, is
+# published as a pre-release.
+#
+# Only the publish job can write to the repository, and it runs no build. The release is
+# created with the workflow's own GITHUB_TOKEN; actions are pinned to full commit SHAs. If the
+# release already exists, the job fails; delete the release to publish the tag again.
+on:
+  push:
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]+"
+      - "v[0-9]+.[0-9]+.[0-9]+-*"
+
+permissions: {}
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: JUCE's Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb \
+            libasound2-dev libjack-jackd2-dev ladspa-sdk libcurl4-openssl-dev \
+            libfreetype-dev libfontconfig1-dev \
+            libx11-dev libxcomposite-dev libxcursor-dev libxext-dev libxinerama-dev libxrandr-dev libxrender-dev libxi-dev \
+            libglu1-mesa-dev mesa-common-dev libegl-dev
+      - run: cmake --preset dev
+      - run: cmake --build --preset dev --parallel
+      - run: xvfb-run -a ctest --preset dev
+
+  publish:
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Archive
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          mkdir dist
+          git archive --format=tar --prefix="afterglow-juce-$version/" HEAD | gzip -n >"dist/afterglow-juce-$version.tar.gz"
+          (cd dist && sha256sum ./*.tar.gz | sed 's# \./# #' >SHA256SUMS)
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          flags=()
+          case "$GITHUB_REF_NAME" in *-*) flags+=(--prerelease) ;; esac
+          gh release create "$GITHUB_REF_NAME" dist/* --verify-tag "${flags[@]}" \
+            --title "Afterglow JUCE SDK $GITHUB_REF_NAME" \
+            --notes "Pin the archive in FetchContent with its SHA-256 from SHA256SUMS."

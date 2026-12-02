@@ -1,0 +1,123 @@
+# Shared test vectors
+
+Afterglow's server and this SDK must agree byte for byte on serials, device fingerprints,
+offline files and signed tokens. The server's tests are the source of truth: they generate the
+files here and fail if a file is stale, and the C++ tests read the same files. A change on
+either side that breaks agreement fails a test.
+
+Files are tab-separated, one case per line, `#` lines are comments.
+
+| File | What | Read by |
+|---|---|---|
+| `serials.tsv` | serial parsing | `serial_test.cpp` |
+| `tokens.tsv` | signed tokens | `token_test.cpp` (Monocypher's SHA-512 Ed25519) |
+| `offline.tsv` | offline request and licence files | `offline_file_test.cpp` |
+| `fingerprints.tsv` | device IDs | `fingerprint_test.cpp` |
+
+`tokens.tsv` header lines give the key ID, the public key (base64url), the verification
+time, what the verifying client expects (`expect_sub`, `expect_prd`, `expect_aud`,
+`expect_mode`, `expect_dev`, `expect_nonce`) and the allowed clock skew. Each case is
+`name<TAB>token<TAB>expected`, where expected is the exact claims JSON or `INVALID`. In
+the token column, `<CR>` and `<LF>` stand for those bytes. Verify
+every case the way the server's verifier does:
+
+- **Accept** a valid result, a signed denial (`valid:false`: a good token carrying the
+  server's "no"), a floating seat with `lease_until`, a trial with `trial: true`,
+  an offline file's token with `offline: true` and an expiry years out, a token
+  with `ent` (entitlement codes, sorted and space-separated, as OAuth's `scope`),
+  `updates_until` and `max_major`, a token issued at the skew limit, and a
+  payload with spaces between its JSON tokens or before the object (JSON allows them; only
+  after the object are they refused). Those six
+  (`lease_until`, `trial`, `offline`, `ent`, `updates_until`, `max_major`) are the only
+  optional claims.
+- **Reject:**
+  - an `alg` other than `EdDSA` (including `none`, and HS256 keyed with the public key);
+  - a header that is not byte for byte `{"alg":"EdDSA","kid":"<kid>","typ":"JWT"}` (upper
+    case, repeated, reordered or extra keys, whitespace, a wrong `typ`), or an unknown `kid`;
+  - non-canonical base64url (padding, non-zero trailing bits), or any byte other than the
+    base64url alphabet and the two dots (the server's decoder skips CR and LF, and the signature part
+    is unsigned, so a line break there would be a second spelling of a valid token);
+  - a signature whose scalar is not reduced (`S + L`: the same equation, which lenient
+    Ed25519 verifiers accept);
+  - tampering;
+  - a payload that is not printable ASCII (0x20 to 0x7E, so no tab, no non-ASCII byte) or
+    holds a backslash (no escapes, in keys or values), or that is not exactly one JSON object
+    with exact, unique, known keys and every required claim present with its JSON type (never
+    `null`; `trial` and `offline` are booleans, `ent` a string, `updates_until` and
+    `max_major` integers);
+  - a wrong `iss`, expiry at the exact instant, or an `iat` more than the skew ahead
+    (`max_offline_clock_skew_seconds`, a day, for a token with `offline: true`: an
+    air-gapped clock is never synced);
+  - a token for another device, licence, product, account, mode or request (nonce), or one
+    with an empty `sub` (an activation's `NOT_FOUND`) checked against a known licence;
+  - oversized input.
+
+**The activation answer** is the one check without an expected `sub`: the
+plugin activating by serial learns the licence from the token. Accept it only with the
+request's nonce, and only when every other binding holds; a stored token is always checked
+against its licence.
+
+## Serials
+
+`serials.tsv` is the source of truth for both sides. It is **generated** by the server's tests,
+checked for drift there, and read by `afterglow-core/tests/serial_test.cpp`. Each line is `input<TAB>expected`, where expected is the
+canonical serial or `ERROR`; `<NBSP>`, `<TAB>`, `<CR>` and `<LF>` in inputs stand for those characters. Blank input is an error on both sides.
+
+Rules (ASCII-only, so Unicode case folding can never make the two sides disagree):
+
+1. Trim ASCII whitespace and NBSP (U+00A0, common when pasting from HTML email) from both ends.
+2. A serial is an Afterglow serial if it starts with `AGW` (ASCII, any case). Otherwise it is a
+   serial imported from another system: opaque, trimmed only, never rejected locally.
+3. After `AGW`, skip separators (`-`, space, tab, NBSP); uppercase ASCII; read `I`/`L` as `1`
+   and `O` as `0`; any other non-Crockford byte is an error. Exactly 20 symbols.
+4. Check symbol over the first 19 symbol values: `s = 0; for v: s = gf2(s) XOR v;
+   check = alphabet[gf2(s)]`, where `gf2` multiplies by x in GF(32) with modulus
+   `x^5 + x^2 + 1` (shift left; if bit 5 is set, XOR `0x25`). Alphabet
+   `0123456789ABCDEFGHJKMNPQRSTVWXYZ`.
+5. Canonical form: `AGW-` plus four groups of five.
+
+This detects every single-symbol substitution and every adjacent or one-apart transposition,
+including swaps with the check symbol.
+
+| Payload (19 symbols) | Check |
+|---|---|
+| `0000000000000000000` | `0` |
+| `1000000000000000000` | `6` |
+| `ZZZZZZZZZZZZZZZZZZZ` | `T` |
+| `ABCDEFGHJKMNPQRSTVW` | `R` |
+| `7K3M9P2QX4RT8VW1HJ6` | `W` |
+
+## Offline files
+
+`offline.tsv` holds device request files (what the plugin writes) and licence files (what the
+customer brings back). Each line is `kind<TAB>name<TAB>input<TAB>expected`. The kind is
+`request` or `license`. In inputs, `<LF>`, `<CR>` and `<TAB>` stand for those bytes. Expected
+is `ERROR`, or JSON: `{"device","nonce","product"}` for a request, and
+`{"credential","token"}` for a licence file. The rules:
+
+1. The input is at most 16 KiB. Lines end in LF, optionally after a CR, and each line is
+   trimmed of spaces and tabs.
+2. Text before the `-----BEGIN AFTERGLOW …-----` line and after its `-----END …-----` line is
+   ignored. Between those lines, every line is printable ASCII and none starts with `-----`.
+3. Headers are `Key: value`: the exact key, case included; each key once; no unknown key; in
+   any order; no empty value. `Version` is `1`. `Expires` is `YYYY-MM-DDTHH:MM:SSZ` and a real
+   UTC date and time (no fractions, no offsets: exactly what the server writes).
+4. A request has headers only: `Version`, `Product`, `Device`, `Nonce`, and optionally the
+   device details `Computer`, `OS`, `Host`, `Format` and `Plugin-Version`. Its values follow
+   the API patterns. A licence file has headers (`Version`, `License`, `Product`, `Device`,
+   `Expires` in RFC 3339, `Credential`), then one empty line, then the token's lines. Those
+   lines join into the token, and no further line may be empty.
+5. From a licence file, use only the credential and the token. Verify the token as the answer
+   to the pending request: no `expect_sub`, and the request's nonce.
+
+The plugin writes a request byte for byte as the server would: the four required headers,
+then the details it knows, in the order above.
+
+## Device fingerprints (spec v1)
+
+`fingerprints.tsv` lines are `account<TAB>platform<TAB>machine ID<TAB>expected`, where expected
+is the device ID or `ERROR`. In the machine ID, `<TAB>`, `<LF>` and `<CR>` stand for those
+bytes. The rules: trim ASCII whitespace, drop one pair
+of braces, upper-case ASCII, require 16 to 128 hex digits and dashes (at least 16 hex digits),
+refuse placeholders, then `agd1_` + hex(SHA-512("afterglow-device-v1\n" + account + "\n" +
+platform + "\n" + ID))[first 16 bytes].
