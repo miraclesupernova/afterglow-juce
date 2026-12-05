@@ -8,6 +8,7 @@
 #include <chrono>
 #include <cstddef>
 #include <cstring>
+#include <cwchar>
 #include <new>
 #include <optional>
 #include <string>
@@ -91,7 +92,10 @@ class WindowsReplace final : public ReplaceSteps {
         return failedRename(file_);
     }
 
-    bool licencePresent() override { return present(file_); }
+    /// Anything at the name, a folder included; a file being deleted reads no attributes.
+    bool placeTaken() override {
+        return ::GetFileAttributesW(file_.c_str()) != INVALID_FILE_ATTRIBUTES;
+    }
 
     /// No REPLACE_EXISTING: only into an empty place, never over a licence written meanwhile
     /// (ERROR_ALREADY_EXISTS fails for good). A denial, as while the old file is still being
@@ -106,12 +110,15 @@ class WindowsReplace final : public ReplaceSteps {
     /// Its kept name: the same, ending .kept for .tmp. Replaces nothing, and is atomic, so a
     /// file has that name only once it was whole.
     Attempt keepTemporary() override {
-        const std::wstring kept = tempName_.substr(0, tempName_.size() - 4) + L".kept";
-        if (::MoveFileExW(tempName_.c_str(), kept.c_str(), MOVEFILE_WRITE_THROUGH) != 0) {
+        if (::MoveFileExW(tempName_.c_str(), keptName().c_str(), MOVEFILE_WRITE_THROUGH) != 0) {
             return Attempt::Done;
         }
-        return failedRename(kept);
+        return failedRename(keptName());
     }
+
+    void discardOlderKept() override; // below WindowsStranded, which it uses
+
+    std::wstring keptName() const { return tempName_.substr(0, tempName_.size() - 4) + L".kept"; }
 
     void deleteTemporary() override { ::DeleteFileW(tempName_.c_str()); }
 
@@ -183,6 +190,8 @@ class WindowsStranded final : public StrandedSteps {
 
     bool licencePresent() override { return present(file_); }
 
+    const std::wstring& name(std::size_t i) const { return names_[i]; }
+
     bool moveIntoPlace(std::size_t i) override {
         return ::MoveFileExW(names_[i].c_str(), file_.c_str(), MOVEFILE_WRITE_THROUGH) != 0;
     }
@@ -210,6 +219,25 @@ class WindowsStranded final : public StrandedSteps {
     std::wstring folder_;
     std::vector<std::wstring> names_;
 };
+
+/// Writers hold the lock, so the others are older writes' kept files, never in flight; one a
+/// scanner holds stays, and adoption still takes the newest first.
+void WindowsReplace::discardOlderKept() {
+    // Compared by the name alone, ignoring case as NTFS does: deleting this write's own kept
+    // file would lose the licence.
+    const auto leaf = [](const std::wstring& path) {
+        const std::size_t slash = path.find_last_of(L"\\/");
+        return slash == std::wstring::npos ? path : path.substr(slash + 1);
+    };
+    const std::wstring mine = leaf(keptName());
+    WindowsStranded kept(file_, L".kept");
+    const std::size_t n = kept.temporaries();
+    for (std::size_t i = 0; i < n; ++i) {
+        if (::_wcsicmp(leaf(kept.name(i)).c_str(), mine.c_str()) != 0) {
+            kept.removeTemporary(i);
+        }
+    }
+}
 
 } // namespace
 

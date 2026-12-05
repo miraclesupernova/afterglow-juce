@@ -26,14 +26,18 @@ class ReplaceSteps {
     virtual bool closeTemporary() = 0;
     /// Renames the closed temporary file over the licence file by name, replacing it.
     virtual Attempt replace() = 0;
-    /// Whether the licence file is there: its attributes read, and it is not a folder. False
-    /// when it is gone, and also when its state is unknown (being deleted, held by a scanner).
-    virtual bool licencePresent() = 0;
+    /// Whether something holds the licence file's place: the licence file, or what a rename
+    /// can never replace (a folder). False when it is gone, and also when its state is unknown
+    /// (being deleted, held by a scanner): only then may the licence be gone.
+    virtual bool placeTaken() = 0;
     /// Renames the closed temporary file to the licence file's name, replacing nothing.
     virtual Attempt moveIntoPlace() = 0;
     /// Renames the closed temporary file to its kept name, the only one adoptStranded() reads:
     /// given after every byte was written and flushed, so a crashed write's file never has it.
     virtual Attempt keepTemporary() = 0;
+    /// Deletes the kept files older writes left for this place, now that this one is kept:
+    /// adoption takes the newest anyway, so one per place is enough.
+    virtual void discardOlderKept() = 0;
     /// Deletes the temporary file.
     virtual void deleteTemporary() = 0;
     /// The time, for the budgets below.
@@ -73,7 +77,7 @@ class StrandedSteps {
     /// The i-th's contents, or nothing when it cannot be read now: a writer still has it open
     /// (a write under way), or a scanner holds it.
     virtual std::optional<std::string> readTemporary(std::size_t i) = 0;
-    /// As ReplaceSteps::licencePresent().
+    /// Whether the licence file is there: its attributes read, and it is not a folder.
     virtual bool licencePresent() = 0;
     /// Renames the i-th to the licence file's name, replacing nothing.
     virtual bool moveIntoPlace(std::size_t i) = 0;

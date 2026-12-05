@@ -245,6 +245,26 @@ juce::String detailsLine(const View& v, std::int64_t nowUnix) {
     return line;
 }
 
+std::int64_t nextScreenChange(const View& v, std::int64_t nowUnix) {
+    std::int64_t at = kNever;
+    const auto after = [&at, nowUnix](std::int64_t t) {
+        if (t > nowUnix) {
+            at = std::min(at, t);
+        }
+    };
+    after(v.borrowHeldUntil); // Remove comes back; the details line drops the borrow
+    if (const auto& c = v.claims) {
+        // daysLeft() is ceil((exp - now) / day): it drops when exp - now reaches a whole day.
+        if (v.snapshot.state == LicenseState::Trial && c->exp > nowUnix) {
+            after(c->exp - (c->exp - nowUnix - 1) / 86'400 * 86'400);
+        }
+        if (floating(v)) {
+            after(c->leaseUntil - kBorrowedSeconds); // the details line stops saying borrowed
+        }
+    }
+    return at;
+}
+
 UpdateLine updateLine(const View& v) {
     if (!v.update) {
         return {};

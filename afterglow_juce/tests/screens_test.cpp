@@ -210,12 +210,25 @@ TEST_CASE("screens: a floating seat, given back, taken again, then removed", "[s
     REQUIRE(waitFor([&] { return controller.view().snapshot.state == LicenseState::Unlicensed; }));
 }
 
-// A borrow counts on the server until its end, given back early or not, and the server refuses
-// to deactivate the computer until then: Remove is hidden, and
-// giving the seat back says when others can have it.
-TEST_CASE("screens: a borrowed seat can't be removed until its end", "[screens]") {
-    FakeClock server{1'795'780'800};
-    FakeClock machine{1'795'780'800};
+namespace {
+/// Whether a visible label's text starts with prefix.
+bool shows(juce::Component& c, const juce::String& prefix) {
+    for (auto* child : c.getChildren()) {
+        if (auto* l = dynamic_cast<juce::Label*>(child); l != nullptr && l->isVisible()) {
+            if (l->getText().startsWith(prefix)) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+/// Borrows a seat on machines whose clocks start at start, gives it back early, and lets the
+/// borrow end: Remove shows only from its end, which the screen learns with no command.
+void borrowUntilItsEnd(std::int64_t start) {
+    INFO("clocks start at " << start);
+    FakeClock server{start};
+    FakeClock machine{start};
     FakeApi api{server};
     api.addLicense("SERIAL-F").floating = true;
     LicenseController controller([&] { return std::make_unique<FakeBackend>(api, machine, api); });
@@ -226,12 +239,15 @@ TEST_CASE("screens: a borrowed seat can't be removed until its end", "[screens]"
     controller.activate("SERIAL-F");
     REQUIRE(
         waitFor([&] { return controller.view().snapshot.state == LicenseState::FloatingLeased; }));
+    // A seat for minutes, not a borrow: measured from the clock it was leased by.
+    CHECK(waitFor([&] { return shows(screens, "Your seat renews while the plugin is open"); }));
     button(screens, "Borrow for 7 days").onClick();
     REQUIRE(
         waitFor([&] { return controller.view().borrowHeldUntil > 0 && !controller.view().busy; }));
     waitFor([] { return false; }, 50);
     CHECK(visibleButtonTexts(screens) ==
           std::set<juce::String>{"Give seat back", "Borrow for 7 days"});
+    CHECK(shows(screens, "Borrowed until "));
 
     button(screens, "Give seat back").onClick();
     REQUIRE(waitFor([&] { return controller.view().seatGivenBack && !controller.view().busy; }));
@@ -239,6 +255,34 @@ TEST_CASE("screens: a borrowed seat can't be removed until its end", "[screens]"
     CHECK(controller.view().last.seatFreesAtUnix == controller.view().borrowHeldUntil);
     CHECK(resultMessage(controller.view()).startsWith("Given back early: others can use the seat"));
     CHECK(visibleButtonTexts(screens) == std::set<juce::String>{"Take a seat"});
+
+    // A second before the end, as a command (one that changes nothing) dates the View...
+    const std::int64_t end = controller.view().borrowHeldUntil;
+    server.set(end - 1);
+    machine.set(end - 1);
+    controller.setBetaUpdates(false);
+    REQUIRE(
+        waitFor([&] { return controller.view().nowUnix == end - 1 && !controller.view().busy; }));
+    waitFor([] { return false; }, 50);
+    CHECK(visibleButtonTexts(screens) == std::set<juce::String>{"Take a seat"});
+    // ...and at the end, with no command: the worker wakes for it and publishes.
+    server.advance(1);
+    machine.advance(1);
+    CHECK(waitFor([&] {
+        return visibleButtonTexts(screens) ==
+               std::set<juce::String>{"Take a seat", "Remove from this computer"};
+    }));
+    CHECK(controller.view().nowUnix >= end);
+}
+} // namespace
+
+// A borrow counts on the server until its end, given back early or not, and the server refuses
+// to deactivate the computer until then: Remove is hidden, and giving the seat back says when
+// others can have it. The screen dates this by the controller's clock, never the wall clock:
+// started long before and long after today, a screen that read the wall clock fails one run.
+TEST_CASE("screens: a borrowed seat can't be removed until its end", "[screens]") {
+    borrowUntilItsEnd(946'684'800);   // 2000-01-01
+    borrowUntilItsEnd(4'102'444'800); // 2100-01-01
 }
 
 // No answer says whether the policy allows borrowing before a borrow is asked for, so the
@@ -299,13 +343,7 @@ TEST_CASE("screens: Check now says when it checked", "[screens]") {
                !controller.view().busy;
     }));
     waitFor([] { return false; }, 300); // later refreshes keep it
-    bool shown = false;
-    for (auto* child : screens.getChildren()) {
-        if (auto* l = dynamic_cast<juce::Label*>(child); l != nullptr && l->isVisible()) {
-            shown = shown || l->getText().startsWith("Checked with the licence server at ");
-        }
-    }
-    CHECK(shown);
+    CHECK(shows(screens, "Checked with the licence server at "));
 }
 
 // A licence in use checks for updates in the background; an offer shows with a button that

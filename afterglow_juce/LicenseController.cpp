@@ -227,12 +227,13 @@ void LicenseController::setBetaUpdates(bool on) {
 
 void LicenseController::publish(Licensing& l, const Outcome* commandOutcome, Action action) {
     const Snapshot s = l.snapshot();
+    const std::int64_t now = backend_->clock().nowUnixSeconds();
     publishedLostAt_.store(s.leaseLostAtMs, std::memory_order_release);
     published_.store(s.state, std::memory_order_release);
     if (commandOutcome != nullptr) {
         lastOutcome_ = *commandOutcome;
         lastAction_ = action;
-        lastAt_ = backend_->clock().nowUnixSeconds();
+        lastAt_ = now;
         if (action == Action::Borrow && commandOutcome->code == "BORROWING_NOT_ALLOWED") {
             borrowingOffFor_ = l.licenseId();
         }
@@ -252,6 +253,9 @@ void LicenseController::publish(Licensing& l, const Outcome* commandOutcome, Act
     v.update = update_;
     v.betaUpdates = betaUpdates_;
     v.notices = notices_.load(std::memory_order_acquire);
+    v.nowUnix = now;
+    viewAt_ = now;
+    viewDueAt_ = nextScreenChange(v, now);
     juce::MessageManager::callAsync([self = juce::WeakReference<LicenseController>(this),
                                      posted = std::move(v), done = completed_]() mutable {
         if (auto* c = self.get()) {
@@ -260,6 +264,13 @@ void LicenseController::publish(Licensing& l, const Outcome* commandOutcome, Act
             c->sendChangeMessage();
         }
     });
+}
+
+void LicenseController::republishWhenDue(Licensing& l) {
+    const std::int64_t now = backend_->clock().nowUnixSeconds();
+    if (now >= viewDueAt_ || now < viewAt_) {
+        publish(l, nullptr);
+    }
 }
 
 void LicenseController::checkUpdatesWhenDue(Licensing& l) {
@@ -335,9 +346,11 @@ void LicenseController::run() {
             publish(l, nullptr);
         }
         checkUpdatesWhenDue(l);
-        // In seconds first: nextTickUnix() is kNever when nothing is planned.
+        republishWhenDue(l);
+        // In seconds first: both are kNever when nothing is planned.
         const std::int64_t untilDue = std::clamp<std::int64_t>(
-            l.nextTickUnix() - backend_->clock().nowUnixSeconds(), 1, kTickMs / 1000);
+            std::min(l.nextTickUnix(), viewDueAt_) - backend_->clock().nowUnixSeconds(), 1,
+            kTickMs / 1000);
         const int wait = static_cast<int>(untilDue * 1000);
         wake_.wait(wait);
     }

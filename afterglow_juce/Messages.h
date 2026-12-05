@@ -24,6 +24,12 @@ juce::String resultMessage(const View& view);
 /// seat behaves, a borrow's end, when it was last checked; then the licence ID, for support.
 juce::String detailsLine(const View& view, std::int64_t nowUnix);
 
+/// The first second after nowUnix at which the screens' words or buttons for this view change
+/// with time alone (a trial's day left, a borrow's end, a borrow read as a renewing seat in
+/// its last day); kNever if none. The controller publishes again then, so the screens, which
+/// date everything by View::nowUnix, never show a stale moment.
+std::int64_t nextScreenChange(const View& view, std::int64_t nowUnix);
+
 /// What the last update check offers, for the line under the details: "Version 1.4.0 is
 /// available." or "Version 2.0.0 is out; your licence's updates ended before it.", with the
 /// button's label beside it ("Download 1.4.0", "See upgrade"). Both empty when nothing is

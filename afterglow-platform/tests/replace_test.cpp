@@ -33,6 +33,9 @@ class FakeFolder final : public ReplaceSteps {
     int replaceTries = 0;
     int moves = 0;
     int deletes = 0;
+    bool folderInPlace = false; // a folder holds the place: nothing ever replaces it
+    int folderAfterMoves = -1;  // a folder takes the empty place after this many moves
+    bool olderKeptDiscarded = false;
     bool kept = false;    // renamed to the name adoption looks for
     int keepsRefused = 0; // the keeping rename is refused this many times first
     std::chrono::steady_clock::time_point clock{};
@@ -57,9 +60,14 @@ class FakeFolder final : public ReplaceSteps {
         }
         return a;
     }
-    bool licencePresent() override { return licence && heldFor == 0; }
+    bool placeTaken() override { return (licence || folderInPlace) && heldFor == 0; }
     Attempt moveIntoPlace() override {
-        ++moves;
+        if (moves++ == folderAfterMoves) {
+            folderInPlace = true;
+        }
+        if (folderInPlace) {
+            return Attempt::Failed; // a folder is never replaced
+        }
         if (heldFor > 0) {
             --heldFor;
             return Attempt::Refused; // as Windows answers while the old file is being deleted
@@ -79,6 +87,7 @@ class FakeFolder final : public ReplaceSteps {
         temporary = false;
         return Attempt::Done;
     }
+    void discardOlderKept() override { olderKeptDiscarded = kept; }
     void deleteTemporary() override {
         ++deletes;
         temporary = false;
@@ -96,6 +105,10 @@ class FakeFolder final : public ReplaceSteps {
 
 Attempt alwaysRefused(int) {
     return Attempt::Refused;
+}
+
+Attempt alwaysFailed(int) {
+    return Attempt::Failed;
 }
 
 } // namespace
@@ -157,6 +170,8 @@ TEST_CASE("replace: a temporary file that cannot be moved into the place is kept
     // Kept under the name only a deliberate keep gives: a crashed write's file never has it.
     CHECK(folder.kept); // the only copy of the licence
     CHECK(folder.deletes == 0);
+    // One kept copy per place: the newest wins, so failed writes never pile up.
+    CHECK(folder.olderKeptDiscarded);
 }
 
 TEST_CASE("replace: with the old licence still there, a failed write deletes its temporary file",
@@ -224,4 +239,33 @@ TEST_CASE("replace: a slow first rename still leaves the fallback its floor", "[
     REQUIRE(replaceTemporary(folder, true));
     CHECK(folder.renameOverTries == 1);
     CHECK(folder.replaceTries == 201);
+}
+
+// Something that is not a licence file (a folder) in the place is never replaced, and the
+// licence is not gone: it was unreadable before the write and stays so. Keeping the new
+// licence would only leave a file behind for every failed write; it is deleted.
+TEST_CASE("replace: a folder in the place is never replaced, so nothing is kept", "[replace]") {
+    FakeFolder folder;
+    folder.licence = false;
+    folder.folderInPlace = true;
+    folder.renameOverAnswers = alwaysFailed;
+    folder.replaceAnswers = alwaysFailed;
+    CHECK_FALSE(replaceTemporary(folder, true));
+    CHECK_FALSE(folder.kept);
+    CHECK_FALSE(folder.temporary);
+    CHECK(folder.deletes == 1);
+}
+
+// Only an empty place, or one whose state is unknown, means the licence may be gone. One that
+// a folder takes during the recovery is occupied for good, as above.
+TEST_CASE("replace: a place a folder takes during the recovery keeps nothing", "[replace]") {
+    FakeFolder folder;
+    folder.renameOverAnswers = alwaysRefused;
+    folder.replaceAnswers = alwaysRefused;
+    folder.takesLicenceAway = true;
+    folder.heldFor = 3; // the old file is being deleted: moves refused, the place unknown
+    folder.folderAfterMoves = 3;
+    CHECK_FALSE(replaceTemporary(folder, true));
+    CHECK_FALSE(folder.kept);
+    CHECK(folder.deletes == 1);
 }

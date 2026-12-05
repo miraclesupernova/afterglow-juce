@@ -147,3 +147,35 @@ TEST_CASE("words: an action's success says what it did; a seat given back says s
     CHECK(resultMessage(v).endsWith("; the seller can free it sooner."));
     CHECK_FALSE(resultMessage(v).contains("Something went wrong"));
 }
+
+// The controller publishes again at nextScreenChange(), so the screens, dated by the View's
+// own nowUnix, change at the moment their words do.
+TEST_CASE("words: the next moment the screens change with time alone", "[words]") {
+    using afterglow::kNever;
+    using afterglow::LicenseState;
+    using afterglow::juce_adapter::headline;
+    using afterglow::juce_adapter::nextScreenChange;
+    constexpr std::int64_t kDay = 86'400;
+    const std::int64_t now = 1'000'000;
+    afterglow::juce_adapter::View v;
+    v.snapshot.state = LicenseState::Licensed;
+    CHECK(nextScreenChange(v, now) == kNever);
+
+    v.snapshot.state = LicenseState::Trial;
+    v.claims = afterglow::Claims{};
+    v.claims->exp = now + 2 * kDay + 5; // 3 days left, then 2 at exp - 2 days
+    const std::int64_t at = nextScreenChange(v, now);
+    CHECK(at == now + 5);
+    CHECK(headline(v, at - 1) == "Trial: 3 days left");
+    CHECK(headline(v, at) == "Trial: 2 days left");
+    CHECK(nextScreenChange(v, at) == at + kDay);
+    v.claims->exp = now + 10; // the last day: the end itself
+    CHECK(nextScreenChange(v, now) == now + 10);
+
+    v.snapshot.state = LicenseState::FloatingLeased;
+    v.claims->leaseUntil = now + 7 * kDay; // a borrow, read as one until its last day
+    v.borrowHeldUntil = now + 7 * kDay;
+    CHECK(nextScreenChange(v, now) == now + 6 * kDay);
+    CHECK(nextScreenChange(v, now + 6 * kDay) == now + 7 * kDay);
+    CHECK(nextScreenChange(v, now + 7 * kDay) == kNever);
+}

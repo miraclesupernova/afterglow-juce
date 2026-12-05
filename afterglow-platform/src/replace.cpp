@@ -48,19 +48,26 @@ bool replaceTemporary(ReplaceSteps& steps, bool written) {
     // A refused rename can take the old licence file away and leave the new one under its
     // temporary name (seen with Defender on): the temporary file is then the only copy, and
     // deleting it would lose the licence, which every format reads as a deactivation. So it is
-    // deleted only when the licence file is surely there; otherwise (gone, or being deleted,
-    // or held) it is moved into the empty place, and kept, for adoptStranded(), if even that
-    // fails.
-    if (steps.licencePresent()) {
+    // deleted when the place is taken: by the licence file, or by what no rename replaces (a
+    // folder), where the licence was never readable and keeping copies would only pile them
+    // up. Otherwise (gone, or being deleted, or held) it is moved into the empty place, and
+    // kept, for adoptStranded(), if even that fails.
+    if (steps.placeTaken()) {
         steps.deleteTemporary();
         return false;
     }
     if (retried(steps, [&] { return steps.moveIntoPlace(); }, steps.now() + kRecoveryBudget)) {
         return true;
     }
+    if (steps.placeTaken()) { // taken meanwhile, so the move failed for good
+        steps.deleteTemporary();
+        return false;
+    }
     // Kept under the name adoption reads; if even that rename is refused, the file stays a
     // plain temporary one, which the next write deletes as a crashed write's.
-    retried(steps, [&] { return steps.keepTemporary(); }, steps.now() + kRecoveryBudget);
+    if (retried(steps, [&] { return steps.keepTemporary(); }, steps.now() + kRecoveryBudget)) {
+        steps.discardOlderKept();
+    }
     return false;
 }
 

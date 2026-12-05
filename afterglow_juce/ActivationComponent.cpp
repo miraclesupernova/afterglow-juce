@@ -206,7 +206,8 @@ void ActivationComponent::layOutSignIn(juce::Rectangle<int>& area) {
 
 void ActivationComponent::refresh() {
     const View& v = controller_.view();
-    const auto now = juce::Time::currentTimeMillis() / 1000;
+    // The controller's clock, as of this View: the one the licence logic decides by.
+    const std::int64_t now = v.nowUnix;
     headline_.setText(headline(v, now), juce::dontSendNotification);
     message_.setText(v.busy ? juce::String("Working...")
                      : confirmingRemove_

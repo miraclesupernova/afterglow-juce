@@ -35,7 +35,8 @@ class FakeTemps final : public StrandedSteps {
     };
     std::optional<std::string> licence; // the licence file's contents, when it is there
     std::vector<Temp> temps;
-    bool moves = true; // moving into the place succeeds
+    bool moves = true;          // moving into the place succeeds
+    bool folderInPlace = false; // a folder holds the place: no move succeeds, no licence reads
 
     /// Lists the ones there now, as a folder listing does; i below counts in that list.
     std::size_t temporaries() override {
@@ -54,7 +55,7 @@ class FakeTemps final : public StrandedSteps {
     bool licencePresent() override { return licence.has_value(); }
     bool moveIntoPlace(std::size_t i) override {
         Temp& t = temps[listed_[i]];
-        if (!moves || licence || !t.there || !t.contents || t.held) {
+        if (!moves || folderInPlace || licence || !t.there || !t.contents || t.held) {
             return false;
         }
         licence = t.contents;
@@ -169,6 +170,19 @@ TEST_CASE("stranded: a file a scanner holds is kept, not taken for torn", "[stra
     CHECK_FALSE(adoptStranded(f));
     CHECK(f.temps[0].there);
     f.temps[0].held = false;
+    REQUIRE(adoptStranded(f));
+    CHECK(f.licence == whole("lic_new"));
+}
+
+// A kept file is the licence while the place has none. A folder that took the place meanwhile
+// is never replaced, so the kept file waits, and takes the place once the folder goes.
+TEST_CASE("stranded: a kept file waits out a folder in the place, then is adopted", "[stranded]") {
+    FakeTemps f;
+    f.temps = {{whole("lic_new")}};
+    f.folderInPlace = true;
+    CHECK_FALSE(adoptStranded(f));
+    CHECK(f.temps[0].there);
+    f.folderInPlace = false;
     REQUIRE(adoptStranded(f));
     CHECK(f.licence == whole("lic_new"));
 }

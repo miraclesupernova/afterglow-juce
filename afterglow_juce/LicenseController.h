@@ -7,7 +7,8 @@
 /// only thread that touches it:
 /// - start() (from PluginSession::prepare, never a constructor: scan safety) starts the
 ///   worker, which loads the licence file and ticks: at once, then when nextTickUnix() passes
-///   and at least every kTickMs, so another format's activation is seen.
+///   and at least every kTickMs, so another format's activation is seen. It also wakes when
+///   the screens' words change with time alone (a borrow's end, a trial's day), and publishes.
 /// - The UI's commands (activate, trial, deactivate, ...) are queued from the message thread
 ///   and run on the worker in order; busy() is true until the last one has run.
 /// - After each step the worker publishes the snapshot to two lock-free atomics, which
@@ -96,6 +97,11 @@ struct View {
     /// Licensing::borrowHeldUntil(): this computer's borrow counts on the server until then,
     /// given back early or not, and only the seller can remove the computer sooner.
     std::int64_t borrowHeldUntil = 0;
+    /// When the worker made this View, on the backend's clock (the one Licensing decides by),
+    /// Unix seconds: the screens date everything by it, never by the wall clock, so what they
+    /// show agrees with the licence logic. The worker publishes again whenever the screens'
+    /// words would change with time alone (nextScreenChange), so it is never stale for them.
+    std::int64_t nowUnix = 0;
     /// The server refused to lend this licence's seat (BORROWING_NOT_ALLOWED: its policy has
     /// no borrowing). No answer says so before a borrow is asked for, so until one is refused
     /// the screen offers it.
@@ -222,6 +228,9 @@ class LicenseController : public juce::ChangeBroadcaster, private juce::Thread {
 
     void enqueue(Action action, Command command);
     void publish(Licensing& licensing, const Outcome* commandOutcome, Action action = Action::None);
+    /// Publishes again when the screens' words have changed with time alone since the last
+    /// View (or the clock went back), so View::nowUnix is never stale for them.
+    void republishWhenDue(Licensing& licensing);
     /// Checks for updates when one is due, and publishes the answer.
     void checkUpdatesWhenDue(Licensing& licensing);
 
@@ -243,6 +252,8 @@ class LicenseController : public juce::ChangeBroadcaster, private juce::Thread {
     Outcome lastOutcome_;               // worker
     Action lastAction_ = Action::None;  // worker
     std::int64_t lastAt_ = 0;           // worker
+    std::int64_t viewAt_ = 0;           // worker: the last View's nowUnix
+    std::int64_t viewDueAt_ = kNever;   // worker: when the last View's words change
     std::optional<UpdateCheck> update_; // worker
     std::int64_t nextUpdateCheck_ = 0;  // worker, Unix seconds
     std::string updateFor_;             // worker: the licence update_ was checked for
