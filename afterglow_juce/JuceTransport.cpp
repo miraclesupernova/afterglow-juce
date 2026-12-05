@@ -1,6 +1,47 @@
 // JuceTransport: one blocking request per send(). Included by afterglow_juce.cpp.
 
 namespace afterglow::juce_adapter {
+namespace {
+
+/// Aborts a stream that outlives its deadline: a thread that waits for the request to end
+/// and cancels it if the deadline comes first.
+class Deadline {
+  public:
+    Deadline(juce::WebInputStream& stream, int ms)
+        : watcher_([this, &stream, ms] {
+              std::unique_lock<std::mutex> lock(m_);
+              if (!cv_.wait_for(lock, std::chrono::milliseconds(ms), [this] { return done_; })) {
+                  passed_ = true;
+                  stream.cancel();
+              }
+          }) {}
+    ~Deadline() { end(); }
+    Deadline(const Deadline&) = delete;
+    Deadline& operator=(const Deadline&) = delete;
+
+    /// The request ended (or is being abandoned): stop watching. Returns whether the
+    /// deadline passed first.
+    bool end() {
+        {
+            const std::lock_guard<std::mutex> lock(m_);
+            done_ = true;
+        }
+        cv_.notify_all();
+        if (watcher_.joinable()) {
+            watcher_.join();
+        }
+        return passed_;
+    }
+
+  private:
+    std::mutex m_;
+    std::condition_variable cv_;
+    bool done_ = false;
+    bool passed_ = false; // written by the watcher before it ends; read after join
+    std::thread watcher_;
+};
+
+} // namespace
 
 HttpResponse JuceTransport::send(const HttpRequest& request) {
     HttpResponse response;
@@ -23,6 +64,7 @@ HttpResponse JuceTransport::send(const HttpRequest& request) {
         }
         current_ = &stream;
     }
+    Deadline deadline(stream, deadlineMs_.load());
     const bool connected = stream.connect(nullptr);
     if (connected && !stream.isError()) {
         juce::MemoryOutputStream body;
@@ -39,9 +81,10 @@ HttpResponse JuceTransport::send(const HttpRequest& request) {
             response.body.assign(static_cast<const char*>(body.getData()), body.getDataSize());
         }
     }
+    const bool late = deadline.end();
     const std::lock_guard<std::mutex> lock(mutex_);
     current_ = nullptr;
-    if (cancelled_.load()) {
+    if (cancelled_.load() || late) {
         return HttpResponse{};
     }
     return response;

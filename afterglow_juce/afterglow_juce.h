@@ -33,6 +33,7 @@
 #include <juce_events/juce_events.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 
+#include <afterglow/coverage.hpp>
 #include <afterglow/licensing.hpp>
 #include <afterglow/offline_file.hpp>
 

@@ -1,8 +1,9 @@
 name: CI
 
-# On every push to main and every pull request, on Linux and macOS: the core and platform
-# tests on their own, as a plugin that adds the SDK builds them, then the JUCE module's tests
-# and the demo plugin, which fetch JUCE.
+# On every push to main and every pull request, on Linux, macOS and Windows (MSVC): the core
+# and platform tests on their own, as a plugin that adds the SDK builds them, then the JUCE
+# module's tests and the demo plugin, which fetch JUCE. Visual Studio's generator builds every
+# configuration in one folder, so the build and ctest name Debug (the others ignore it).
 on:
   push:
     branches: [main]
@@ -15,20 +16,20 @@ jobs:
   core:
     strategy:
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: [ubuntu-latest, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - run: cmake -S . -B build -DAFTERGLOW_BUILD_TESTS=ON -DCMAKE_BUILD_TYPE=Debug
-      - run: cmake --build build --parallel 4
-      - run: ctest --test-dir build --output-on-failure
+      - run: cmake --build build --parallel 4 --config Debug
+      - run: ctest --test-dir build --output-on-failure -C Debug
 
   juce:
     strategy:
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: [ubuntu-latest, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -46,6 +47,7 @@ jobs:
       - run: cmake --preset dev
       - run: cmake --build --preset dev --parallel 4
       - name: Test
+        shell: bash
         run: |
           if [ "$RUNNER_OS" = Linux ]; then
             xvfb-run -a ctest --preset dev

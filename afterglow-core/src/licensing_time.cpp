@@ -14,10 +14,9 @@ constexpr std::int64_t kSaveMarkSeconds = 60 * 60;
 } // namespace
 
 void Licensing::checkTime(std::int64_t nowMs, Outcome& out) {
-    const std::int64_t now = ports_.clock.nowUnixSeconds();
+    const std::int64_t now = serverNow();
     if (checkClock(now, highWater_, detail::guardedIat(claims_)) == ClockCheck::RolledBack) {
-        apply(EventKind::ClockRolledBack, nowMs, out);
-        confirmNow_ = true; // only a fresh answer restores trust, once the clock is right
+        clockRolledBack(allowsNewSession(snapshot_), nowMs, out);
         return;
     }
     highWater_ = advanceHighWater(highWater_, now);
@@ -34,9 +33,19 @@ void Licensing::checkTime(std::int64_t nowMs, Outcome& out) {
           nowMs, out);
 }
 
+bool Licensing::wouldPlay(const Claims& claims) const noexcept {
+    return detail::isValid(claims) && highWater_ < claims.exp;
+}
+
+void Licensing::clockRolledBack(bool blame, std::int64_t nowMs, Outcome& out) {
+    apply(EventKind::ClockRolledBack, nowMs, out);
+    clockBehind_ = clockBehind_ || (blame && snapshot_.state == LicenseState::Expired);
+    confirmNow_ = true; // only a fresh answer restores trust, once the clock is right
+}
+
 void Licensing::scheduledCall(std::int64_t nowMs, Outcome& out) {
     const Plan p = plan(scheduleInput());
-    if (p.call != Call::None && ports_.clock.nowUnixSeconds() >= p.atUnix) {
+    if (p.call != Call::None && serverNow() >= p.atUnix) {
         call(p.call == Call::Validate, nowMs, out);
     }
 }
@@ -59,10 +68,11 @@ Outcome Licensing::check(std::int64_t nowMs) {
 }
 
 void Licensing::call(bool validate, std::int64_t nowMs, Outcome& out) {
-    const std::int64_t now = ports_.clock.nowUnixSeconds();
-    const Answer a = validate ? client_->validate(licenseId_, credential_, now)
-                              : client_->lease(licenseId_, credential_, now);
-    answer(validate ? Op::Validate : Op::Lease, a, nowMs, out);
+    const std::int64_t local = ports_.clock.nowUnixSeconds();
+    const Answer a = validate ? client_->validate(licenseId_, credential_, local)
+                              : client_->lease(licenseId_, credential_, local);
+    const std::int64_t now = serverNow();
+    answer(validate ? Op::Validate : Op::Lease, a, local, nowMs, out);
     if (a.kind == Answer::Kind::Token) {
         return;
     }
@@ -94,9 +104,13 @@ ScheduleInput Licensing::scheduleInput() const noexcept {
 }
 
 std::int64_t Licensing::nextTickUnix() const noexcept {
-    std::int64_t at = plan(scheduleInput()).atUnix;
+    // The plan and the token are in server time; the caller sleeps on this machine's clock.
+    const auto local = [this](std::int64_t serverTime) {
+        return serverTime == kNever ? kNever : serverTime + skew_;
+    };
+    std::int64_t at = local(plan(scheduleInput()).atUnix);
     if (claims_ && detail::isValid(*claims_) && allowsNewSession(snapshot_)) {
-        at = std::min(at, claims_->exp);
+        at = std::min(at, local(claims_->exp));
     }
     if (grant_) {
         at = std::min(at, grant_->nextPollAt);

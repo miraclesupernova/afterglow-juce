@@ -8,7 +8,8 @@
 namespace afterglow::platform {
 
 /// macOS: IOPlatformUUID from the IORegistry. Linux: /etc/machine-id, else
-/// /var/lib/dbus/machine-id.
+/// /var/lib/dbus/machine-id. Windows: MachineGuid under HKLM\SOFTWARE\Microsoft\Cryptography,
+/// read from the 64-bit registry view even in a 32-bit host.
 class PlatformFingerprint final : public Fingerprint {
   public:
     std::string_view platformName() const override;

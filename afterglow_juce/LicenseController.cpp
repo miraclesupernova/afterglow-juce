@@ -18,12 +18,13 @@ class NoLock final : public Lock {
     void release() override {}
 };
 
-/// The ports on this machine, for the plugin's own configuration.
-class ProductionBackend final : public Backend {
+/// The backend on real IO: JuceTransport to the plugin's API, the licence file and its lock
+/// in the machine's folder, and the machine's fingerprint and clock.
+class MachineBackend final : public Backend {
   public:
-    explicit ProductionBackend(PluginConfig config)
-        : transport_(config.apiBase),
-          folder_(platform::licenseDirectory(config.api.accountId, config.api.productId)) {
+    MachineBackend(PluginConfig config, MachinePorts machine)
+        : transport_(config.apiBase), folder_(std::move(machine.folder)),
+          fingerprint_(std::move(machine.fingerprint)), clock_(std::move(machine.clock)) {
         if (folder_) {
             storage_ = std::make_unique<platform::FileStorage>(*folder_);
             lock_ = std::make_unique<platform::FileLock>(platform::lockFile(*folder_));
@@ -39,14 +40,15 @@ class ProductionBackend final : public Backend {
         }
         licensing_ = std::make_unique<Licensing>(
             std::move(config.api),
-            LicensingPorts{transport_, *storage_, *lock_, clock_, fingerprint_, entropy_});
+            LicensingPorts{transport_, *storage_, *lock_, *clock_, *fingerprint_, entropy_});
     }
 
     Licensing& licensing() override { return *licensing_; }
-    const Clock& clock() const override { return clock_; }
+    const Clock& clock() const override { return *clock_; }
     void cancel() override { transport_.cancel(); }
     void resume(int timeoutMs) override {
         transport_.setTimeoutMs(timeoutMs);
+        transport_.setDeadlineMs(timeoutMs); // the shutdown's release: briefly, start to end
         transport_.reset();
     }
     bool betaUpdates() const override { return folder_ && betaFile().existsAsFile(); }
@@ -58,12 +60,10 @@ class ProductionBackend final : public Backend {
         if (!on) {
             return !f.exists() || f.deleteFile();
         }
-        // The licence folder is private (0700): make it as FileStorage would if it isn't there yet.
-        std::error_code ec;
-        const std::filesystem::path dir(*folder_);
-        if (std::filesystem::create_directories(dir, ec)) {
-            std::filesystem::permissions(dir, std::filesystem::perms::owner_all,
-                                         std::filesystem::perm_options::replace, ec);
+        // The licence folder is private: make it as FileStorage would if it isn't there yet
+        // (not with std::filesystem, which on Windows reads a std::string in the code page).
+        if (!platform::makeLicenseDirectory(*folder_)) {
+            return false;
         }
         return f.existsAsFile() || f.replaceWithText("1\n");
     }
@@ -75,18 +75,38 @@ class ProductionBackend final : public Backend {
 
     JuceTransport transport_;
     std::optional<std::string> folder_;
+    std::unique_ptr<Fingerprint> fingerprint_;
+    std::unique_ptr<Clock> clock_;
     std::unique_ptr<Storage> storage_;
     std::unique_ptr<Lock> lock_;
-    platform::SystemClock clock_;
-    platform::PlatformFingerprint fingerprint_;
     platform::SystemEntropy entropy_;
     std::unique_ptr<Licensing> licensing_;
 };
 
 } // namespace
 
-LicenseController::LicenseController()
-    : LicenseController([] { return std::make_unique<ProductionBackend>(pluginConfig()); }) {}
+MachinePorts thisMachine(const PluginConfig& config) {
+    MachinePorts m;
+    m.folder = platform::licenseDirectory(config.api.accountId, config.api.productId);
+    m.fingerprint = std::make_unique<platform::PlatformFingerprint>();
+    m.clock = std::make_unique<platform::SystemClock>();
+    return m;
+}
+
+std::unique_ptr<Backend> makeBackend(PluginConfig config, MachinePorts machine) {
+    return std::make_unique<MachineBackend>(std::move(config), std::move(machine));
+}
+
+// A shipped build: this machine, as pluginConfig() describes the seller.
+LicenseController::BackendFactory LicenseController::defaultFactory() {
+    return [] {
+        PluginConfig config = pluginConfig();
+        MachinePorts machine = thisMachine(config);
+        return makeBackend(std::move(config), std::move(machine));
+    };
+}
+
+LicenseController::LicenseController() : LicenseController(defaultFactory()) {}
 
 LicenseController::LicenseController(BackendFactory factory)
     : juce::Thread("Afterglow licensing"), factory_(std::move(factory)) {}
@@ -116,7 +136,7 @@ void LicenseController::enqueue(Action action, Command command) {
         const std::lock_guard<std::mutex> lock(queueMutex_);
         queue_.push_back(Queued{action, std::move(command)});
     }
-    ++pending_;
+    ++enqueued_;
     view_.busy = true;
     sendChangeMessage();
     start();
@@ -213,6 +233,9 @@ void LicenseController::publish(Licensing& l, const Outcome* commandOutcome, Act
         lastOutcome_ = *commandOutcome;
         lastAction_ = action;
         lastAt_ = backend_->clock().nowUnixSeconds();
+        if (action == Action::Borrow && commandOutcome->code == "BORROWING_NOT_ALLOWED") {
+            borrowingOffFor_ = l.licenseId();
+        }
     }
     View v;
     v.snapshot = s;
@@ -223,17 +246,20 @@ void LicenseController::publish(Licensing& l, const Outcome* commandOutcome, Act
     v.lastAction = lastAction_;
     v.lastAtUnix = lastAt_;
     v.seatGivenBack = l.seatGivenBack();
+    v.clockBehind = l.clockBehind();
+    v.borrowHeldUntil = l.borrowHeldUntil();
+    v.borrowingOff = !borrowingOffFor_.empty() && borrowingOffFor_ == l.licenseId();
     v.update = update_;
     v.betaUpdates = betaUpdates_;
-    v.busy = pending_.load() > 0;
     v.notices = notices_.load(std::memory_order_acquire);
-    juce::MessageManager::callAsync(
-        [self = juce::WeakReference<LicenseController>(this), posted = std::move(v)]() mutable {
-            if (auto* c = self.get()) {
-                c->view_ = std::move(posted);
-                c->sendChangeMessage();
-            }
-        });
+    juce::MessageManager::callAsync([self = juce::WeakReference<LicenseController>(this),
+                                     posted = std::move(v), done = completed_]() mutable {
+        if (auto* c = self.get()) {
+            c->view_ = std::move(posted);
+            c->view_.busy = done < c->enqueued_; // a command asked for since is still to come
+            c->sendChangeMessage();
+        }
+    });
 }
 
 void LicenseController::checkUpdatesWhenDue(Licensing& l) {
@@ -279,7 +305,9 @@ void LicenseController::run() {
     };
     Outcome loaded = l.load(nowMs());
     noted(loaded);
-    publish(l, nullptr);
+    // A load that failed says why on the screen (BAD_CONFIG, NO_DEVICE_ID, an unreadable
+    // file) before anyone acts: the headline alone reads "not activated".
+    publish(l, loaded.kind == Outcome::Kind::Failed ? &loaded : nullptr);
     while (!threadShouldExit()) {
         for (;;) {
             Queued command;
@@ -292,7 +320,7 @@ void LicenseController::run() {
                 queue_.pop_front();
             }
             const Outcome out = command.run(l, nowMs());
-            --pending_;
+            ++completed_;
             noted(out);
             publish(l, &out, command.action);
             if (threadShouldExit()) {
@@ -313,10 +341,12 @@ void LicenseController::run() {
         const int wait = static_cast<int>(untilDue * 1000);
         wake_.wait(wait);
     }
-    // Give a floating seat back to the others, briefly: the host is closing the plugin.
-    if (l.snapshot().state == LicenseState::FloatingLeased) {
+    // Give a floating seat back to the others, briefly: the host is closing the plugin. Not a
+    // borrowed one: a borrow is held offline across quitting until it ends. Not release(),
+    // which records the seat as given back, so the next launch would wait for a click.
+    if (l.snapshot().state == LicenseState::FloatingLeased && !l.borrowed()) {
         backend_->resume(kShutdownReleaseMs);
-        l.release(nowMs());
+        l.releaseOnClose(nowMs());
     }
 }
 

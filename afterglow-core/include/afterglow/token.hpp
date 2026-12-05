@@ -97,4 +97,21 @@ std::optional<Claims> verifyToken(std::string_view token, const std::vector<Publ
 std::optional<Claims> verifyFor(std::string_view token, const std::vector<PublicKey>& keys,
                                 std::int64_t nowUnixSeconds, const Expect& want) noexcept;
 
+/// The claims of a stored token that verifyFor() refuses only because it was issued more than
+/// the allowed skew ahead of nowUnixSeconds: genuine, about want, not yet expired, but from the
+/// future as this machine's clock sees it, so this computer's clock is behind the server's.
+/// Nothing for any other token.
+std::optional<Claims> issuedAhead(std::string_view token, const std::vector<PublicKey>& keys,
+                                  std::int64_t nowUnixSeconds, const Expect& want) noexcept;
+
+/// The server's answer to a request this client just made over the network: verifyFor()'s
+/// checks, but its times judged on the server's clock, not this machine's. want.nonce must be
+/// the request's fresh nonce, which is what makes the answer fresh: a captured token answers
+/// another nonce and is refused. The token must still be live when the server signed it
+/// (iat before exp). A machine whose clock runs fast or slow thus still hears a denial, and
+/// Licensing measures the skew from the answer. Never for a stored token or an
+/// offline licence file, whose age only this machine's clock can judge.
+std::optional<Claims> verifyFresh(std::string_view token, const std::vector<PublicKey>& keys,
+                                  const Expect& want) noexcept;
+
 } // namespace afterglow

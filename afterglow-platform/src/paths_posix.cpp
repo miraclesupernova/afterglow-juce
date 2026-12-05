@@ -1,6 +1,7 @@
 /// @file paths_posix.cpp
-/// Licence folder resolution on macOS and Linux.
+/// The home folder and the data root on macOS and Linux.
 #include "afterglow/platform/paths.hpp"
+#include "io.hpp"
 
 #include <cerrno>
 #include <pwd.h>
@@ -8,21 +9,6 @@
 #include <vector>
 
 namespace afterglow::platform {
-namespace {
-
-bool afterglowId(std::string_view id, std::string_view prefix) {
-    if (id.size() <= prefix.size() || id.size() > 64 || id.substr(0, prefix.size()) != prefix) {
-        return false;
-    }
-    for (const char c : id.substr(prefix.size())) {
-        if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'z'))) {
-            return false;
-        }
-    }
-    return true;
-}
-
-} // namespace
 
 std::optional<std::string> realHome() {
     const long hint = sysconf(_SC_GETPW_R_SIZE_MAX);
@@ -45,31 +31,19 @@ std::optional<std::string> realHome() {
     return std::nullopt;
 }
 
-std::optional<std::string> licenseDirectory(std::string_view accountId,
-                                            std::string_view productId) {
-    if (!afterglowId(accountId, "acc_") || !afterglowId(productId, "prd_")) {
-        return std::nullopt;
-    }
+std::optional<std::string> detail::dataRoot() {
     const auto home = realHome();
     if (!home) {
         return std::nullopt;
     }
 #if defined(__APPLE__)
-    std::string base = *home + "/Library/Application Support";
+    return *home + "/Library/Application Support";
 #else
     // Not $XDG_DATA_HOME: Flatpak and Snap point it into the app's own folder, as a macOS
     // sandbox does $HOME, so a DAW installed that way would keep a licence file no other host
     // sees. The default location is the same for every host.
-    std::string base = *home + "/.local/share";
+    return *home + "/.local/share";
 #endif
-    return base + "/Afterglow/" + std::string(accountId) + "/" + std::string(productId);
-}
-
-std::string licenseFile(const std::string& directory) {
-    return directory + "/license.agl";
-}
-std::string lockFile(const std::string& directory) {
-    return directory + "/license.lock";
 }
 
 } // namespace afterglow::platform

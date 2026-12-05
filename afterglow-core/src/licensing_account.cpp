@@ -103,7 +103,7 @@ Outcome Licensing::pollGrant(std::int64_t nowMs) {
         break;
     }
     grant_.reset(); // used: a refusal (no free seat) ends it too
-    answer(Op::Activate, a, nowMs, out);
+    answer(Op::Activate, a, now, nowMs, out);
     return out;
 }
 

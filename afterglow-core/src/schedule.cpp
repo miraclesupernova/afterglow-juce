@@ -27,12 +27,17 @@ std::int64_t validateAt(const ScheduleInput& in) noexcept {
     return in.validatedAt + (good ? kRefreshSeconds : kDenialRecheckSeconds);
 }
 
-/// Halfway through the lease; at once without one.
+/// Halfway through the lease, and at least daily (a borrow lasts up to 14 days, and online it
+/// must hear a revocation as soon as a node-locked plugin would); at once without one. After
+/// the server denied the licence, hourly: no seat frees it, only the seller.
 std::int64_t leaseAt(const ScheduleInput& in) noexcept {
+    if (in.state == S::Revoked || in.state == S::Expired) {
+        return in.validatedAt == 0 ? 0 : in.validatedAt + kDenialRecheckSeconds;
+    }
     if (in.state != S::FloatingLeased || in.leaseUntil <= in.validatedAt) {
         return 0;
     }
-    return in.validatedAt + (in.leaseUntil - in.validatedAt) / 2;
+    return in.validatedAt + std::min((in.leaseUntil - in.validatedAt) / 2, kRefreshSeconds);
 }
 
 } // namespace

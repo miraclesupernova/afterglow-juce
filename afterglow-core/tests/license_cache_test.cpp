@@ -105,3 +105,34 @@ TEST_CASE("cache: what the SDK will not write", "[cache]") {
     CHECK_FALSE(encodeLicenseCache(LicenseCache{"", "agdc\r", "t", 0, false, ""}));
     CHECK_FALSE(encodeLicenseCache(LicenseCache{"", "", "t", -5, false, ""}));
 }
+
+TEST_CASE("cache: a borrow's end and a seat given back", "[cache]") {
+    LicenseCache borrowed = kFull;
+    borrowed.borrowedUntil = 1795867200;
+    const auto text = encodeLicenseCache(borrowed);
+    REQUIRE(text);
+    CHECK(text->find("\nBorrowed-Until: 1795867200\n") != std::string::npos);
+    CHECK(decodeLicenseCache(*text)->borrowedUntil == 1795867200);
+    CHECK(text->find("Released") == std::string::npos);
+
+    LicenseCache released{"lic_01jdq8m5x3t0b6s8m4w2c9v7ra",
+                          "agdc_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                          "",
+                          1795780800,
+                          true,
+                          ""};
+    CHECK_FALSE(encodeLicenseCache(released)); // no token, and nothing says why
+    released.released = true;
+    const auto given = encodeLicenseCache(released);
+    REQUIRE(given);
+    CHECK(given->find("\nReleased: yes\n") != std::string::npos);
+    const auto back = decodeLicenseCache(*given);
+    REQUIRE(back);
+    CHECK(back->released);
+    CHECK(back->token.empty());
+
+    CHECK_FALSE(decodeLicenseCache("Afterglow license cache\nVersion: 1\nLicense: lic_x\n"
+                                   "Released: no\n"));
+    CHECK_FALSE(decodeLicenseCache("Afterglow license cache\nVersion: 1\nToken: t\n"
+                                   "Borrowed-Until: -5\n"));
+}

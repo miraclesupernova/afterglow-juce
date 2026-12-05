@@ -36,10 +36,13 @@ constexpr std::string_view kProductionApiBase = "https://api.afterglow.audio";
 
 /// What a plugin build knows about its seller, built in at compile time.
 struct ApiConfig {
-    std::string accountId;       ///< "acc_...": the token's aud, and the fingerprint's scope.
-    std::string productId;       ///< "prd_...": this plugin.
-    std::string publishableKey;  ///< "agpk_live_..." or "agpk_test_...".
-    std::vector<PublicKey> keys; ///< The account's signing keys (current and next).
+    std::string accountId;      ///< "acc_...": the token's aud, and the fingerprint's scope.
+    std::string productId;      ///< "prd_...": this plugin.
+    std::string publishableKey; ///< "agpk_live_..." or "agpk_test_...".
+    /// The account's signing keys: every key GET /v1/signing_keys lists (next, active and
+    /// previous). Their IDs go with each activation, validation and trial, so the console can
+    /// show how many computers trust a key before it starts signing.
+    std::vector<PublicKey> keys;
     /// This computer, filled at run time by the adapter (empty: nothing is sent).
     DeviceDetails device;
 };

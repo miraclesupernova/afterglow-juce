@@ -116,15 +116,61 @@ std::optional<Claims> verifyToken(std::string_view token, const std::vector<Publ
     }
 }
 
+namespace {
+
+bool bound(const Claims& c, const Expect& want) {
+    return (want.licenseId.empty() || c.sub == want.licenseId) && c.prd == want.productId &&
+           c.aud == want.accountId && c.mode == want.mode && c.dev == want.deviceId &&
+           (want.nonce.empty() || c.nonce == want.nonce);
+}
+
+} // namespace
+
+std::optional<Claims> verifyFresh(std::string_view token, const std::vector<PublicKey>& keys,
+                                  const Expect& want) noexcept {
+    if (want.nonce.empty()) {
+        return std::nullopt; // only a nonce makes an answer fresh
+    }
+    try {
+        const auto payload = verifiedPayload(token, keys);
+        auto c = payload ? detail::parseClaims(*payload) : std::nullopt;
+        if (!c || c->iss != "afterglow" || c->offline || c->iat >= c->exp || !bound(*c, want)) {
+            return std::nullopt;
+        }
+        return c;
+    } catch (...) {
+        return std::nullopt;
+    }
+}
+
+std::optional<Claims> issuedAhead(std::string_view token, const std::vector<PublicKey>& keys,
+                                  std::int64_t nowUnixSeconds, const Expect& want) noexcept {
+    if (want.licenseId.empty()) {
+        return std::nullopt;
+    }
+    try {
+        const auto payload = verifiedPayload(token, keys);
+        auto c = payload ? detail::parseClaims(*payload) : std::nullopt;
+        if (!c || c->iss != "afterglow" || !bound(*c, want) || nowUnixSeconds >= c->exp) {
+            return std::nullopt;
+        }
+        const auto skew = c->offline ? kMaxOfflineClockSkewSeconds : kMaxClockSkewSeconds;
+        if (c->iat <= nowUnixSeconds + skew) {
+            return std::nullopt;
+        }
+        return c;
+    } catch (...) {
+        return std::nullopt;
+    }
+}
+
 std::optional<Claims> verifyFor(std::string_view token, const std::vector<PublicKey>& keys,
                                 std::int64_t nowUnixSeconds, const Expect& want) noexcept {
     if (want.licenseId.empty() && want.nonce.empty()) {
         return std::nullopt; // a stored token is always about a known licence
     }
     auto c = verifyToken(token, keys, nowUnixSeconds);
-    if (!c || (!want.licenseId.empty() && c->sub != want.licenseId) || c->prd != want.productId ||
-        c->aud != want.accountId || c->mode != want.mode || c->dev != want.deviceId ||
-        (!want.nonce.empty() && c->nonce != want.nonce)) {
+    if (!c || !bound(*c, want)) {
         return std::nullopt;
     }
     return c;

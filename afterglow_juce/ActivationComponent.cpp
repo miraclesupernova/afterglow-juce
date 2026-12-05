@@ -26,7 +26,7 @@ ActivationComponent::ActivationComponent(LicenseController& controller) : contro
     }
     headline_.setFont(juce::FontOptions(18.0F, juce::Font::bold));
     message_.setMinimumHorizontalScale(1.0F);
-    serial_.setTextToShowWhenEmpty("Serial, e.g. ABCD-EFGH-JKLM-NPQR", juce::Colours::grey);
+    serial_.setTextToShowWhenEmpty("Serial, e.g. AGW-XXXXX-XXXXX-XXXXX-XXXXX", juce::Colours::grey);
     email_.setTextToShowWhenEmpty("Email for the trial (optional)", juce::Colours::grey);
     serial_.onReturnKey = [this] { activate_.triggerClick(); };
     for (auto* e : {&serial_, &email_}) {
@@ -231,9 +231,11 @@ void ActivationComponent::refresh() {
     trial_.setVisible(!on);
     details_.setVisible(on);
     check_.setVisible(on && !floating); // a floating seat renews on its own
-    deactivate_.setVisible(on);
+    // A borrow counts on the server until its end, given back or not, and the server refuses
+    // to deactivate the computer until then (BORROWED_SEAT_HELD): the details line says why.
+    deactivate_.setVisible(on && v.borrowHeldUntil <= now);
     release_.setVisible(s == LicenseState::FloatingLeased);
-    borrow_.setVisible(s == LicenseState::FloatingLeased);
+    borrow_.setVisible(s == LicenseState::FloatingLeased && !v.borrowingOff);
     lease_.setVisible(floating && s == LicenseState::FloatingLeaseLost);
     saveRequest_.setVisible(!on);
     loadFile_.setVisible(!on);

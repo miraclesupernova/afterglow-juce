@@ -88,8 +88,8 @@ Outcome Licensing::importLicenseFile(std::string_view text, std::int64_t nowMs) 
             a.token = file->token;
             a.claims = *claims;
             a.credential = file->credential;
-            pendingRequest_.clear(); // answered: a file is used once
-            answer(Op::Activate, a, nowMs, out);
+            pendingRequest_.clear();                  // answered: a file is used once
+            answer(Op::Activate, a, now, nowMs, out); // offline: no skew is measured
             return out;
         }
     }

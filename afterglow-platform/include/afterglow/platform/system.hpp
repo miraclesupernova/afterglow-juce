@@ -12,7 +12,8 @@ class SystemClock final : public Clock {
     std::int64_t nowUnixSeconds() const override;
 };
 
-/// The kernel's random source: arc4random_buf on macOS, getentropy on Linux.
+/// The kernel's random source: arc4random_buf on macOS, getentropy on Linux, the system's
+/// preferred generator (BCryptGenRandom) on Windows.
 class SystemEntropy final : public Entropy {
   public:
     bool fill(std::uint8_t* out, std::size_t size) override;

@@ -1,9 +1,8 @@
 /// @file system_posix.cpp
-/// The wall clock and the kernel's random bytes.
+/// The kernel's random bytes on macOS and Linux.
 #include "afterglow/platform/system.hpp"
 
 #include <algorithm>
-#include <chrono>
 #include <cstdlib>
 #include <unistd.h>
 #if defined(__linux__)
@@ -11,12 +10,6 @@
 #endif
 
 namespace afterglow::platform {
-
-std::int64_t SystemClock::nowUnixSeconds() const {
-    return std::chrono::duration_cast<std::chrono::seconds>(
-               std::chrono::system_clock::now().time_since_epoch())
-        .count();
-}
 
 bool SystemEntropy::fill(std::uint8_t* out, std::size_t size) {
 #if defined(__APPLE__)

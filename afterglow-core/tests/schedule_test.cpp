@@ -53,6 +53,8 @@ TEST_CASE("schedule: a floating seat renews halfway, and at once without one", "
     in.leaseUntil = kT + 900;
     CHECK(plan(in).call == Call::Lease);
     CHECK(plan(in).atUnix == kT + 450);
+    in.leaseUntil = kT + 14 * afterglow::kRefreshSeconds; // a borrow: daily, not after a week
+    CHECK(plan(in).atUnix == kT + afterglow::kRefreshSeconds);
     for (const S s : {S::FloatingLeaseLost, S::Loading}) {
         in.state = s;
         CHECK(plan(in).call == Call::Lease);
@@ -60,6 +62,26 @@ TEST_CASE("schedule: a floating seat renews halfway, and at once without one", "
     }
     in.released = true;
     CHECK(plan(in).call == Call::None);
+}
+
+// A denial no seat can lift waits for the seller, as a node-locked one does; a network failure
+// at the hourly check retries on the lease's short delays, so a reinstatement is not missed.
+TEST_CASE("schedule: a denied floating licence asks hourly", "[schedule]") {
+    for (const S s : {S::Revoked, S::Expired}) {
+        auto in = held(s);
+        in.floating = true;
+        in.failures = 1; // the denial itself counts as a call without a seat
+        in.lastFailureAt = kT;
+        CHECK(plan(in).call == Call::Lease);
+        CHECK(plan(in).atUnix == kT + afterglow::kDenialRecheckSeconds);
+        in.failures = 2; // then the hourly call did not get through
+        in.lastFailureAt = kT + afterglow::kDenialRecheckSeconds;
+        CHECK(plan(in).atUnix == kT + afterglow::kDenialRecheckSeconds + 60);
+    }
+    auto none = held(S::Revoked); // no token in hand: ask now
+    none.floating = true;
+    none.validatedAt = 0;
+    CHECK(plan(none).atUnix == 0);
 }
 
 TEST_CASE("schedule: failures back off, doubling to a cap", "[schedule]") {

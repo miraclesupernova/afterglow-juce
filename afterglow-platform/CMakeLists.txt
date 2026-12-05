@@ -1,17 +1,23 @@
 # afterglow-platform: the core's ports on the operating system (storage, lock, machine ID,
 # the licence folder), with no JUCE, so the adapters are tested by ctest like the core.
-# Adapters exist for macOS and Linux.
-if(NOT (APPLE OR UNIX))
+# Adapters exist for macOS, Linux and Windows.
+if(NOT (APPLE OR UNIX OR WIN32))
     message(STATUS "afterglow-platform: skipped, no adapters for ${CMAKE_SYSTEM_NAME}")
     return()
 endif()
 
-set(platform_sources src/paths_posix.cpp src/posix_io.cpp src/file_storage_posix.cpp src/file_lock_posix.cpp
-    src/system_posix.cpp)
-if(APPLE)
-    list(APPEND platform_sources src/machine_id_mac.cpp)
+set(platform_sources src/paths.cpp src/clock.cpp src/replace.cpp)
+if(WIN32)
+    list(APPEND platform_sources src/paths_windows.cpp src/windows_io.cpp src/file_storage_windows.cpp src/replace_windows.cpp
+        src/file_lock_windows.cpp src/machine_id_windows.cpp src/system_windows.cpp)
 else()
-    list(APPEND platform_sources src/machine_id_linux.cpp)
+    list(APPEND platform_sources src/paths_posix.cpp src/posix_io.cpp src/file_storage_posix.cpp
+        src/file_lock_posix.cpp src/system_posix.cpp)
+    if(APPLE)
+        list(APPEND platform_sources src/machine_id_mac.cpp)
+    else()
+        list(APPEND platform_sources src/machine_id_linux.cpp)
+    endif()
 endif()
 
 add_library(afterglow_platform STATIC ${platform_sources})
@@ -20,6 +26,11 @@ target_include_directories(afterglow_platform PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}
 target_link_libraries(afterglow_platform PUBLIC afterglow::core PRIVATE afterglow::warnings)
 if(APPLE)
     target_link_libraries(afterglow_platform PRIVATE "-framework IOKit" "-framework CoreFoundation")
+elseif(WIN32)
+    # A static library passes these on to the plugin that links it: BCryptGenRandom (bcrypt),
+    # the registry and the process token (advapi32), and GetUserProfileDirectory and
+    # ExpandEnvironmentStringsForUser (userenv).
+    target_link_libraries(afterglow_platform PRIVATE bcrypt advapi32 userenv)
 endif()
 set_target_properties(afterglow_platform PROPERTIES
     POSITION_INDEPENDENT_CODE ON
@@ -27,13 +38,31 @@ set_target_properties(afterglow_platform PROPERTIES
     VISIBILITY_INLINES_HIDDEN ON)
 
 if(AFTERGLOW_BUILD_TESTS)
-    add_executable(afterglow_platform_tests
+    set(platform_tests
         tests/paths_test.cpp
         tests/file_storage_test.cpp
+        tests/replace_test.cpp
+        tests/stranded_test.cpp
         tests/file_lock_test.cpp
         tests/machine_id_test.cpp
         tests/system_test.cpp)
-    target_link_libraries(afterglow_platform_tests PRIVATE afterglow::platform afterglow::warnings Catch2::Catch2WithMain)
+    if(WIN32)
+        # The lock and paths tests start this binary again (to hold the lock in another
+        # process, to resolve the licence folder under another environment), so it has its
+        # own main.
+        list(APPEND platform_tests tests/paths_windows_test.cpp tests/file_storage_windows_test.cpp
+            tests/lock_holder_windows.cpp tests/child_windows.cpp tests/main_windows.cpp)
+        set(platform_catch Catch2::Catch2 shell32) # CommandLineToArgvW
+    else()
+        list(APPEND platform_tests tests/paths_posix_test.cpp tests/file_storage_posix_test.cpp
+            tests/lock_holder_posix.cpp)
+        set(platform_catch Catch2::Catch2WithMain)
+    endif()
+    add_executable(afterglow_platform_tests ${platform_tests})
+    target_link_libraries(afterglow_platform_tests PRIVATE afterglow::platform afterglow::warnings
+        ${platform_catch})
+    # replace_test.cpp tests the Windows write's portable half (src/replace.hpp) on every system.
+    target_include_directories(afterglow_platform_tests PRIVATE src)
     include(FetchContent)
     FetchContent_GetProperties(Catch2) # fetched by afterglow-core/tests
     list(APPEND CMAKE_MODULE_PATH ${catch2_SOURCE_DIR}/extras)

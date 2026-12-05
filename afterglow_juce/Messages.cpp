@@ -39,9 +39,11 @@ juce::String headline(const View& v, std::int64_t nowUnix) {
         return "Licensed";
     case LicenseState::GracePeriod:
         return c ? "Offline: keeps working until " + date(c->exp)
-                 : juce::String("Offline: working from the saved license");
+                 : juce::String("Offline: working from the saved licence");
     case LicenseState::Expired:
-        return c && c->trial ? "Your trial has ended" : juce::String("Your licence has expired");
+        return v.clockBehind   ? "This computer's clock is behind: set it right, or connect once"
+               : c && c->trial ? "Your trial has ended"
+                               : juce::String("Your licence has expired");
     case LicenseState::Revoked:
         return "This licence is suspended or revoked: please contact the seller";
     case LicenseState::FloatingLeased:
@@ -121,9 +123,16 @@ juce::String outcomeMessage(const Outcome& o) {
     if (c == "NOT_ACTIVATED") {
         return "This computer is no longer activated. Enter your serial again.";
     }
+    if (c == "BORROWED_SEAT_HELD") {
+        return "This computer holds a borrowed seat until the borrow ends; the seller can free "
+               "it sooner.";
+    }
     if (c == "OFFLINE_FILE_HOLDS_SEAT") {
         return "This computer was activated with an offline licence file; only the seller can "
                "free its seat before the file ends.";
+    }
+    if (c == "BORROWING_NOT_ALLOWED") {
+        return "This licence doesn't allow borrowing a seat to use offline.";
     }
     if (c == "RATE_LIMITED") {
         return "Too many attempts. Wait a minute, then try again.";
@@ -148,6 +157,16 @@ juce::String outcomeMessage(const Outcome& o) {
 
 juce::String resultMessage(const View& v) {
     if (v.last.kind != Outcome::Kind::Ok) {
+        if (v.last.code == "BORROWED_SEAT_HELD" && v.borrowHeldUntil > 0) {
+            return "This computer holds a borrowed seat until " + dateAndClock(v.borrowHeldUntil) +
+                   "; the seller can free it sooner.";
+        }
+        // The server's answer to a trial when it finds no trial policy for the product in the
+        // key's mode: a product without a trial, but also a product ID not in the account, or a
+        // test key with a live product. The words hold for all three.
+        if (v.last.code == "NOT_FOUND" && v.lastAction == Action::Trial) {
+            return "No trial is available for this plugin.";
+        }
         return outcomeMessage(v.last);
     }
     switch (v.lastAction) {
@@ -156,8 +175,12 @@ juce::String resultMessage(const View& v) {
                (floating(v) ? ": your seat is renewed." : ": your licence is active.");
     case Action::Lease:
         return "You have a seat. It goes back to the pool when you close the plugin.";
-    case Action::Release:
-        return "Others can use the seat now."; // the headline says it was given back
+    case Action::Release: // the headline says it was given back
+        // A borrow given back early still counts on the server until its end.
+        return v.last.seatFreesAtUnix > 0 ? "Given back early: others can use the seat from " +
+                                                dateAndClock(v.last.seatFreesAtUnix) +
+                                                ", when the borrow would have ended."
+                                          : juce::String("Others can use the seat now.");
     case Action::Borrow:
         return v.claims ? "Borrowed until " + dateAndClock(v.claims->leaseUntil) +
                               ": the seat stays on this computer, even offline."
@@ -189,10 +212,19 @@ juce::String detailsLine(const View& v, std::int64_t nowUnix) {
                    ? "Borrowed until " + dateAndClock(c->leaseUntil) + ": works offline until then."
                    : juce::String("Your seat renews while the plugin is open, and goes back to "
                                   "the pool when you close it.");
+        if (v.borrowHeldUntil > nowUnix) {
+            line += " Until the borrow ends, only the seller can remove it from this computer.";
+        }
         break;
     case LicenseState::FloatingLeaseLost:
-        line = v.seatGivenBack ? "This computer stays set up: choose Take a seat to use it again."
-                               : "Retrying on its own; choose Take a seat to try now.";
+        line =
+            !v.seatGivenBack ? juce::String("Retrying on its own; choose Take a seat to try now.")
+            : v.borrowHeldUntil > nowUnix
+                ? "Given back early: others can use the seat from " +
+                      dateAndClock(v.borrowHeldUntil) +
+                      ". Until then only the seller can remove it from this computer; choose "
+                      "Take a seat to use it here again."
+                : juce::String("This computer stays set up: choose Take a seat to use it again.");
         break;
     case LicenseState::Licensed:
         line = c && c->offline ? "Activated by licence file: works until " + date(c->exp) + "."

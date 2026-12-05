@@ -37,9 +37,9 @@ std::optional<std::int64_t> unixSeconds(std::string_view s) {
 } // namespace
 
 std::optional<std::string> encodeLicenseCache(const LicenseCache& c) {
-    if ((c.token.empty() && c.offlineRequest.empty()) || !printable(c.licenseId) ||
+    if ((c.token.empty() && c.offlineRequest.empty() && !c.released) || !printable(c.licenseId) ||
         !printable(c.credential) || !printable(c.token) || !printable(c.offlineRequest) ||
-        c.highWater < 0) {
+        c.highWater < 0 || c.borrowedUntil < 0) {
         return std::nullopt;
     }
     std::string out(kMagic);
@@ -56,6 +56,8 @@ std::optional<std::string> encodeLicenseCache(const LicenseCache& c) {
     field("Token", c.token);
     field("High-Water", c.highWater > 0 ? std::to_string(c.highWater) : std::string());
     field("Floating", c.floating ? std::string("yes") : std::string());
+    field("Borrowed-Until", c.borrowedUntil > 0 ? std::to_string(c.borrowedUntil) : std::string());
+    field("Released", c.released ? std::string("yes") : std::string());
     field("Offline-Request", c.offlineRequest);
     return out;
 }
@@ -111,15 +113,22 @@ std::optional<LicenseCache> decodeLicenseCache(std::string_view bytes) noexcept 
                 c.highWater = *v;
             } else if (key == "Offline-Request") {
                 c.offlineRequest = value;
-            } else if (key == "Floating") {
+            } else if (key == "Floating" || key == "Released") {
                 if (value != "yes") {
                     return std::nullopt;
                 }
-                c.floating = true;
+                (key == "Floating" ? c.floating : c.released) = true;
+            } else if (key == "Borrowed-Until") {
+                const auto v = unixSeconds(value);
+                if (!v) {
+                    return std::nullopt;
+                }
+                c.borrowedUntil = *v;
             }
             // Any other key is a newer SDK's: ignored.
         }
-        if (first || version != kVersion || (c.token.empty() && c.offlineRequest.empty())) {
+        if (first || version != kVersion ||
+            (c.token.empty() && c.offlineRequest.empty() && !c.released)) {
             return std::nullopt;
         }
         return c;

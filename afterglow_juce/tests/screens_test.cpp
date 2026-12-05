@@ -11,6 +11,7 @@
 using afterglow::LicenseState;
 using afterglow::juce_adapter::ActivationComponent;
 using afterglow::juce_adapter::LicenseController;
+using afterglow::juce_adapter::resultMessage;
 using namespace afterglow::test;
 
 namespace {
@@ -27,6 +28,9 @@ void snapshot(juce::Component& c, const char* name) {
     juce::PNGImageFormat().writeImageToStream(image, out);
 }
 
+/// The component refreshes on the controller's change message, which comes after the view
+/// has changed: a check right after waitFor() on the view can see the old screen (seen on a
+/// loaded Windows VM), so checks wait for the buttons too.
 int visibleButtons(juce::Component& c) {
     int n = 0;
     for (auto* child : c.getChildren()) {
@@ -47,7 +51,17 @@ TEST_CASE("screens: not activated, then licensed", "[screens]") {
     screens.setSize(480, 360);
     controller.start();
     REQUIRE(waitFor([&] { return controller.view().snapshot.state == LicenseState::Unlicensed; }));
-    CHECK(visibleButtons(screens) == 5); // activate, trial, sign in, save request, load file
+    // Activate, trial, sign in, save request, load file.
+    CHECK(waitFor([&] { return visibleButtons(screens) == 5; }));
+    // The serial field shows the format Afterglow's serials have (vectors/serials.tsv).
+    bool agwHint = false;
+    for (auto* child : screens.getChildren()) {
+        if (auto* e = dynamic_cast<juce::TextEditor*>(child)) {
+            agwHint = agwHint ||
+                      e->getTextToShowWhenEmpty() == "Serial, e.g. AGW-XXXXX-XXXXX-XXXXX-XXXXX";
+        }
+    }
+    CHECK(agwHint);
     snapshot(screens, "unlicensed");
 
     controller.activate("NOPE");
@@ -56,7 +70,7 @@ TEST_CASE("screens: not activated, then licensed", "[screens]") {
 
     controller.activate("SERIAL-1");
     REQUIRE(waitFor([&] { return controller.view().snapshot.state == LicenseState::Licensed; }));
-    CHECK(visibleButtons(screens) == 2); // check now, deactivate
+    CHECK(waitFor([&] { return visibleButtons(screens) == 2; })); // check now, deactivate
     snapshot(screens, "licensed");
 }
 
@@ -73,7 +87,8 @@ TEST_CASE("screens: signing in with an account shows the code, then the licence"
     controller.signInWithAccount(); // not the button: the test opens no browser
     REQUIRE(waitFor([&] { return controller.view().signIn.has_value(); }));
     const std::string code = controller.view().signIn->userCode;
-    CHECK(visibleButtons(screens) == 3); // open the page again, copy link, cancel
+    // Open the page again, copy link, cancel.
+    CHECK(waitFor([&] { return visibleButtons(screens) == 3; }));
     snapshot(screens, "signing-in");
 
     api.approveGrant(code, "SERIAL-1");
@@ -82,7 +97,7 @@ TEST_CASE("screens: signing in with an account shows the code, then the licence"
     controller.checkNow(); // wakes the worker, which polls
     REQUIRE(waitFor([&] { return controller.view().snapshot.state == LicenseState::Licensed; }));
     CHECK_FALSE(controller.view().signIn.has_value());
-    CHECK(visibleButtons(screens) == 2);
+    CHECK(waitFor([&] { return visibleButtons(screens) == 2; }));
 }
 
 namespace {
@@ -195,6 +210,76 @@ TEST_CASE("screens: a floating seat, given back, taken again, then removed", "[s
     REQUIRE(waitFor([&] { return controller.view().snapshot.state == LicenseState::Unlicensed; }));
 }
 
+// A borrow counts on the server until its end, given back early or not, and the server refuses
+// to deactivate the computer until then: Remove is hidden, and
+// giving the seat back says when others can have it.
+TEST_CASE("screens: a borrowed seat can't be removed until its end", "[screens]") {
+    FakeClock server{1'795'780'800};
+    FakeClock machine{1'795'780'800};
+    FakeApi api{server};
+    api.addLicense("SERIAL-F").floating = true;
+    LicenseController controller([&] { return std::make_unique<FakeBackend>(api, machine, api); });
+    ActivationComponent screens(controller);
+    screens.setSize(620, 360);
+    controller.start();
+    REQUIRE(waitFor([&] { return controller.view().snapshot.state == LicenseState::Unlicensed; }));
+    controller.activate("SERIAL-F");
+    REQUIRE(
+        waitFor([&] { return controller.view().snapshot.state == LicenseState::FloatingLeased; }));
+    button(screens, "Borrow for 7 days").onClick();
+    REQUIRE(
+        waitFor([&] { return controller.view().borrowHeldUntil > 0 && !controller.view().busy; }));
+    waitFor([] { return false; }, 50);
+    CHECK(visibleButtonTexts(screens) ==
+          std::set<juce::String>{"Give seat back", "Borrow for 7 days"});
+
+    button(screens, "Give seat back").onClick();
+    REQUIRE(waitFor([&] { return controller.view().seatGivenBack && !controller.view().busy; }));
+    waitFor([] { return false; }, 50);
+    CHECK(controller.view().last.seatFreesAtUnix == controller.view().borrowHeldUntil);
+    CHECK(resultMessage(controller.view()).startsWith("Given back early: others can use the seat"));
+    CHECK(visibleButtonTexts(screens) == std::set<juce::String>{"Take a seat"});
+}
+
+// No answer says whether the policy allows borrowing before a borrow is asked for, so the
+// button shows; the server's refusal says why, and the button goes for this licence.
+TEST_CASE("screens: a policy without borrowing says so, and the button goes", "[screens]") {
+    FakeClock server{1'795'780'800};
+    FakeClock machine{1'795'780'800};
+    FakeApi api{server};
+    auto& licence = api.addLicense("SERIAL-F", true);
+    licence.borrowing = false;
+    LicenseController controller([&] { return std::make_unique<FakeBackend>(api, machine, api); });
+    ActivationComponent screens(controller);
+    screens.setSize(620, 360);
+    controller.start();
+    REQUIRE(waitFor([&] { return controller.view().snapshot.state == LicenseState::Unlicensed; }));
+    controller.activate("SERIAL-F");
+    REQUIRE(
+        waitFor([&] { return controller.view().snapshot.state == LicenseState::FloatingLeased; }));
+    button(screens, "Borrow for 7 days").onClick();
+    REQUIRE(waitFor([&] {
+        return controller.view().lastAction == afterglow::juce_adapter::Action::Borrow &&
+               !controller.view().busy;
+    }));
+    CHECK(resultMessage(controller.view()) ==
+          "This licence doesn't allow borrowing a seat to use offline.");
+    CHECK(waitFor([&] {
+        return visibleButtonTexts(screens) ==
+               std::set<juce::String>{"Give seat back", "Remove from this computer"};
+    }));
+    CHECK(controller.view().snapshot.state == LicenseState::FloatingLeased); // seat kept
+
+    // Another licence, whose policy lends seats, offers Borrow again.
+    api.addLicense("SERIAL-G", true);
+    controller.deactivate();
+    REQUIRE(waitFor([&] { return controller.view().snapshot.state == LicenseState::Unlicensed; }));
+    controller.activate("SERIAL-G");
+    REQUIRE(
+        waitFor([&] { return controller.view().snapshot.state == LicenseState::FloatingLeased; }));
+    CHECK(waitFor([&] { return visibleButtonTexts(screens).count("Borrow for 7 days") == 1; }));
+}
+
 // Check now's answer stays on screen, with the time it was checked.
 TEST_CASE("screens: Check now says when it checked", "[screens]") {
     FakeClock server{1'795'780'800};
@@ -247,4 +332,28 @@ TEST_CASE("screens: an update offered opens the portal page", "[screens]") {
     snapshot(screens, "update-available");
     button(screens, "Download 1.4.0").onClick();
     CHECK(opened == std::vector<juce::String>{"https://portal.example.com/downloads?license=x"});
+}
+
+// The server answers NOT_FOUND to a trial on a product without one: not a serial's NOT_FOUND.
+TEST_CASE("screens: a trial on a product without one says so", "[screens]") {
+    FakeClock server{1'795'780'800};
+    FakeClock machine{1'795'780'800};
+    FakeApi api{server};
+    api.trialOffered = false;
+    LicenseController controller([&] { return std::make_unique<FakeBackend>(api, machine, api); });
+    controller.start();
+    REQUIRE(waitFor([&] { return controller.view().snapshot.state == LicenseState::Unlicensed; }));
+    controller.startTrial("me@example.com");
+    REQUIRE(waitFor([&] {
+        return controller.view().lastAction == afterglow::juce_adapter::Action::Trial &&
+               !controller.view().busy;
+    }));
+    CHECK(controller.view().last.code == "NOT_FOUND");
+    CHECK(resultMessage(controller.view()) == "No trial is available for this plugin.");
+    controller.activate("NOPE"); // a serial's NOT_FOUND keeps its own words
+    REQUIRE(waitFor([&] {
+        return controller.view().lastAction == afterglow::juce_adapter::Action::Activate &&
+               !controller.view().busy;
+    }));
+    CHECK(resultMessage(controller.view()).startsWith("That serial wasn't found."));
 }

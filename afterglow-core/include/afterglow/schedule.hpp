@@ -8,7 +8,11 @@
 /// - After a denial (expired, revoked, not activated here) it asks again hourly
 ///   (kDenialRecheckSeconds, the server's denial lifetime), so a renewal or a reinstatement
 ///   reaches a running plugin without a restart.
-/// - A floating seat is renewed halfway through its lease; without a seat it asks now.
+/// - A floating seat is renewed halfway through its lease, and at least daily (a borrow,
+///   up to 14 days, still hears a revocation within a day online); without a seat it asks now.
+///   A floating licence the server denied (revoked, suspended, expired) asks hourly, as a
+///   node-locked one does; only a seat taken by others (NO_SEATS_AVAILABLE) is asked for again
+///   on the lease's short retry.
 /// - A failed call is retried with doubling delays, validation from kValidateRetrySeconds up
 ///   to kValidateRetryMaxSeconds, leases from kLeaseRetrySeconds up to kLeaseRetryMaxSeconds,
 ///   so a thousand plugins coming back online do not all call at once on a fixed beat.

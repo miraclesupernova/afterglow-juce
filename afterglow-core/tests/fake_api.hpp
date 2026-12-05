@@ -30,8 +30,12 @@ struct FakeLicense {
     bool floating = false;
     int seats = 2;
     std::int64_t leaseSeconds = 900;
+    bool borrowing = true; ///< The policy allows borrowing (max_borrow_seconds > 0).
     bool trial = false;
-    std::int64_t expiresAt = 0; ///< 0: never.
+    std::int64_t expiresAt = 0;    ///< 0: never.
+    std::string ent;               ///< Entitlement codes, sorted, space-separated (valid only).
+    std::int64_t updatesUntil = 0; ///< Coverage, Unix seconds; 0: none (valid only).
+    std::int64_t maxMajor = 0;     ///< Coverage; 0: none (valid only).
 };
 
 /// The fake client API.
@@ -95,6 +99,8 @@ class FakeApi : public Transport {
     struct Seat {
         std::string credential;
         std::int64_t leaseUntil = 0;
+        std::int64_t borrowUntil = 0; ///< Set by the borrow endpoint only.
+        bool returned = false;        ///< A borrow given back early: counted until leaseUntil.
     };
     struct Request {
         std::string licenseId, device, nonce, credential, serial, deviceCode;

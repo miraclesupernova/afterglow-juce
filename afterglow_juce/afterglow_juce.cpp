@@ -2,6 +2,7 @@
 // sources below use the headers above them, so clang-format must not regroup these includes.
 // clang-format off
 #include "afterglow_juce.h"
+#include "CurlCheck.h"
 
 #include <afterglow/platform/file_lock.hpp>
 #include <afterglow/platform/file_storage.hpp>
@@ -10,7 +11,9 @@
 #include <afterglow/platform/system.hpp>
 
 #include <algorithm>
-#include <filesystem>
+#include <chrono>
+#include <condition_variable>
+#include <thread>
 
 // Host and plugin format come from here; every plugin build has the module (tests may not).
 #if JUCE_MODULE_AVAILABLE_juce_audio_processors

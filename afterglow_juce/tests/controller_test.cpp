@@ -3,6 +3,8 @@
 #include "juce_harness.hpp"
 
 #include <catch2/catch_test_macros.hpp>
+#include <chrono>
+#include <thread>
 
 using afterglow::LicenseState;
 using afterglow::juce_adapter::LicenseController;
@@ -15,11 +17,13 @@ struct Rig {
     FakeClock server{kNow};
     FakeClock machine{kNow};
     FakeApi api{server};
+    std::shared_ptr<SharedFile> file = std::make_shared<SharedFile>(); ///< The licence file.
     std::unique_ptr<LicenseController> controller;
 
     explicit Rig(afterglow::Transport* transport = nullptr) {
         controller = std::make_unique<LicenseController>([this, transport] {
-            auto b = std::make_unique<FakeBackend>(api, machine, transport ? *transport : api);
+            auto b =
+                std::make_unique<FakeBackend>(api, machine, transport ? *transport : api, file);
             backend = b.get();
             if (onBackend) {
                 onBackend(*b);
@@ -56,6 +60,25 @@ TEST_CASE("controller: nothing happens before start, then the file decides", "[c
     r.controller->start(); // idempotent
     REQUIRE(waitFor([&] { return r.state() == LicenseState::Unlicensed; }));
     CHECK(r.controller->published().state == LicenseState::Unlicensed);
+}
+
+// The seller's mistake shows on the seller's machine, as what it is, before anyone acts.
+TEST_CASE("controller: a misconfigured build says so at load", "[controller]") {
+    FakeClock clock{kNow};
+    FakeApi api{clock};
+    LicenseController controller([&] {
+        afterglow::ApiConfig config = pluginConfig(api);
+        config.productId.clear();
+        return std::make_unique<FakeBackend>(std::move(config), clock, api,
+                                             std::make_shared<SharedFile>());
+    });
+    controller.start();
+    REQUIRE(waitFor([&] { return controller.view().snapshot.state == LicenseState::Unlicensed; }));
+    CHECK(controller.view().last.code == afterglow::outcome::kBadConfig);
+    CHECK(afterglow::juce_adapter::resultMessage(controller.view()).contains("BAD_CONFIG"));
+    controller.activate("SERIAL-1");
+    REQUIRE(waitFor([&] { return !controller.view().busy; }));
+    CHECK(controller.view().last.code == afterglow::outcome::kBadConfig);
 }
 
 TEST_CASE("controller: an activation reaches the audio thread and the UI", "[controller]") {
@@ -115,6 +138,60 @@ TEST_CASE("controller: shutdown gives a floating seat back", "[controller]") {
     CHECK(r.api.calls("/release") == 1);
 }
 
+TEST_CASE("controller: closing gives the seat back, and the next launch takes one by itself",
+          "[controller]") {
+    Rig r;
+    r.api.addLicense("FLOAT-1", true);
+    r.controller->start();
+    r.controller->activate("FLOAT-1");
+    REQUIRE(waitFor([&] { return r.state() == LicenseState::FloatingLeased; }));
+    r.controller.reset(); // the host closes the plugin
+    REQUIRE(r.api.calls("/release") == 1);
+    // The host opens it again: the same licence file, and no click from the customer.
+    r.controller = std::make_unique<LicenseController>(
+        [&r] { return std::make_unique<FakeBackend>(r.api, r.machine, r.api, r.file); });
+    r.controller->start();
+    CHECK(waitFor([&] { return r.state() == LicenseState::FloatingLeased; }));
+    CHECK_FALSE(r.controller->view().seatGivenBack);
+}
+
+// Another format on this computer borrowed the seat moments ago, before this one's next tick
+// read the file: closing this one must not give that borrow back.
+TEST_CASE("controller: closing keeps a borrow another format took a moment ago", "[controller]") {
+    Rig r;
+    r.api.addLicense("FLOAT-1", true);
+    r.controller->start();
+    r.controller->activate("FLOAT-1");
+    REQUIRE(waitFor([&] { return r.state() == LicenseState::FloatingLeased; }));
+    LicenseController other( // the other format: its own binary, the same licence file
+        [&r] { return std::make_unique<FakeBackend>(r.api, r.machine, r.api, r.file); });
+    other.start();
+    REQUIRE(waitFor([&] { return other.view().snapshot.state == LicenseState::FloatingLeased; }));
+    other.borrow(24 * 60 * 60);
+    REQUIRE(waitFor([&] {
+        return other.view().lastAction == afterglow::juce_adapter::Action::Borrow &&
+               !other.view().busy;
+    }));
+    r.controller.reset(); // well within a minute: its worker has not ticked since
+    CHECK(r.api.calls("/release") == 0);
+}
+
+TEST_CASE("controller: shutdown keeps a borrowed seat, held offline until it ends",
+          "[controller]") {
+    Rig r;
+    r.api.addLicense("FLOAT-1", true);
+    r.controller->start();
+    r.controller->activate("FLOAT-1");
+    r.controller->borrow(24 * 60 * 60);
+    REQUIRE(waitFor([&] {
+        return r.controller->view().lastAction == afterglow::juce_adapter::Action::Borrow &&
+               !r.controller->view().busy;
+    }));
+    REQUIRE(r.state() == LicenseState::FloatingLeased);
+    r.controller.reset();
+    CHECK(r.api.calls("/release") == 0);
+}
+
 TEST_CASE("controller: shutdown does not wait out a request that never answers", "[controller]") {
     Hanging hanging;
     Rig r(&hanging);
@@ -126,6 +203,26 @@ TEST_CASE("controller: shutdown does not wait out a request that never answers",
     const auto t0 = juce::Time::getMillisecondCounter();
     r.controller.reset(); // joins the worker
     CHECK(juce::Time::getMillisecondCounter() - t0 < 2'000);
+}
+
+// A View the worker posted before a command was asked for arrives after it: it must not clear
+// that command's busy. Seen on a loaded Windows VM, where "offline activation through files"
+// read the previous command's outcome as the new one's.
+TEST_CASE("controller: a View posted before a command does not clear its busy", "[controller]") {
+    Hanging hanging;
+    Rig r(&hanging);
+    r.onBackend = [&](FakeBackend& b) { b.onCancel = [&] { hanging.cancelled.signal(); }; };
+    r.controller->start();
+    REQUIRE(waitFor([&] { return r.state() == LicenseState::Unlicensed; }));
+    r.controller->checkNow(); // no licence: answered at once, without the network
+    // Not pumping the message loop: the worker runs the check and posts its View, unread.
+    std::this_thread::sleep_for(std::chrono::milliseconds(300));
+    r.controller->activate("SERIAL-1"); // hangs on the network
+    REQUIRE(waitFor([&] { return hanging.sent.load() == 1; }));
+    juce::MessageManager::getInstance()->runDispatchLoopUntil(100); // the check's View lands
+    CHECK(r.controller->view().last.code == afterglow::outcome::kNoLicense);
+    CHECK(r.controller->view().busy); // the activation is still running
+    r.controller.reset();
 }
 
 TEST_CASE("controller: a View posted after the controller is gone is dropped", "[controller]") {
@@ -238,4 +335,47 @@ TEST_CASE("controller: a remembered beta opt-in is used from the first check", "
     REQUIRE(waitFor([&] { return r.controller->view().update.has_value(); }));
     CHECK(lastChannel(r.api) == "beta");
     CHECK(r.controller->view().betaUpdates);
+}
+
+// The helpers a plugin asks about features and its own build (coverage.hpp), on the licence in
+// hand: answers only, never a change to the audio.
+TEST_CASE("controller: the view says what the licence unlocks", "[controller]") {
+    Rig r;
+    auto& licence = r.api.addLicense("SERIAL-1");
+    licence.ent = "export.mp3 stems";
+    licence.updatesUntil = kNow - 86'400;
+    licence.maxMajor = 2;
+    r.controller->start();
+    REQUIRE(waitFor([&] { return r.state() == LicenseState::Unlicensed; }));
+    CHECK_FALSE(r.controller->view().hasEntitlement("stems")); // no licence yet
+    CHECK(r.controller->view().coversBuild("9.0.0", kNow));    // nothing limits it
+    r.controller->activate("SERIAL-1");
+    REQUIRE(waitFor([&] { return r.state() == LicenseState::Licensed; }));
+    const auto v = r.controller->view();
+    CHECK(v.hasEntitlement("stems"));
+    CHECK_FALSE(v.hasEntitlement("surround"));
+    CHECK(v.coversBuild("2.4.1", kNow - 86'400));
+    CHECK_FALSE(v.coversBuild("2.4.1", kNow)); // released after its updates ended
+    CHECK_FALSE(v.coversBuild("3.0.0", kNow - 86'400));
+    CHECK(afterglow::sessionAudioEnabled(afterglow::startSession(r.controller->published())));
+}
+
+// A token can stay in hand after the licence stops letting the plugin play (offline past its
+// grace, the clock set back): it unlocks nothing then.
+TEST_CASE("controller: entitlements follow the licence state, not only the token", "[controller]") {
+    afterglow::juce_adapter::View v;
+    afterglow::Claims claims;
+    claims.valid = true;
+    claims.ent = "stems";
+    v.claims = claims;
+    for (const auto state : {LicenseState::Licensed, LicenseState::Trial, LicenseState::GracePeriod,
+                             LicenseState::FloatingLeased}) {
+        v.snapshot.state = state;
+        CHECK(v.hasEntitlement("stems"));
+    }
+    for (const auto state : {LicenseState::Expired, LicenseState::Revoked, LicenseState::Unlicensed,
+                             LicenseState::FloatingLeaseLost, LicenseState::Loading}) {
+        v.snapshot.state = state;
+        CHECK_FALSE(v.hasEntitlement("stems"));
+    }
 }

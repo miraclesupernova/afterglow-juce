@@ -22,6 +22,7 @@ add_library(afterglow_core STATIC
     src/licensing_file.cpp
     src/licensing_time.cpp
     src/licensing_offline.cpp
+    src/coverage.cpp
 )
 add_library(afterglow::core ALIAS afterglow_core)
 target_include_directories(afterglow_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)

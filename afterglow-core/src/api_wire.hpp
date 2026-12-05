@@ -12,6 +12,7 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 namespace afterglow::wire {
 
@@ -90,6 +91,45 @@ inline std::string withDevice(std::string members, const DeviceDetails& d) {
         return members;
     }
     return members.empty() ? device : members + "," + device;
+}
+
+/// The most key IDs sent, and the longest: the API takes 8 of at most 64 characters each.
+constexpr std::size_t kMaxTrustedKeys = 8;
+constexpr std::size_t kMaxKeyIdBytes = 64;
+
+/// The "keys" member: the IDs of the signing keys this build trusts, so the console can show
+/// how many computers would still validate after a switch. In config order, each
+/// once, at most kMaxTrustedKeys; an empty or over-long ID is left out rather than refused,
+/// since the server would refuse the whole request. Nothing when no ID is left.
+inline std::string keysMember(const std::vector<PublicKey>& keys) {
+    std::vector<std::string_view> ids;
+    for (const auto& k : keys) {
+        const std::string_view id = k.id;
+        if (ids.size() == kMaxTrustedKeys) {
+            break;
+        }
+        if (!id.empty() && id.size() <= kMaxKeyIdBytes &&
+            std::find(ids.begin(), ids.end(), id) == ids.end()) {
+            ids.push_back(id);
+        }
+    }
+    if (ids.empty()) {
+        return {};
+    }
+    std::string out = "\"keys\":[";
+    for (std::size_t i = 0; i < ids.size(); ++i) {
+        out += (i == 0 ? "" : ",") + detail::jsonQuote(ids[i]);
+    }
+    return out + "]";
+}
+
+/// members with the trusted keys' member appended, when there is one.
+inline std::string withKeys(std::string members, const std::vector<PublicKey>& keys) {
+    const std::string k = keysMember(keys);
+    if (k.empty()) {
+        return members;
+    }
+    return members.empty() ? k : members + "," + k;
 }
 
 inline Answer unreachable(int status) {

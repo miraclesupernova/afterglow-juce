@@ -31,8 +31,12 @@ class FakeBackend final : public juce_adapter::Backend {
   public:
     FakeBackend(FakeApi& api, Clock& clock, Transport& transport,
                 std::shared_ptr<SharedFile> file = std::make_shared<SharedFile>())
+        : FakeBackend(pluginConfig(api), clock, transport, std::move(file)) {}
+    /// With a configuration of the test's own, such as a misconfigured build's.
+    FakeBackend(ApiConfig config, Clock& clock, Transport& transport,
+                std::shared_ptr<SharedFile> file)
         : clock_(clock), storage_(std::move(file)), fingerprint_(kMachineA),
-          licensing_(pluginConfig(api),
+          licensing_(std::move(config),
                      LicensingPorts{transport, storage_, lock_, clock_, fingerprint_, entropy_}) {}
 
     Licensing& licensing() override { return licensing_; }

@@ -6,6 +6,7 @@
 #include <afterglow_juce/afterglow_juce.h>
 #include <juce_audio_processors/juce_audio_processors.h>
 
+
 class DemoProcessor final : public juce::AudioProcessor {
   public:
     DemoProcessor();

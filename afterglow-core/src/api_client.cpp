@@ -22,6 +22,7 @@ using wire::refused;
 using wire::transient;
 using wire::unreachable;
 using wire::withDevice;
+using wire::withKeys;
 
 } // namespace
 
@@ -109,7 +110,11 @@ Answer ApiClient::tokenAnswer(const HttpResponse& response, const detail::JsonVa
                       std::string(keyMode(config_.publishableKey)),
                       deviceId_,
                       nonce};
-    const auto claims = token ? verifyFor(*token, config_.keys, nowUnix, want) : std::nullopt;
+    // An answer to this request is judged on the server's clock (its nonce makes it fresh), so
+    // a machine whose clock is off still hears it; anything else on this machine's clock.
+    const auto claims = !token          ? std::nullopt
+                        : nonce.empty() ? verifyFor(*token, config_.keys, nowUnix, want)
+                                        : verifyFresh(*token, config_.keys, want);
     if (!claims) {
         return unreachable(response.status);
     }
@@ -129,13 +134,18 @@ Answer ApiClient::tokenAnswer(const HttpResponse& response, const detail::JsonVa
 }
 
 Answer ApiClient::activate(std::string_view serial, std::int64_t nowUnix) {
-    return call("/v1/client/activations", withDevice(member("serial", serial), config_.device), {},
+    return call("/v1/client/activations",
+                withKeys(withDevice(member("serial", serial), config_.device), config_.keys), {},
                 true, nowUnix);
 }
 
 Answer ApiClient::startTrial(std::string_view email, std::int64_t nowUnix) {
-    return call("/v1/client/trials", email.empty() ? std::string() : member("email", email), {},
-                true, nowUnix);
+    // A trial names its computer too, so the merchant's console shows more than a device ID.
+    return call(
+        "/v1/client/trials",
+        withKeys(withDevice(email.empty() ? std::string() : member("email", email), config_.device),
+                 config_.keys),
+        {}, true, nowUnix);
 }
 
 Answer ApiClient::validate(std::string_view licenseId, std::string_view credential,
@@ -148,7 +158,8 @@ Answer ApiClient::validate(std::string_view licenseId, std::string_view credenti
     const std::string members =
         credentialShaped(credential) ? member("device_credential", credential) : std::string();
     return call("/v1/client/licenses/" + std::string(licenseId) + "/validate",
-                withDevice(members, config_.device), licenseId, true, nowUnix);
+                withKeys(withDevice(members, config_.device), config_.keys), licenseId, true,
+                nowUnix);
 }
 
 Answer ApiClient::lease(std::string_view licenseId, std::string_view credential,
@@ -156,8 +167,10 @@ Answer ApiClient::lease(std::string_view licenseId, std::string_view credential,
     if (!licenseIdShaped(licenseId)) {
         return refused(HttpResponse{400, {}});
     }
+    // A floating plugin never validates: its lease says which keys it trusts.
     return call("/v1/client/licenses/" + std::string(licenseId) + "/leases",
-                member("device_credential", credential), licenseId, true, nowUnix);
+                withKeys(member("device_credential", credential), config_.keys), licenseId, true,
+                nowUnix);
 }
 
 Answer ApiClient::borrow(std::string_view licenseId, std::string_view credential,
@@ -169,8 +182,8 @@ Answer ApiClient::borrow(std::string_view licenseId, std::string_view credential
     if (seconds > 0) {
         members += ",\"duration_seconds\":" + std::to_string(seconds);
     }
-    return call("/v1/client/licenses/" + std::string(licenseId) + "/borrow", members, licenseId,
-                true, nowUnix);
+    return call("/v1/client/licenses/" + std::string(licenseId) + "/borrow",
+                withKeys(members, config_.keys), licenseId, true, nowUnix);
 }
 
 Answer ApiClient::release(std::string_view licenseId, std::string_view credential) {

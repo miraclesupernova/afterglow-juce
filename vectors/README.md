@@ -13,6 +13,7 @@ Files are tab-separated, one case per line, `#` lines are comments.
 | `tokens.tsv` | signed tokens | `token_test.cpp` (Monocypher's SHA-512 Ed25519) |
 | `offline.tsv` | offline request and licence files | `offline_file_test.cpp` |
 | `fingerprints.tsv` | device IDs | `fingerprint_test.cpp` |
+| `coverage.tsv` | release coverage (`updates_until`, `max_major`) and version parsing | `coverage_test.cpp` |
 
 `tokens.tsv` header lines give the key ID, the public key (base64url), the verification
 time, what the verifying client expects (`expect_sub`, `expect_prd`, `expect_aud`,

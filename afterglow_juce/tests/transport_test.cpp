@@ -3,6 +3,7 @@
 #include "juce_harness.hpp"
 
 #include <catch2/catch_test_macros.hpp>
+#include <csignal>
 #include <mutex>
 
 using afterglow::HttpRequest;
@@ -90,6 +91,17 @@ class Server final : public juce::Thread {
             out = juce::String::repeatedString("x", JuceTransport::kMaxBodyBytes + 1);
         } else if (path == "/slow") {
             juce::Thread::sleep(5'000);
+        } else if (path == "/trickle") {
+            // A byte at a time, each within any per-wait timeout, for as long as it likes.
+            const juce::String start = "HTTP/1.1 200 OK\r\nContent-Length: 100000\r\n\r\n";
+            c.write(start.toRawUTF8(), static_cast<int>(start.getNumBytesAsUTF8()));
+            for (int i = 0; i < 100 && !threadShouldExit(); ++i) {
+                juce::Thread::sleep(100);
+                if (c.write("x", 1) != 1) {
+                    return;
+                }
+            }
+            return;
         }
         const auto reply = "HTTP/1.1 " + status + "\r\nContent-Type: application/json\r\n" + extra +
                            "Content-Length: " + juce::String(out.getNumBytesAsUTF8()) +
@@ -165,6 +177,20 @@ TEST_CASE("transport: cancel ends the request in flight and refuses the next", "
     CHECK(s.served() == before); // not even sent: shutdown must not take a seat
     t.reset();
     CHECK(t.send(post("/ok")).status == 200);
+}
+
+TEST_CASE("transport: a trickled answer is cut at the deadline", "[transport]") {
+#ifdef SIGPIPE
+    std::signal(SIGPIPE, SIG_IGN); // the server writes on after the client has hung up
+#endif
+    Server s;
+    JuceTransport t(s.base());
+    t.setDeadlineMs(800);
+    const auto t0 = juce::Time::getMillisecondCounter();
+    const auto r = t.send(post("/trickle"));
+    CHECK(juce::Time::getMillisecondCounter() - t0 < 3'000); // the trickle lasts ten seconds
+    CHECK(r.status == 0);                                    // Unreachable, as no answer
+    CHECK(t.send(post("/ok")).status == 200);                // and the next one goes through
 }
 
 TEST_CASE("transport: nothing listening is status 0", "[transport]") {

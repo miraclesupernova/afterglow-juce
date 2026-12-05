@@ -1,7 +1,7 @@
 /// @file file_lock_posix.cpp
 /// An exclusive flock with a deadline.
 #include "afterglow/platform/file_lock.hpp"
-#include "posix_io.hpp"
+#include "io.hpp"
 
 #include <cerrno>
 #include <chrono>

@@ -20,8 +20,11 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 add_library(afterglow_sdk_warnings INTERFACE)
 add_library(afterglow::warnings ALIAS afterglow_sdk_warnings)
 if(MSVC)
-    target_compile_options(afterglow_sdk_warnings INTERFACE /W4 /permissive-
+    target_compile_options(afterglow_sdk_warnings INTERFACE /W4 /permissive- /utf-8
                            $<$<BOOL:${AFTERGLOW_WARNINGS_AS_ERRORS}>:/WX>)
+    # The CRT's "secure" replacements (gmtime_s, getenv_s) are not standard C++; the standard
+    # calls the tests make would otherwise warn (C4996), and warnings are errors.
+    target_compile_definitions(afterglow_sdk_warnings INTERFACE _CRT_SECURE_NO_WARNINGS)
 else()
     target_compile_options(afterglow_sdk_warnings INTERFACE -Wall -Wextra -Wpedantic -Wconversion -Wshadow
                            -Wfloat-equal -Woverloaded-virtual

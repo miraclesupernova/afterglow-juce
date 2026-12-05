@@ -11,6 +11,8 @@
 ///     Token: eyJ...
 ///     High-Water: 1795780800
 ///     Floating: yes
+///     Borrowed-Until: 1795867200
+///     Released: yes
 ///     Offline-Request: 3q2-7w...
 ///
 /// Rules, chosen because two plugin binaries of one product may carry different SDK versions
@@ -20,12 +22,16 @@
 ///   add a key and an older one still reads the file. Version changes only for a change older
 ///   readers must not misread; a reader refuses a version it does not know.
 /// - Token is required, unless Offline-Request is set (an air-gapped machine that has asked
-///   for a licence file and holds nothing yet). It is trusted only after verifyFor(). License,
-///   Credential, High-Water, Floating and Offline-Request are optional.
+///   for a licence file and holds nothing yet) or Released is (a floating seat given back holds
+///   no token). It is trusted only after verifyFor(). The other keys are optional.
 /// - Offline-Request is the nonce of the device request this machine wrote last:
 ///   the licence file that answers it must carry it, whichever format imports it.
 /// - Floating is "yes" or absent. It says the licence is floating when the token cannot (a
 ///   floating token ends with its lease, so the next launch usually finds it expired).
+/// - Borrowed-Until is the end of a borrowed floating seat: until then the seat is
+///   held offline, and closing the host does not give it back.
+/// - Released is "yes" or absent: the customer gave the floating seat back, so no format
+///   takes one again until the customer asks (Licensing::lease()).
 /// - At most kMaxLicenseCacheBytes.
 #pragma once
 
@@ -42,17 +48,19 @@ constexpr std::size_t kMaxLicenseCacheBytes = std::size_t{64} * 1024;
 
 /// What the licence file holds.
 struct LicenseCache {
-    std::string licenseId;      ///< The licence this device holds ("lic_..."); may be empty.
-    std::string credential;     ///< The device credential; may be empty.
-    std::string token;          ///< The last signed token, valid or a denial. Required.
-    std::int64_t highWater = 0; ///< The clock guard's high-water mark, Unix seconds; 0 if none.
-    bool floating = false;      ///< The licence is floating: take a lease, never validate.
-    std::string offlineRequest; ///< The pending device request's nonce; may be empty.
+    std::string licenseId;          ///< The licence this device holds ("lic_..."); may be empty.
+    std::string credential;         ///< The device credential; may be empty.
+    std::string token;              ///< The last signed token, valid or a denial. Required.
+    std::int64_t highWater = 0;     ///< The clock guard's high-water mark, Unix seconds; 0 if none.
+    bool floating = false;          ///< The licence is floating: take a lease, never validate.
+    std::string offlineRequest;     ///< The pending device request's nonce; may be empty.
+    std::int64_t borrowedUntil = 0; ///< A borrowed seat's end, Unix seconds; 0 if none.
+    bool released = false;          ///< The floating seat was given back: no token is kept.
 };
 
-/// The file's bytes, with each field written only when set. Nothing when both the token and
-/// the offline request are empty, or a field holds anything but printable ASCII (a line break would
-/// split the file).
+/// The file's bytes, with each field written only when set. Nothing when the token is empty
+/// and neither an offline request nor a released seat explains it, or a field holds anything
+/// but printable ASCII (a line break would split the file).
 std::optional<std::string> encodeLicenseCache(const LicenseCache& cache);
 
 /// Reads the file's bytes, or nothing if they are not a licence cache this SDK can read.

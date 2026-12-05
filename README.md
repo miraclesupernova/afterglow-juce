@@ -4,8 +4,8 @@ Licensing for audio plugins built with JUCE, against [Afterglow](https://aftergl
 serial and account activation, offline licence files, trials, floating seats and update checks.
 Every format of your plugin on a computer shares one licence.
 
-The [JUCE SDK guide](https://afterglow.audio/docs/juce-sdk) covers setup, configuration and the
-licence screens, and [Licensing in the plugin](https://afterglow.audio/docs/juce-sdk-licensing)
+The [JUCE SDK guide](https://docs.afterglow.audio/juce-sdk/) covers setup, configuration and the
+licence screens, and [Licensing in the plugin](https://docs.afterglow.audio/juce-sdk-licensing/)
 covers how the SDK behaves.
 
 ## Add it to your plugin
@@ -29,18 +29,22 @@ Or unpack the archive into your repository and use `add_subdirectory` on its fol
 add JUCE first, as your project already does. When the SDK isn't your top-level project, its
 tests and `-Werror` are off.
 
+On Linux, give your `juce_add_plugin` call `NEEDS_CURL TRUE` and install libcurl's development
+package: JUCE has no HTTPS there without curl, so the module refuses to build without it.
+
 ## What's here
 
 | Path | What |
 |---|---|
 | `afterglow-core/` | Plain C++17, no JUCE: serials, signed tokens, the licence state machine, the client API calls. |
-| `afterglow-platform/` | The licence file, its lock, the machine ID and the licence folder on macOS and Linux. |
+| `afterglow-platform/` | The licence file, its lock, the machine ID and the licence folder on macOS, Linux and Windows. |
 | `afterglow_juce/` | The JUCE module: `LicenseController`, `PluginSession`, `LicenseGate`, `ActivationComponent`. |
 | `demo/` | A gain plugin gated by a licence: the worked example. |
 | `vectors/` | Test cases the server and the SDK both pass, with the formats they pin down. |
 | `third_party/monocypher/` | Ed25519 for token checks, vendored with its licence. |
 
-Requirements: C++17, CMake 3.24 or later, JUCE 9, macOS or Linux.
+Requirements: C++17, CMake 3.24 or later, JUCE 9, on macOS, Linux (with libcurl) or Windows
+(built with MSVC for x64 and ARM64).
 
 ## Build and test
 

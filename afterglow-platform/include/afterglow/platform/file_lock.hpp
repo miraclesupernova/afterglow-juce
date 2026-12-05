@@ -1,10 +1,12 @@
 /// @file file_lock.hpp
-/// Lock on a POSIX file system: an exclusive flock on a lock file beside the licence file.
+/// The lock beside the licence file: an exclusive lock on a lock file, flock on macOS and
+/// Linux, LockFileEx on Windows.
 ///
-/// flock locks belong to the open file, so two FileLocks conflict whether they are in two
+/// Both locks belong to the open file, so two FileLocks conflict whether they are in two
 /// processes or two threads of one. The kernel drops the lock when its holder exits, so a
-/// crashed plugin never leaves the licence file locked. The lock file is never deleted:
-/// deleting it while another process waits on it would let two writers in.
+/// crashed plugin never leaves the licence file locked (Windows may take a moment to do so,
+/// which the deadline covers). The lock file is never deleted: deleting it while another
+/// process waits on it would let two writers in.
 #pragma once
 
 #include <afterglow/ports.hpp>
@@ -28,7 +30,11 @@ class FileLock final : public Lock {
 
   private:
     std::string path_;
+#if defined(_WIN32)
+    void* handle_ = nullptr; ///< The lock file's HANDLE while held (no <windows.h> here).
+#else
     int fd_ = -1;
+#endif
 };
 
 } // namespace afterglow::platform

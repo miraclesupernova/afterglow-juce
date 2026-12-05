@@ -31,6 +31,22 @@ HttpResponse error(int status, const std::string& code) {
     return {status, R"({"error":{"type":"auth","code":")" + code + R"(","message":"no"}})"};
 }
 
+/// The trusted keys member, as the server takes it: absent, or 1 to 8 strings of 1 to 64
+/// characters. The SDK trims its list to fit, so anything else here is a bug worth a 400.
+bool keysAccepted(const detail::JsonValue& doc) {
+    const auto* keys = doc.member("keys");
+    if (keys == nullptr) {
+        return true;
+    }
+    if (keys->type != detail::JsonValue::Type::Array || keys->items.empty() ||
+        keys->items.size() > 8) {
+        return false;
+    }
+    return std::all_of(keys->items.begin(), keys->items.end(), [](const auto& k) {
+        return k.type == detail::JsonValue::Type::String && !k.text.empty() && k.text.size() <= 64;
+    });
+}
+
 } // namespace
 
 std::string deviceIdFor(const std::string& machineId) {
@@ -119,16 +135,6 @@ std::string FakeApi::newCredential() {
     return c;
 }
 
-int FakeApi::leasesHeldByOthers(const std::string& licenseId, const std::string& device) const {
-    int held = 0;
-    if (const auto it = seats_.find(licenseId); it != seats_.end()) {
-        for (const auto& [dev, seat] : it->second) {
-            held += dev != device && seat.leaseUntil > clock_.nowUnixSeconds() ? 1 : 0;
-        }
-    }
-    return held;
-}
-
 std::string FakeApi::token(const Request& r, const std::string& sub, const std::string& code,
                            const FakeLicense* l, std::int64_t leaseUntil,
                            std::int64_t offlineUntil) const {
@@ -158,6 +164,16 @@ std::string FakeApi::token(const Request& r, const std::string& sub, const std::
     if (valid && offlineUntil != 0) {
         p += ",\"offline\":true";
     }
+    // As the server: valid tokens only, each claim absent when empty.
+    if (valid && l != nullptr && !l->ent.empty()) {
+        p += ",\"ent\":" + q(l->ent);
+    }
+    if (valid && l != nullptr && l->updatesUntil != 0) {
+        p += ",\"updates_until\":" + std::to_string(l->updatesUntil);
+    }
+    if (valid && l != nullptr && l->maxMajor != 0) {
+        p += ",\"max_major\":" + std::to_string(l->maxMajor);
+    }
     return sign(p + "}");
 }
 
@@ -185,7 +201,8 @@ HttpResponse FakeApi::send(const HttpRequest& http) {
     }
     const auto doc = detail::parseJson(http.body);
     if (!doc || http.method != "POST" || http.headers.count("Authorization") == 0 ||
-        doc->stringMember("product_id") != std::optional<std::string>(kProduct)) {
+        doc->stringMember("product_id") != std::optional<std::string>(kProduct) ||
+        !keysAccepted(*doc)) {
         return error(400, "INVALID_REQUEST");
     }
     Request r;
@@ -326,44 +343,6 @@ HttpResponse FakeApi::validate(const Request& r) {
         return answer(r, l.id, "EXPIRED", &l, 0);
     }
     return answer(r, l.id, "VALID", &l, 0);
-}
-
-HttpResponse FakeApi::lease(const Request& r, bool borrow) {
-    const auto it = std::find_if(licenses_.begin(), licenses_.end(),
-                                 [&](const auto& l) { return l.id == r.licenseId; });
-    if (it == licenses_.end()) {
-        return answer(r, r.licenseId, "NOT_FOUND", nullptr, 0);
-    }
-    const FakeLicense& l = *it;
-    auto& devices = seats_[l.id];
-    const auto seat = devices.find(r.device);
-    if (seat == devices.end() || seat->second.credential != r.credential) {
-        return answer(r, l.id, "NOT_ACTIVATED", &l, 0);
-    }
-    if (l.code != "VALID") {
-        return answer(r, l.id, l.code, &l, 0);
-    }
-    if (leasesHeldByOthers(l.id, r.device) >= l.seats) {
-        return answer(r, l.id, "NO_SEATS_AVAILABLE", &l, 0);
-    }
-    const std::int64_t now = clock_.nowUnixSeconds();
-    const std::int64_t length = borrow ? (r.duration > 0 ? r.duration : kGrace) : l.leaseSeconds;
-    seat->second.leaseUntil = std::max(seat->second.leaseUntil, now + length);
-    return answer(r, l.id, "VALID", &l, seat->second.leaseUntil);
-}
-
-HttpResponse FakeApi::release(const Request& r, bool deactivate) {
-    auto& devices = seats_[r.licenseId];
-    const auto seat = devices.find(r.device);
-    if (seat == devices.end() || seat->second.credential != r.credential) {
-        return error(401, "DEVICE_CREDENTIAL_INVALID");
-    }
-    if (deactivate) {
-        devices.erase(seat);
-    } else {
-        seat->second.leaseUntil = 0;
-    }
-    return {204, {}};
 }
 
 } // namespace afterglow::test

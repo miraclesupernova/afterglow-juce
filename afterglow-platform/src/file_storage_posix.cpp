@@ -3,7 +3,7 @@
 #include "afterglow/license_cache.hpp"
 #include "afterglow/platform/file_storage.hpp"
 #include "afterglow/platform/paths.hpp"
-#include "posix_io.hpp"
+#include "io.hpp"
 
 #include <cerrno>
 #include <fcntl.h>

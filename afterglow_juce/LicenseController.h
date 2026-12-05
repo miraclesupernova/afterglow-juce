@@ -14,10 +14,12 @@
 ///   PluginSession reads on the audio thread, and posts a View to the message thread
 ///   (callAsync, guarded by a WeakReference), then broadcasts a change.
 /// - The destructor (the last instance closing) cancels the request in flight, gives a
-///   floating seat back within kShutdownReleaseMs, and joins the worker before the binary can
+///   floating seat back within kShutdownReleaseMs (an ordinary lease, never a borrowed seat,
+///   which is held offline until its borrow ends), and joins the worker before the binary can
 ///   be unloaded (a thread outliving its plugin crashes the host).
 #pragma once
 
+#include <afterglow/coverage.hpp>
 #include <afterglow/licensing.hpp>
 #include <atomic>
 #include <cstdint>
@@ -25,6 +27,7 @@
 #include <functional>
 #include <memory>
 #include <mutex>
+#include <string_view>
 
 namespace afterglow::juce_adapter {
 
@@ -47,6 +50,21 @@ struct Backend {
     /// Remembers the opt-in. Returns false if it could not be saved. Worker thread.
     virtual bool setBetaUpdates(bool on) { return !on; }
 };
+
+/// The machine a backend runs on: its licence folder, its ID and its clock.
+struct MachinePorts {
+    std::optional<std::string> folder;        ///< None: no licence file can be kept here.
+    std::unique_ptr<Fingerprint> fingerprint; ///< The machine ID.
+    std::unique_ptr<Clock> clock;             ///< The wall clock.
+};
+
+/// This machine for a seller: the licence folder for the account's product (paths.hpp), the
+/// platform's machine ID and the system clock. No IO until the backend uses them.
+MachinePorts thisMachine(const PluginConfig& config);
+
+/// The backend on real IO: JuceTransport to config.apiBase, the licence file and its lock in
+/// machine.folder, the machine's fingerprint and clock. Call it on the worker (the factory).
+std::unique_ptr<Backend> makeBackend(PluginConfig config, MachinePorts machine);
 
 /// What the UI shows: a copy made on the worker, read on the message thread.
 /// What the customer last asked for, so the screen can say how it went ("Checked at 14:32").
@@ -74,6 +92,14 @@ struct View {
     Action lastAction = Action::None; ///< The command that answered last.
     std::int64_t lastAtUnix = 0;      ///< When it answered, Unix seconds.
     bool seatGivenBack = false;       ///< Licensing::seatGivenBack().
+    bool clockBehind = false;         ///< Licensing::clockBehind(): Expired by the clock guard.
+    /// Licensing::borrowHeldUntil(): this computer's borrow counts on the server until then,
+    /// given back early or not, and only the seller can remove the computer sooner.
+    std::int64_t borrowHeldUntil = 0;
+    /// The server refused to lend this licence's seat (BORROWING_NOT_ALLOWED: its policy has
+    /// no borrowing). No answer says so before a borrow is asked for, so until one is refused
+    /// the screen offers it.
+    bool borrowingOff = false;
     /// The last update check's answer, once one was made: made in the background
     /// while a licence is in use, then daily.
     std::optional<UpdateCheck> update;
@@ -84,6 +110,22 @@ struct View {
     std::optional<AccountSignIn> signIn;
     bool busy = false;         ///< A command is queued or running.
     std::uint32_t notices = 0; ///< As noticeSerial(), when the View was made.
+
+    /// Whether the licence in use grants entitlement code (coverage.hpp): false without one, or
+    /// when its state lets no new session play (expired, revoked, unlicensed). The plugin
+    /// decides what a missing entitlement means, such as a feature hidden; the SDK never
+    /// silences audio for it.
+    bool hasEntitlement(std::string_view code) const noexcept {
+        return claims && allowsNewSession(snapshot) && afterglow::hasEntitlement(*claims, code);
+    }
+    /// Whether the licence in hand covers this build (coverage.hpp): pass the plugin's version
+    /// (JucePlugin_VersionString) and the release date compiled into it. True without a
+    /// licence, which limits nothing; ask the state whether it may play. The plugin decides
+    /// what an uncovered build means, such as an upgrade offer; the SDK never silences audio
+    /// for it.
+    bool coversBuild(std::string_view version, std::int64_t releaseDateUnix) const noexcept {
+        return !claims || afterglow::coversBuild(*claims, version, releaseDateUnix);
+    }
 };
 
 /// Owns the licence state for this binary and broadcasts changes to the UI.
@@ -100,9 +142,9 @@ class LicenseController : public juce::ChangeBroadcaster, private juce::Thread {
     /// Makes the ports, on the worker thread when it starts.
     using BackendFactory = std::function<std::unique_ptr<Backend>()>;
 
-    /// The production controller, from pluginConfig(). No IO and no pluginConfig() call
-    /// until start(): even the home-folder lookup is a directory-service call on some Macs,
-    /// and hosts construct plugins while scanning.
+    /// The production controller, from pluginConfig() on thisMachine(). No IO and no
+    /// pluginConfig() call until start(): even the home-folder lookup is a directory-service
+    /// call on some Macs, and hosts construct plugins while scanning.
     LicenseController();
     /// A controller on the ports the factory makes (tests).
     explicit LicenseController(BackendFactory factory);
@@ -169,6 +211,9 @@ class LicenseController : public juce::ChangeBroadcaster, private juce::Thread {
   private:
     using Command = std::function<Outcome(Licensing&, std::int64_t nowMs)>;
 
+    /// The default constructor's backend factory.
+    static BackendFactory defaultFactory();
+
     void run() override;
     struct Queued {
         Action action = Action::None;
@@ -189,7 +234,10 @@ class LicenseController : public juce::ChangeBroadcaster, private juce::Thread {
     std::atomic<std::uint32_t> notices_{0};
     std::mutex queueMutex_;
     std::deque<Queued> queue_; // guarded by queueMutex_
-    std::atomic<int> pending_{0};
+    // busy is worked out where the view lands, on the message thread: a view the worker posted
+    // before a command was asked for must not clear the busy that command set.
+    std::uint64_t enqueued_ = 0;  // message thread: commands asked for
+    std::uint64_t completed_ = 0; // worker: commands run
     juce::WaitableEvent wake_;
     View view_;                         // message thread
     Outcome lastOutcome_;               // worker
@@ -198,6 +246,7 @@ class LicenseController : public juce::ChangeBroadcaster, private juce::Thread {
     std::optional<UpdateCheck> update_; // worker
     std::int64_t nextUpdateCheck_ = 0;  // worker, Unix seconds
     std::string updateFor_;             // worker: the licence update_ was checked for
+    std::string borrowingOffFor_;       // worker: the licence a borrow was refused for
     bool betaUpdates_ = false;          // worker: the customer's opt-in
 
     JUCE_DECLARE_WEAK_REFERENCEABLE(LicenseController)

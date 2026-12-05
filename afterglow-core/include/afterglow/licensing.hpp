@@ -20,7 +20,14 @@
 /// - An activation's or a trial's denial (a wrong serial, TRIAL_USED) leaves the licence in
 ///   hand alone; the Outcome says why.
 /// - The clock guard's mark is the latest fresh token's iat, advanced as time passes and
-///   saved with the file at least hourly. A clock behind it applies ClockRolledBack.
+///   saved with the file at least hourly. A clock behind it applies ClockRolledBack, as does a
+///   stored token that fails only because it was issued ahead of this clock; clockBehind()
+///   then tells the UI why the licence shows as expired.
+/// - Time is the server's: each fresh answer measures how far this machine's clock
+///   is from the server's (the skew, kept in memory), and expiry, grace and the call plan run
+///   on this machine's clock less the skew. A clock running fast or slow thus neither drops a
+///   denial nor ends or stretches a licence, and does not make every tick a call. Without a
+///   fresh answer yet (a launch offline), the skew is zero: only this machine's clock is known.
 #pragma once
 
 #include "afterglow/api_client.hpp"
@@ -82,6 +89,10 @@ struct Outcome {
     /// A tick that polled activation by account: the UI shows its outcome (approved, denied,
     /// expired) as it would a command's.
     bool accountSignIn = false;
+    /// release() of a borrowed seat: the server keeps counting it until then, the borrow's
+    /// end (server time, Unix seconds), so others can use it only from then. 0: the seat is
+    /// free for others now.
+    std::int64_t seatFreesAtUnix = 0;
 };
 
 /// Activation by account in progress: what the plugin shows while the customer
@@ -124,8 +135,17 @@ class Licensing {
     Outcome lease(std::int64_t nowMs);
     /// Holds the floating seat offline for up to seconds (0: the policy's most).
     Outcome borrow(std::int64_t seconds, std::int64_t nowMs);
-    /// Gives the floating seat back (at shutdown): no seat is taken again until lease().
+    /// Gives the floating seat back, borrowed or not: the server frees it, and the licence file
+    /// keeps no token, so no format plays on it or takes a seat again until lease(). Failed
+    /// with FILE_NOT_SAVED when the file could not be written: the seat is free on the server
+    /// while the file still holds its token.
     Outcome release(std::int64_t nowMs);
+    /// The host is closing the plugin: gives an ordinary floating lease back on the server, so
+    /// others can have it now, and leaves the licence file alone. Unlike release(), nothing is
+    /// recorded as given back: the next launch, and any other format still running on this
+    /// device, take a seat by themselves. A borrowed seat, or one given back already, is kept
+    /// (Idle, no call).
+    Outcome releaseOnClose(std::int64_t nowMs);
     /// Frees this device's seat and forgets the licence.
     Outcome deactivate(std::int64_t nowMs);
 
@@ -163,9 +183,22 @@ class Licensing {
     /// A floating seat given back on purpose (release()), not lost to others: the UI says
     /// so, and no seat is taken until lease().
     bool seatGivenBack() const noexcept { return released_; }
+    /// The licence is Expired because this computer's clock is behind (the clock guard
+    /// tripped), not because it ended: the UI asks the customer to set the clock right or
+    /// connect once. A fresh answer from the server clears it.
+    bool clockBehind() const noexcept {
+        return clockBehind_ && snapshot_.state == LicenseState::Expired;
+    }
+    /// The floating seat in hand is borrowed and its borrow has not ended: it is
+    /// held offline, so closing the host must not give it back.
+    bool borrowed() const noexcept;
+    /// When this computer's borrow stops counting on the server, given back early or not
+    /// (server time, Unix seconds); 0 when it holds none. Until then the server refuses to
+    /// deactivate this computer (BORROWED_SEAT_HELD): only the seller can free it sooner.
+    std::int64_t borrowHeldUntil() const noexcept;
 
   private:
-    enum class Op { Activate, Trial, Validate, Lease };
+    enum class Op { Activate, Trial, Validate, Lease, Borrow };
 
     struct PendingGrant {
         DeviceGrant grant;
@@ -177,17 +210,33 @@ class Licensing {
     bool ensureClient();
     void apply(EventKind kind, std::int64_t nowMs, Outcome& out);
     void apply(const Event& event, Outcome& out);
-    void answer(Op op, const Answer& a, std::int64_t nowMs, Outcome& out);
+    /// What an answer does. sentAt: this machine's clock when the request left, which the
+    /// skew is measured from (the server signs after it): an answer held on the way can only
+    /// make the plugin think it later, never earlier.
+    void answer(Op op, const Answer& a, std::int64_t sentAt, std::int64_t nowMs, Outcome& out);
     void scheduledCall(std::int64_t nowMs, Outcome& out);
     void call(bool validate, std::int64_t nowMs, Outcome& out);
     void checkTime(std::int64_t nowMs, Outcome& out);
     bool persist(bool newSeat);
     void sync(std::int64_t nowMs, Outcome& out);
     void adopt(const LicenseCache& file);
+    /// What a token read back from the file must be about.
+    Expect storedExpect(const std::string& licenseId) const;
     std::optional<Claims> verifyStored(const std::string& token,
                                        const std::string& licenseId) const;
+    /// load() with a stored token that failed only because it was issued ahead of this clock:
+    /// false when there is none.
+    bool loadIssuedAhead(std::int64_t nowMs, Outcome& out);
+    /// Whether a stored token would still play but for the clock: a valid answer that had
+    /// not ended by the guard's mark, the latest time this device has seen.
+    bool wouldPlay(const Claims& claims) const noexcept;
+    /// The clock guard tripped. blame: the clock, not an end or a denial, is why the licence
+    /// stops (clockBehind()).
+    void clockRolledBack(bool blame, std::int64_t nowMs, Outcome& out);
     void forget();
     ScheduleInput scheduleInput() const noexcept;
+    /// The server's time as this machine's clock says it, less the skew.
+    std::int64_t serverNow() const noexcept;
 
     ApiConfig config_;
     LicensingPorts ports_;
@@ -200,13 +249,18 @@ class Licensing {
     bool floating_ = false;
     bool released_ = false;
     bool confirmNow_ = false;
-    std::string pendingRequest_;        ///< The last device request's nonce.
+    bool clockBehind_ = false;   ///< The clock guard expired the licence (see clockBehind()).
+    std::string pendingRequest_; ///< The last device request's nonce.
     std::optional<PendingGrant> grant_; ///< Activation by account in progress.
     bool unsaved_ = false; ///< The seat in hand never reached the file (the lock was busy).
     std::int64_t highWater_ = 0;
     std::int64_t savedHighWaterAt_ = 0;
     int failures_ = 0;
     std::int64_t lastFailureAt_ = 0;
+    std::int64_t skew_ = 0; ///< This clock less the server's, from the last fresh answer.
+    /// A borrowed seat's end, server time; 0 if none. Kept when the seat is given back early,
+    /// since the server counts it until then.
+    std::int64_t borrowedUntil_ = 0;
 };
 
 } // namespace afterglow

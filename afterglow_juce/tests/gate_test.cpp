@@ -56,6 +56,16 @@ TEST_CASE("words: every state has a headline, every outcome code a sentence", "[
     v.claims = afterglow::Claims{};
     v.claims->exp = 9 * 86'400 + 5;
     CHECK(afterglow::juce_adapter::headline(v, 0) == "Trial: 10 days left");
+    v.snapshot.state = LicenseState::Expired; // a trial whose end the clock guard brought
+    v.claims->trial = true;
+    CHECK(afterglow::juce_adapter::headline(v, 0) == "Your trial has ended");
+    v.clockBehind = true;
+    CHECK(afterglow::juce_adapter::headline(v, 0) ==
+          "This computer's clock is behind: set it right, or connect once");
+    v.claims.reset();
+    CHECK(afterglow::juce_adapter::headline(v, 0).startsWith("This computer's clock is behind"));
+    v.clockBehind = false;
+    CHECK(afterglow::juce_adapter::headline(v, 0) == "Your licence has expired");
     Outcome o;
     CHECK(afterglow::juce_adapter::outcomeMessage(o).isEmpty()); // Idle
     o.kind = Outcome::Kind::Ok;
@@ -112,6 +122,28 @@ TEST_CASE("words: an action's success says what it did; a seat given back says s
     v.seatGivenBack = true;
     CHECK(headline(v, now).startsWith("Seat given back"));
     CHECK(detailsLine(v, now).contains("Take a seat"));
+    v.borrowHeldUntil = now + 2 * 86'400; // a borrow given back early still counts until then
+    CHECK(detailsLine(v, now).startsWith("Given back early: others can use the seat from "));
+    CHECK(detailsLine(v, now).contains("only the seller can remove it"));
+    v.borrowHeldUntil = 0;
     v.seatGivenBack = false;
     CHECK(headline(v, now) == "No shared seat free right now");
+
+    v.lastAction = Action::Release;
+    v.last = Outcome{};
+    v.last.kind = Outcome::Kind::Ok;
+    CHECK(resultMessage(v) == "Others can use the seat now.");
+    v.last.seatFreesAtUnix = now + 86'400;
+    CHECK(resultMessage(v).startsWith("Given back early: others can use the seat from "));
+    CHECK(resultMessage(v).endsWith(", when the borrow would have ended."));
+    v.lastAction = Action::Deactivate;
+    v.last = Outcome{};
+    v.last.kind = Outcome::Kind::Refused;
+    v.last.code = "BORROWED_SEAT_HELD";
+    CHECK(resultMessage(v) == "This computer holds a borrowed seat until the borrow ends; the "
+                              "seller can free it sooner.");
+    v.borrowHeldUntil = now + 86'400;
+    CHECK(resultMessage(v).startsWith("This computer holds a borrowed seat until "));
+    CHECK(resultMessage(v).endsWith("; the seller can free it sooner."));
+    CHECK_FALSE(resultMessage(v).contains("Something went wrong"));
 }

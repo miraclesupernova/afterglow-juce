@@ -82,8 +82,12 @@ TEST_CASE("json: what two readers could disagree on is refused", "[json]") {
 
 TEST_CASE("json: the quoter escapes what JSON needs and nothing else", "[json]") {
     CHECK(jsonQuote("ab-CD_12") == "\"ab-CD_12\"");
-    CHECK(jsonQuote("a\"b\\c") == R"("a\"b\\c")");
-    CHECK(jsonQuote(std::string("\x01\n\x1f\x7f", 4)) == R"("\u0001\u000a\u001f\u007f")");
+    // Outside CHECK: MSVC's traditional preprocessor cannot stringize a raw string holding a
+    // backslash (C2017), and CHECK stringizes its argument.
+    const std::string quoted = R"("a\"b\\c")";
+    const std::string controls = R"("\u0001\u000a\u001f\u007f")";
+    CHECK(jsonQuote("a\"b\\c") == quoted);
+    CHECK(jsonQuote(std::string("\x01\n\x1f\x7f", 4)) == controls);
     for (const std::string& s :
          {std::string("serial \"quoted\" \\ back"), std::string("\t\r\n"),
           std::string("na\xc3\xafve \xf0\x9f\x8e\xb9"), std::string("nul\0in", 6)}) {

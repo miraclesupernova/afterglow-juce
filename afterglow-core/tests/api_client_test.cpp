@@ -6,6 +6,8 @@
 #include <catch2/catch_test_macros.hpp>
 #include <functional>
 #include <string>
+#include <utility>
+#include <vector>
 
 using afterglow::Answer;
 using afterglow::ApiClient;
@@ -305,6 +307,16 @@ TEST_CASE("client: activation and validation say which computer this is", "[clie
     CHECK(field(w.api.requests().back(), "device_credential") == "<absent>");
 }
 
+TEST_CASE("client: a trial says which computer this is", "[client]") {
+    DeviceWorld w;
+    w.client.startTrial("me@example.com", kNow);
+    const HttpRequest& trial = w.api.requests().back();
+    CHECK(trial.path == "/v1/client/trials");
+    CHECK(deviceField(trial, "name") == "Studio \"Mac\"");
+    CHECK(deviceField(trial, "host") == "Ableton Live 12");
+    CHECK(field(trial, "email") == "me@example.com");
+}
+
 TEST_CASE("client: no device object when nothing is known, and only the fields that are",
           "[client]") {
     World w;
@@ -360,4 +372,116 @@ TEST_CASE("client: a grant's cancel names it, and a code that isn't one sends no
     CHECK_FALSE(c.cancelDeviceGrant(code));
     CHECK_FALSE(c.cancelDeviceGrant("agdg_\"},\"device_id\":\"x"));
     CHECK(t.sent == 2);
+}
+
+namespace {
+
+/// The request's "keys" member: its strings in order, or {"<absent>"} when there is none.
+std::vector<std::string> sentKeys(const HttpRequest& r) {
+    const auto doc = parseJson(r.body);
+    REQUIRE(doc);
+    const auto* keys = doc->member("keys");
+    if (keys == nullptr) {
+        return {"<absent>"};
+    }
+    REQUIRE(keys->type == afterglow::detail::JsonValue::Type::Array);
+    std::vector<std::string> out;
+    for (const auto& k : keys->items) {
+        REQUIRE(k.type == afterglow::detail::JsonValue::Type::String);
+        out.push_back(k.text);
+    }
+    return out;
+}
+
+const std::vector<std::string> kNoKeys{"<absent>"};
+
+/// A key the build trusts but the fake server never signs with.
+afterglow::PublicKey otherKey(std::string id) {
+    afterglow::PublicKey k;
+    k.id = std::move(id);
+    return k;
+}
+
+/// A client whose build trusts the fake's key and then the keys named.
+struct KeysWorld {
+    FakeClock server{kNow};
+    FakeApi api{server};
+    CountingEntropy entropy;
+    ApiConfig config;
+    ApiClient client;
+    explicit KeysWorld(const std::vector<std::string>& more)
+        : config([&] {
+              ApiConfig c = api.config();
+              for (const auto& id : more) {
+                  c.keys.push_back(otherKey(id));
+              }
+              return c;
+          }()),
+          client(config, deviceIdFor(kMachineA), api, entropy) {}
+};
+
+} // namespace
+
+TEST_CASE("client: activation, validation, trial, lease and borrow name the keys the build trusts",
+          "[client]") {
+    KeysWorld w({"sgk_next", "sgk_previous"});
+    const std::vector<std::string> want{"sgk_test_1", "sgk_next", "sgk_previous"};
+    w.api.addLicense("SERIAL-1");
+    const Answer a = w.client.activate("SERIAL-1", kNow);
+    REQUIRE(a.kind == Answer::Kind::Token);
+    CHECK(sentKeys(w.api.requests().back()) == want);
+    CHECK(field(w.api.requests().back(), "serial") == "SERIAL-1");
+    REQUIRE(w.client.validate(a.claims.sub, a.credential, kNow).kind == Answer::Kind::Token);
+    CHECK(sentKeys(w.api.requests().back()) == want);
+    REQUIRE(w.client.startTrial("", kNow).kind == Answer::Kind::Token);
+    CHECK(w.api.requests().back().path == "/v1/client/trials");
+    CHECK(sentKeys(w.api.requests().back()) == want);
+    // A floating plugin never validates: its lease and borrow say what it trusts.
+    w.client.lease(a.claims.sub, a.credential, kNow);
+    CHECK(sentKeys(w.api.requests().back()) == want);
+    w.client.borrow(a.claims.sub, a.credential, 3600, kNow);
+    CHECK(w.api.requests().back().path == "/v1/client/licenses/" + a.claims.sub + "/borrow");
+    CHECK(sentKeys(w.api.requests().back()) == want);
+}
+
+TEST_CASE("client: each key once, at most eight, over-long IDs left out", "[client]") {
+    const std::string longest(64, 'k');
+    std::vector<std::string> more{"sgk_test_1", std::string(65, 'x'), "", longest, "sgk_2"};
+    for (int i = 3; i <= 9; ++i) {
+        more.push_back("sgk_" + std::to_string(i));
+    }
+    KeysWorld w(more);
+    w.api.addLicense("S");
+    REQUIRE(w.client.activate("S", kNow).kind == Answer::Kind::Token); // the fake took it
+    const std::vector<std::string> want{"sgk_test_1", longest, "sgk_2", "sgk_3",
+                                        "sgk_4",      "sgk_5", "sgk_6", "sgk_7"};
+    CHECK(sentKeys(w.api.requests().back()) == want);
+}
+
+TEST_CASE("client: a key ID with quotes stays one JSON string", "[client]") {
+    const std::string odd = "sgk_\"],\"serial\":\"x";
+    KeysWorld w({odd});
+    w.api.addLicense("S");
+    REQUIRE(w.client.activate("S", kNow).kind == Answer::Kind::Token);
+    CHECK(sentKeys(w.api.requests().back()) == std::vector<std::string>{"sgk_test_1", odd});
+    CHECK(field(w.api.requests().back(), "serial") == "S");
+}
+
+TEST_CASE("client: no keys member when no key ID can be sent", "[client]") {
+    Canned t;
+    CountingEntropy e;
+    FakeClock server{kNow};
+    FakeApi api{server};
+    ApiConfig c = api.config();
+    c.keys.clear();
+    ApiClient none(c, deviceIdFor(kMachineA), t, e);
+    none.activate("S", kNow);
+    CHECK(sentKeys(t.last) == kNoKeys);
+    c.keys = {otherKey(std::string(65, 'x')), otherKey("")};
+    ApiClient unsendable(c, deviceIdFor(kMachineA), t, e);
+    unsendable.validate("lic_1", "agdc_x", kNow);
+    CHECK(sentKeys(t.last) == kNoKeys);
+    unsendable.startTrial("", kNow);
+    CHECK(sentKeys(t.last) == kNoKeys);
+    CHECK(field(t.last, "device_id") == deviceIdFor(kMachineA));
 }

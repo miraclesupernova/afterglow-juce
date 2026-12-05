@@ -53,13 +53,21 @@ Outcome Licensing::load(std::int64_t nowMs) {
     }
     adopt(*file);
     out.kind = Outcome::Kind::Ok;
-    const std::int64_t now = ports_.clock.nowUnixSeconds();
+    if (released_) {
+        apply(EventKind::LeaseRenewFailed, nowMs, out); // a seat given back: none until lease()
+        out.transition.showNotice = false;              // on purpose, not lost
+        return out;
+    }
+    const std::int64_t now = serverNow();
     if (claims_ &&
         checkClock(now, highWater_, detail::guardedIat(claims_)) == ClockCheck::RolledBack) {
-        apply(EventKind::ClockRolledBack, nowMs, out); // before any session can start on it
-        confirmNow_ = true;
+        // Before any session can start on it. A licence that had ended or was denied by the
+        // time the clock went back is not the clock's fault.
+        clockRolledBack(wouldPlay(*claims_), nowMs, out);
     } else if (claims_) {
         apply(detail::eventFor(*claims_, false, false, nowMs), out);
+    } else if (!floating_ && loadIssuedAhead(nowMs, out)) {
+        // settled by the token from the future
     } else if (!floating_) {
         // Past its exp (offline beyond the grace), or no longer signed by a key this build
         // trusts. The first tick asks the server.
@@ -70,12 +78,34 @@ Outcome Licensing::load(std::int64_t nowMs) {
     return out;
 }
 
+Expect Licensing::storedExpect(const std::string& licenseId) const {
+    return Expect{licenseId,           config_.productId,
+                  config_.accountId,   std::string(keyMode(config_.publishableKey)),
+                  client_->deviceId(), {}};
+}
+
 std::optional<Claims> Licensing::verifyStored(const std::string& token,
                                               const std::string& licenseId) const {
-    const Expect want{licenseId,           config_.productId,
-                      config_.accountId,   std::string(keyMode(config_.publishableKey)),
-                      client_->deviceId(), {}};
-    return verifyFor(token, config_.keys, ports_.clock.nowUnixSeconds(), want);
+    if (token.empty()) {
+        return std::nullopt; // a seat given back keeps no token
+    }
+    return verifyFor(token, config_.keys, serverNow(), storedExpect(licenseId));
+}
+
+bool Licensing::loadIssuedAhead(std::int64_t nowMs, Outcome& out) {
+    const auto ahead =
+        token_.empty() ? std::nullopt
+                       : issuedAhead(token_, config_.keys, serverNow(), storedExpect(licenseId_));
+    if (!ahead) {
+        return false;
+    }
+    if (detail::isValid(*ahead)) {
+        // This clock is behind the server's. The first tick asks the server.
+        clockRolledBack(wouldPlay(*ahead), nowMs, out);
+    } else {
+        apply(detail::eventFor(*ahead, false, false, nowMs), out); // a denial is genuine
+    }
+    return true;
 }
 
 void Licensing::adopt(const LicenseCache& file) {
@@ -84,7 +114,8 @@ void Licensing::adopt(const LicenseCache& file) {
     credential_ = file.credential;
     token_ = file.token;
     floating_ = file.floating;
-    released_ = false;
+    released_ = file.released;
+    borrowedUntil_ = file.borrowedUntil;
     failures_ = 0;
     lastFailureAt_ = 0;
     highWater_ = std::max(highWater_, file.highWater);
@@ -111,12 +142,23 @@ void Licensing::sync(std::int64_t nowMs, Outcome& out) {
         return;
     }
     const bool sameSeat = file->licenseId == licenseId_ && file->credential == credential_;
-    if (sameSeat && file->token == token_) {
+    if (sameSeat && file->released != released_) {
+        adopt(*file); // another format gave the seat back, or took one again
+        if (released_) {
+            apply(EventKind::LeaseRenewFailed, nowMs, out);
+            out.transition.showNotice = false;
+            return;
+        }
+    } else if (sameSeat && file->token == token_) {
+        borrowedUntil_ = std::max(borrowedUntil_, file->borrowedUntil);
         return; // nothing new
     }
     if (sameSeat) {
         // Another format's answer about this seat: taken only when it is newer than ours.
         highWater_ = std::max(highWater_, file->highWater);
+        // A borrow is the seat's, whichever format took it, even when its answer is no newer
+        // than ours: closing must not give it back.
+        borrowedUntil_ = std::max(borrowedUntil_, file->borrowedUntil);
         auto theirs = verifyStored(file->token, licenseId_);
         if (!theirs || (claims_ && theirs->validatedAt <= claims_->validatedAt)) {
             return;
@@ -160,15 +202,16 @@ bool Licensing::persist(bool newSeat) {
         }
     }
     if (ok) {
-        const LicenseCache cache{licenseId_, credential_,
-                                 token_,     highWater_,
-                                 floating_,  newSeat ? std::string() : pendingRequest_};
+        LicenseCache cache{licenseId_, credential_, token_,
+                           highWater_, floating_,   newSeat ? std::string() : pendingRequest_};
+        cache.borrowedUntil = borrowedUntil_;
+        cache.released = released_;
         const auto bytes = encodeLicenseCache(cache);
         ok = bytes && ports_.storage.write(*bytes);
     }
     ports_.lock.release();
     if (ok) {
-        savedHighWaterAt_ = ports_.clock.nowUnixSeconds();
+        savedHighWaterAt_ = serverNow();
     }
     return ok;
 }
@@ -180,7 +223,9 @@ void Licensing::forget() {
     claims_.reset();
     floating_ = false;
     released_ = false;
+    borrowedUntil_ = 0;
     confirmNow_ = false;
+    clockBehind_ = false;
     unsaved_ = false;
     failures_ = 0;
     lastFailureAt_ = 0;

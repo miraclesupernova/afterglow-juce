@@ -211,20 +211,22 @@ TEST_CASE("licensing: the licence file is trusted only as far as its signature",
     CHECK(h->state() == S::Unlicensed);
 }
 
-TEST_CASE("licensing: a clock set back ends offline trust until it is right again", "[licensing]") {
+TEST_CASE("licensing: a clock set back ends offline trust until the server answers",
+          "[licensing]") {
     World w;
     w.api.addLicense("SERIAL-1");
     auto& m = w.machine();
     auto f = activated(w, m);
     w.pass(kHour);
+    w.api.down = true;
     m.clock.advance(-2 * kDay);
     const Outcome out = (*f)->tick(w.ms);
     CHECK(f->state() == S::Expired);
     CHECK(out.transition.showNotice);
-    w.run(*f, kHour, kMinute); // the server's tokens are from the future for this clock
+    w.run(*f, kHour, kMinute); // offline, nothing restores trust
     CHECK(f->state() == S::Expired);
-    m.clock.advance(2 * kDay);
-    w.run(*f, kHour, kMinute);
+    w.api.down = false;
+    w.run(*f, kHour, kMinute); // a fresh answer, judged on the server's clock
     CHECK(f->state() == S::Licensed);
 }
 
@@ -241,7 +243,9 @@ TEST_CASE("licensing: a build whose configuration cannot work says so at load", 
     const Outcome out = l.load(w.ms);
     CHECK(out.code == afterglow::outcome::kBadConfig);
     CHECK(l.snapshot().state == S::Unlicensed);
-    CHECK(l.activate("SERIAL-1", w.ms).kind == Outcome::Kind::Failed);
+    // Not NO_DEVICE_ID: the machine is fine; the build is not.
+    CHECK(l.activate("SERIAL-1", w.ms).code == afterglow::outcome::kBadConfig);
+    CHECK(l.startTrial("me@example.com", w.ms).code == afterglow::outcome::kBadConfig);
     CHECK(w.api.requests().empty());
 }
 

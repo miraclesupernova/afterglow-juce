@@ -26,11 +26,13 @@ add_executable(afterglow_core_tests
     licensing_formats_test.cpp
     licensing_floating_test.cpp
     licensing_offline_test.cpp
+    licensing_clock_test.cpp
     licensing_account_test.cpp
     updates_test.cpp
+    coverage_test.cpp
 )
 # The fake API and ports, shared with the afterglow_juce tests.
-add_library(afterglow_test_fakes STATIC fake_api.cpp fake_api_grants.cpp)
+add_library(afterglow_test_fakes STATIC fake_api.cpp fake_api_grants.cpp fake_api_seats.cpp)
 target_include_directories(afterglow_test_fakes PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}
     ${CMAKE_CURRENT_SOURCE_DIR}/../src)
 target_link_libraries(afterglow_test_fakes PUBLIC afterglow::core PRIVATE afterglow::monocypher
