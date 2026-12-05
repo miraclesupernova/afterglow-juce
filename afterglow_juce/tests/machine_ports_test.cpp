@@ -34,6 +34,15 @@ PluginConfig seller() {
     return c;
 }
 
+// A machine with no licence folder (nothing kept on this computer), another machine's ID and
+// a fixed clock. makeBackend needs both ports: a null one is undefined behaviour.
+MachinePorts noFolder() {
+    MachinePorts m;
+    m.fingerprint = std::make_unique<OtherMachine>();
+    m.clock = std::make_unique<FixedClock>();
+    return m;
+}
+
 } // namespace
 
 TEST_CASE("thisMachine: the product's licence folder, the platform's ID and clock") {
@@ -73,14 +82,9 @@ TEST_CASE("makeBackend carries the build's offersTrial to the screen") {
         INFO("offersTrial " << offered);
         auto config = seller();
         config.offersTrial = offered;
-        CHECK(afterglow::juce_adapter::makeBackend(config, MachinePorts{})->offersTrial() ==
-              offered);
-        afterglow::juce_adapter::LicenseController controller([config] {
-            MachinePorts m; // no folder: nothing kept on this computer
-            m.fingerprint = std::make_unique<OtherMachine>();
-            m.clock = std::make_unique<FixedClock>();
-            return afterglow::juce_adapter::makeBackend(config, std::move(m));
-        });
+        CHECK(afterglow::juce_adapter::makeBackend(config, noFolder())->offersTrial() == offered);
+        afterglow::juce_adapter::LicenseController controller(
+            [config] { return afterglow::juce_adapter::makeBackend(config, noFolder()); });
         controller.start();
         REQUIRE(afterglow::test::waitFor([&] {
             return controller.view().snapshot.state == afterglow::LicenseState::Unlicensed;
