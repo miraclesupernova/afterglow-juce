@@ -50,6 +50,8 @@ struct Backend {
     virtual bool betaUpdates() const { return false; }
     /// Remembers the opt-in. Returns false if it could not be saved. Worker thread.
     virtual bool setBetaUpdates(bool on) { return !on; }
+    /// PluginConfig::offersTrial: the product has a trial to offer.
+    virtual bool offersTrial() const { return true; }
 };
 
 /// The machine a backend runs on: its licence folder, its ID and its clock.
@@ -114,8 +116,25 @@ struct View {
     bool betaUpdates = false;
     /// Activation by account in progress: the code to show and the page to open.
     std::optional<AccountSignIn> signIn;
+    /// The screen offers a trial: the build says the product has one (PluginConfig::offersTrial)
+    /// and the server has not answered a trial with NOT_FOUND (none for this product) since
+    /// the controller started.
+    bool trialOffered = true;
     bool busy = false;         ///< A command is queued or running.
     std::uint32_t notices = 0; ///< As noticeSerial(), when the View was made.
+
+    /// The licence is sold by subscription (the token's subscription claim): paid as it goes,
+    /// or owned for good by rent-to-own. False without a token in hand, as before the first
+    /// answer after a launch whose token had ended.
+    bool isSubscription() const noexcept { return claims && claims->subscription; }
+    /// The end of what the subscription paid for (Unix seconds): the licence works a grace past
+    /// it. 0 when it is no subscription, or once it is owned.
+    std::int64_t paidThroughUnix() const noexcept { return claims ? claims->paidThrough : 0; }
+    /// With paidThroughUnix(): when the licence stops working unless the subscription renews,
+    /// the end of the grace past what was paid (Unix seconds). 0 when not known.
+    std::int64_t graceUntilUnix() const noexcept { return claims ? claims->graceUntil : 0; }
+    /// Rent-to-own made the subscription's licence the buyer's for good: no more payments.
+    bool ownedOutright() const noexcept { return claims && claims->owned; }
 
     /// Whether the licence in use grants entitlement code (coverage.hpp): false without one, or
     /// when its state lets no new session play (expired, revoked, unlicensed). The plugin
@@ -259,6 +278,7 @@ class LicenseController : public juce::ChangeBroadcaster, private juce::Thread {
     std::string updateFor_;             // worker: the licence update_ was checked for
     std::string borrowingOffFor_;       // worker: the licence a borrow was refused for
     bool betaUpdates_ = false;          // worker: the customer's opt-in
+    bool trialOffered_ = true;          // worker: the build has a trial, and the server agrees
 
     JUCE_DECLARE_WEAK_REFERENCEABLE(LicenseController)
 };

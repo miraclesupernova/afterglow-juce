@@ -21,7 +21,8 @@ juce::String outcomeMessage(const Outcome& outcome);
 juce::String resultMessage(const View& view);
 
 /// What the licence means on this computer right now, under the headline: how a floating
-/// seat behaves, a borrow's end, when it was last checked; then the licence ID, for support.
+/// seat behaves, a borrow's end, what a subscription paid for (or that it is owned), when it
+/// was last checked; then the licence ID, for support.
 juce::String detailsLine(const View& view, std::int64_t nowUnix);
 
 /// The first second after nowUnix at which the screens' words or buttons for this view change

@@ -31,6 +31,28 @@ TEST_CASE("claims: the required set parses, with optional claims", "[claims]") {
     CHECK(c->maxMajor == 3);
 }
 
+TEST_CASE("claims: a subscription's, paid through a date or owned", "[claims]") {
+    const auto paid = parseClaims(object(R"(,"subscription":true,"paid_through":1800000000)"));
+    REQUIRE(paid);
+    CHECK(paid->subscription);
+    CHECK(paid->paidThrough == 1800000000);
+    CHECK_FALSE(paid->owned);
+    const auto owned = parseClaims(object(R"(,"subscription":true,"owned":true)"));
+    REQUIRE(owned);
+    CHECK(owned->owned);
+    CHECK(owned->paidThrough == 0);
+    const auto plain = parseClaims(object());
+    REQUIRE(plain);
+    CHECK_FALSE(plain->subscription);
+    const auto grace =
+        parseClaims(object(R"(,"subscription":true,"paid_through":5,"grace_until":9)"));
+    REQUIRE(grace);
+    CHECK(grace->graceUntil == 9);
+    CHECK_FALSE(parseClaims(object(R"(,"grace_until":"9")")));
+    CHECK_FALSE(parseClaims(object(R"(,"owned":"true")")));
+    CHECK_FALSE(parseClaims(object(R"(,"paid_through":true)")));
+}
+
 TEST_CASE("claims: spaces between tokens are JSON, after the object they are not", "[claims]") {
     CHECK(parseClaims(" { " + kRequired + " } ").has_value() == false);
     CHECK(parseClaims(" {" + kRequired + "}"));
@@ -60,4 +82,38 @@ TEST_CASE("claims: no nesting, no null, no stray commas", "[claims]") {
     CHECK_FALSE(parseClaims(""));
     CHECK_FALSE(parseClaims("{" + kRequired));
     CHECK_FALSE(parseClaims(object(R"(,"trial":TRUE)")));
+}
+
+// Rule 4a: a later server's claims reach shipped plugins. One that only informs is ignored;
+// one listed in crit must be understood, or the token is refused.
+TEST_CASE("claims: an unknown claim is ignored, whatever its JSON value", "[claims]") {
+    const auto c =
+        parseClaims(object(R"(,"future":true,"f_num":-1.5e+3,"f_null":null,"f_arr":[1,"a",[],{}],)"
+                           R"("f_obj":{"a":{"b":[true,false]},"a":0},"Trial":true,"DEV":"x")"));
+    REQUIRE(c);
+    CHECK_FALSE(c->trial); // a near-miss spelling is another claim, not trial
+    CHECK(c->dev == "agd1_1");
+    CHECK(parseClaims(object(R"(,"f":[[[[[[[[1]]]]]]]])")));
+    CHECK_FALSE(parseClaims(object(R"(,"f":[[[[[[[[[1]]]]]]]]])"))); // nine deep
+    CHECK_FALSE(parseClaims(object(R"(,"f":1,"f":1)")));             // repeated
+    for (const char* bad : {"01", "1.", ".5", "-", "+1", "1e", "[1,]", "{\"a\"}", "{1:2}", "nul",
+                            "[", "{\"a\":1,}"}) {
+        INFO(bad);
+        CHECK_FALSE(parseClaims(object(std::string(R"(,"f":)") + bad)));
+    }
+}
+
+TEST_CASE("claims: crit names claims that must be understood", "[claims]") {
+    const auto known = parseClaims(object(R"(,"crit":["trial","exp"],"trial":true,"f":1)"));
+    REQUIRE(known);
+    CHECK(known->trial);
+    CHECK(parseClaims(R"({"crit":["valid"],)" + kRequired + "}")); // before what it names
+    CHECK_FALSE(parseClaims(object(R"(,"crit":["future"],"future":true)")));
+    CHECK_FALSE(parseClaims(object(R"(,"crit":["valid","future"],"future":true)")));
+    for (const char* bad : {R"("valid")", "[]", "null", "[1]", R"(["valid","valid"])",
+                            R"(["trial"])", R"(["crit"])", R"(["valid",])", "{}"}) {
+        INFO(bad);
+        CHECK_FALSE(parseClaims(object(std::string(R"(,"crit":)") + bad)));
+    }
+    CHECK_FALSE(parseClaims(object(R"(,"crit":["valid"],"crit":["valid"])")));
 }

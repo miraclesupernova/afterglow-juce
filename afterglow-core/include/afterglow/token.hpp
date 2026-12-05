@@ -11,7 +11,13 @@
 ///  3. The Ed25519 signature (RFC 8032, SHA-512) over "<header>.<payload>"
 ///     verifies.
 ///  4. The payload is printable ASCII without a backslash, and one JSON object with exact,
-///     unique, known keys, every required claim present with its JSON type (never null).
+///     unique keys, every required claim present with its JSON type (never null).
+///  4a. A claim this SDK does not know is ignored, whatever its JSON value (nested at most
+///     eight deep), unless the token's crit claim names it. crit, when present, is a
+///     non-empty array of distinct claim names, each present and none of them crit; a token
+///     whose crit names a claim this SDK does not know is refused. A server adds claims that
+///     only inform freely; one that restricts use goes in crit, so an older build refuses
+///     the token instead of ignoring the restriction.
 ///  5. iss is "afterglow"; now < exp; iat <= now + the clock skew (a day for an offline
 ///     file's token, whose machine's clock is never synced).
 ///
@@ -71,6 +77,16 @@ struct Claims {
     std::string ent;               ///< Entitlement codes, sorted, space-separated.
     std::int64_t updatesUntil = 0; ///< Last release date covered, Unix seconds; 0 if none.
     std::int64_t maxMajor = 0;     ///< Highest major version covered; 0 if none.
+    /// A licence sold by subscription: on its every token, valid or denied (a lapse too).
+    bool subscription = false;
+    /// The end of what the subscription paid for, Unix seconds; 0 when not a subscription or
+    /// when owned. The licence itself works a grace past it, until graceUntil.
+    std::int64_t paidThrough = 0;
+    /// With paidThrough: the licence's own expiry, the end of the grace past what was paid,
+    /// Unix seconds. exp is at most the offline grace away, so it cannot say this. 0 when
+    /// absent.
+    std::int64_t graceUntil = 0;
+    bool owned = false; ///< Rent-to-own made the subscription's licence the buyer's for good.
 };
 
 /// What a client knows the token must be about.

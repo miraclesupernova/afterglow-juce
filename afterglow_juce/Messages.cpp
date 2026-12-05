@@ -24,6 +24,24 @@ bool floating(const View& v) {
            v.snapshot.state == LicenseState::FloatingLeaseLost;
 }
 
+/// What a subscription's licence adds to the details: what was paid, or that it is owned.
+juce::String subscriptionLine(const View& v, std::int64_t nowUnix) {
+    if (!v.isSubscription()) {
+        return {};
+    }
+    if (v.ownedOutright()) {
+        return "Yours for good: every payment is made.";
+    }
+    if (v.paidThroughUnix() > nowUnix) {
+        return "Subscription paid until " + date(v.paidThroughUnix()) + ".";
+    }
+    // The licence's own end, not the token's exp: exp is at most the offline grace away, and
+    // a longer grace would show a date that moves on at every check.
+    return v.graceUntilUnix() > 0
+               ? "Subscription payment due: works until " + date(v.graceUntilUnix()) + "."
+               : juce::String("Subscription payment due: renew to keep using it.");
+}
+
 } // namespace
 
 juce::String headline(const View& v, std::int64_t nowUnix) {
@@ -43,7 +61,8 @@ juce::String headline(const View& v, std::int64_t nowUnix) {
     case LicenseState::Expired:
         return v.clockBehind   ? "This computer's clock is behind: set it right, or connect once"
                : c && c->trial ? "Your trial has ended"
-                               : juce::String("Your licence has expired");
+               : v.isSubscription() ? "Your subscription has lapsed"
+                                    : juce::String("Your licence has expired");
     case LicenseState::Revoked:
         return "This licence is suspended or revoked: please contact the seller";
     case LicenseState::FloatingLeased:
@@ -167,6 +186,11 @@ juce::String resultMessage(const View& v) {
         if (v.last.code == "NOT_FOUND" && v.lastAction == Action::Trial) {
             return "No trial is available for this plugin.";
         }
+        if (v.last.code == "EXPIRED" && v.lastAction == Action::Check &&
+            !(v.claims && v.claims->trial)) {
+            return "Checked with the licence server at " + clock(v.lastAtUnix) +
+                   ": it has still expired. After renewing, check again.";
+        }
         return outcomeMessage(v.last);
     }
     switch (v.lastAction) {
@@ -215,6 +239,9 @@ juce::String detailsLine(const View& v, std::int64_t nowUnix) {
         if (v.borrowHeldUntil > nowUnix) {
             line += " Until the borrow ends, only the seller can remove it from this computer.";
         }
+        if (const auto sub = subscriptionLine(v, nowUnix); sub.isNotEmpty()) {
+            line = sub + " " + line;
+        }
         break;
     case LicenseState::FloatingLeaseLost:
         line =
@@ -230,6 +257,9 @@ juce::String detailsLine(const View& v, std::int64_t nowUnix) {
         line = c && c->offline ? "Activated by licence file: works until " + date(c->exp) + "."
                : c             ? "Last checked " + dateAndClock(c->validatedAt) + "."
                                : juce::String();
+        if (const auto sub = subscriptionLine(v, nowUnix); sub.isNotEmpty()) {
+            line = sub + " " + line;
+        }
         break;
     case LicenseState::Loading:
     case LicenseState::Unlicensed:
@@ -260,6 +290,10 @@ std::int64_t nextScreenChange(const View& v, std::int64_t nowUnix) {
         }
         if (floating(v)) {
             after(c->leaseUntil - kBorrowedSeconds); // the details line stops saying borrowed
+        }
+        if (v.snapshot.state == LicenseState::Licensed ||
+            v.snapshot.state == LicenseState::FloatingLeased) {
+            after(c->paidThrough); // "paid until" becomes "payment due"
         }
     }
     return at;

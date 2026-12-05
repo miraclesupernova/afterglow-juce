@@ -1,7 +1,9 @@
 /// @file ActivationComponent.h
 /// The activation screens, bound to a LicenseController: what the licence is, and the
 /// actions that fit it.
-/// - Not activated, expired or revoked: a serial to activate with, and a trial to start.
+/// - Not activated, expired or revoked: a serial to activate with, and a trial to start (unless
+///   the product has none: PluginConfig::offersTrial, or the server said so). An expired licence
+///   adds "Check now": after a renewal, the server's answer lifts the expiry at once.
 /// - Activated: what the licence means here, and "Remove from this computer" (two clicks: it
 ///   forgets the licence here). A node-locked licence or a trial adds "Check now". A floating
 ///   one holding a seat adds "Give seat back" (others may use it; this computer stays set up)

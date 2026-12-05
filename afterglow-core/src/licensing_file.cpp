@@ -66,6 +66,9 @@ Outcome Licensing::load(std::int64_t nowMs) {
         clockRolledBack(wouldPlay(*claims_), nowMs, out);
     } else if (claims_) {
         apply(detail::eventFor(*claims_, false, false, nowMs), out);
+        // Renewed while the plugin was closed? The first tick asks (the schedule's backoff
+        // still holds offline); only the server's fresh answer lifts an expiry.
+        confirmNow_ = detail::mayBeRenewed(*claims_, now);
     } else if (!floating_ && loadIssuedAhead(nowMs, out)) {
         // settled by the token from the future
     } else if (!floating_) {

@@ -84,6 +84,14 @@ std::string serverJson(const Claims& c) {
         s += "," + num("updates_until", c.updatesUntil);
     if (c.maxMajor != 0)
         s += "," + num("max_major", c.maxMajor);
+    if (c.subscription)
+        s += "," + flag("subscription", true);
+    if (c.paidThrough != 0)
+        s += "," + num("paid_through", c.paidThrough);
+    if (c.graceUntil != 0)
+        s += "," + num("grace_until", c.graceUntil);
+    if (c.owned)
+        s += "," + flag("owned", true);
     return s + "}";
 }
 
@@ -135,7 +143,7 @@ TEST_CASE("tokens.tsv: accepted tokens give the server's claims, the rest are re
             ++accepted;
         }
     }
-    CHECK(accepted == 10);
+    CHECK(accepted == 18);
 }
 
 TEST_CASE("a stored token is checked without a nonce, never without its licence", "[token]") {

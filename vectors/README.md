@@ -26,11 +26,15 @@ every case the way the server's verifier does:
   server's "no"), a floating seat with `lease_until`, a trial with `trial: true`,
   an offline file's token with `offline: true` and an expiry years out, a token
   with `ent` (entitlement codes, sorted and space-separated, as OAuth's `scope`),
-  `updates_until` and `max_major`, a token issued at the skew limit, and a
+  `updates_until` and `max_major`, a subscription's `subscription`, `paid_through`,
+  `grace_until` and `owned`, a token issued at the skew limit, and a
   payload with spaces between its JSON tokens or before the object (JSON allows them; only
-  after the object are they refused). Those six
-  (`lease_until`, `trial`, `offline`, `ent`, `updates_until`, `max_major`) are the only
-  optional claims.
+  after the object are they refused). Those ten (`lease_until`, `trial`, `offline`, `ent`,
+  `updates_until`, `max_major`, `subscription`, `paid_through`, `grace_until`, `owned`) are
+  the only optional claims.
+- **Ignore** a claim you don't know, whatever its JSON value (nested at most 8 deep), unless
+  the token's `crit` names it; a near-miss spelling (`Trial`, `DEV`) is such a claim, not the
+  known one. Accept a `crit` naming only claims you know: the claims read as without it.
 - **Reject:**
   - an `alg` other than `EdDSA` (including `none`, and HS256 keyed with the public key);
   - a header that is not byte for byte `{"alg":"EdDSA","kid":"<kid>","typ":"JWT"}` (upper
@@ -43,9 +47,13 @@ every case the way the server's verifier does:
   - tampering;
   - a payload that is not printable ASCII (0x20 to 0x7E, so no tab, no non-ASCII byte) or
     holds a backslash (no escapes, in keys or values), or that is not exactly one JSON object
-    with exact, unique, known keys and every required claim present with its JSON type (never
-    `null`; `trial` and `offline` are booleans, `ent` a string, `updates_until` and
-    `max_major` integers);
+    with exact, unique keys and every required claim present with its JSON type (a known
+    claim is never `null`; `trial` and `offline` are booleans, `ent` a string, `updates_until`
+    and `max_major` integers);
+  - an unknown claim whose value is not JSON or nests deeper than 8, or that repeats;
+  - a `crit` that is not a non-empty array of distinct strings, each naming a claim in the
+    payload and none of them `crit`, or one naming a claim you don't know (it restricts use,
+    and a verifier that can't honour it must not grant);
   - a wrong `iss`, expiry at the exact instant, or an `iat` more than the skew ahead
     (`max_offline_clock_skew_seconds`, a day, for a token with `offline: true`: an
     air-gapped clock is never synced);

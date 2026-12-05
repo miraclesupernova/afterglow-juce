@@ -30,6 +30,10 @@ struct PluginConfig {
     /// the console. The computer's name can be personal ("Mira's MacBook"): turn this off if
     /// the plugin must not send it.
     bool sendDeviceDetails = true;
+    /// The product has a trial the activation screen offers ("Start trial"). Turn it off for a
+    /// product sold without one: the button is hidden. The screen also hides it, for the rest
+    /// of the session, once the server says this product has no trial (NOT_FOUND).
+    bool offersTrial = true;
 };
 
 /// This computer as JUCE sees it: its name and OS; the host and the plugin format where the

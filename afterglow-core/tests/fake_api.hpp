@@ -36,6 +36,11 @@ struct FakeLicense {
     std::string ent;               ///< Entitlement codes, sorted, space-separated (valid only).
     std::int64_t updatesUntil = 0; ///< Coverage, Unix seconds; 0: none (valid only).
     std::int64_t maxMajor = 0;     ///< Coverage; 0: none (valid only).
+    /// Sold by subscription: paid through paidThrough (Unix seconds), or owned for good. On
+    /// every token about it, valid or denied, as the server's.
+    bool subscription = false;
+    std::int64_t paidThrough = 0;
+    bool owned = false;
 };
 
 /// The fake client API.

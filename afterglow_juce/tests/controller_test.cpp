@@ -379,3 +379,62 @@ TEST_CASE("controller: entitlements follow the licence state, not only the token
         CHECK_FALSE(v.hasEntitlement("stems"));
     }
 }
+
+// A subscription's licence: what it paid for, then owned for good (the token's claims).
+TEST_CASE("controller: the view says what a subscription paid for", "[controller]") {
+    Rig r;
+    auto& licence = r.api.addLicense("SERIAL-1");
+    licence.subscription = true;
+    licence.paidThrough = kNow + 30 * 86'400;
+    r.controller->start();
+    REQUIRE(waitFor([&] { return r.state() == LicenseState::Unlicensed; }));
+    CHECK_FALSE(r.controller->view().isSubscription()); // no licence yet
+    r.controller->activate("SERIAL-1");
+    REQUIRE(waitFor([&] { return r.state() == LicenseState::Licensed; }));
+    CHECK(r.controller->view().isSubscription());
+    CHECK(r.controller->view().paidThroughUnix() == licence.paidThrough);
+    CHECK_FALSE(r.controller->view().ownedOutright());
+    licence.owned = true;
+    r.controller->checkNow();
+    REQUIRE(waitFor([&] { return r.controller->view().ownedOutright(); }));
+    CHECK(r.controller->view().isSubscription());
+    CHECK(r.controller->view().paidThroughUnix() == 0);
+}
+
+// The screens' words for a subscription: paid until, payment due, owned, lapsed.
+TEST_CASE("messages: a subscription's details and headline", "[controller]") {
+    using afterglow::juce_adapter::detailsLine;
+    using afterglow::juce_adapter::headline;
+    using afterglow::juce_adapter::nextScreenChange;
+    afterglow::juce_adapter::View v;
+    v.snapshot.state = LicenseState::Licensed;
+    afterglow::Claims c;
+    c.valid = true;
+    c.subscription = true;
+    c.paidThrough = kNow + 86'400;
+    c.exp = kNow + 8 * 86'400;
+    v.claims = c;
+    CHECK(detailsLine(v, kNow).startsWith("Subscription paid until "));
+    CHECK(nextScreenChange(v, kNow) == c.paidThrough); // then it says the payment is due
+    // In the grace, the date is the licence's end (grace_until), not the token's exp: with a
+    // grace longer than the offline grace, exp is sooner and moves on at every check.
+    CHECK(detailsLine(v, kNow + 2 * 86'400)
+              .startsWith("Subscription payment due: renew to keep using it."));
+    v.claims->graceUntil = kNow + 31 * 86'400;
+    const auto due = detailsLine(v, kNow + 2 * 86'400);
+    CHECK(due.startsWith("Subscription payment due: works until " +
+                         juce::Time(v.claims->graceUntil * 1000).toString(true, false) + "."));
+    CHECK_FALSE(due.contains(juce::Time(c.exp * 1000).toString(true, false)));
+    v.snapshot.state = LicenseState::FloatingLeased; // a shared seat says it too
+    CHECK(detailsLine(v, kNow + 2 * 86'400).startsWith("Subscription payment due: works until "));
+    CHECK(nextScreenChange(v, kNow) == c.paidThrough);
+    v.snapshot.state = LicenseState::Licensed;
+    v.claims->paidThrough = 0;
+    v.claims->owned = true;
+    CHECK(detailsLine(v, kNow).startsWith("Yours for good"));
+    v.snapshot.state = LicenseState::Expired;
+    v.claims->owned = false;
+    CHECK(headline(v, kNow) == "Your subscription has lapsed");
+    v.claims->subscription = false;
+    CHECK(headline(v, kNow) == "Your licence has expired");
+}

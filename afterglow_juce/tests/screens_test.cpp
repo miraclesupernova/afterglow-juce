@@ -379,6 +379,8 @@ TEST_CASE("screens: a trial on a product without one says so", "[screens]") {
     FakeApi api{server};
     api.trialOffered = false;
     LicenseController controller([&] { return std::make_unique<FakeBackend>(api, machine, api); });
+    ActivationComponent screens(controller);
+    screens.setSize(480, 360);
     controller.start();
     REQUIRE(waitFor([&] { return controller.view().snapshot.state == LicenseState::Unlicensed; }));
     controller.startTrial("me@example.com");
@@ -388,10 +390,93 @@ TEST_CASE("screens: a trial on a product without one says so", "[screens]") {
     }));
     CHECK(controller.view().last.code == "NOT_FOUND");
     CHECK(resultMessage(controller.view()) == "No trial is available for this plugin.");
+    // The button goes for the rest of the session: asking again would only say so again.
+    CHECK_FALSE(controller.view().trialOffered);
+    CHECK(waitFor([&] { return visibleButtonTexts(screens).count("Start trial") == 0; }));
+    CHECK(visibleButtonTexts(screens).count("Activate") == 1);
     controller.activate("NOPE"); // a serial's NOT_FOUND keeps its own words
     REQUIRE(waitFor([&] {
         return controller.view().lastAction == afterglow::juce_adapter::Action::Activate &&
                !controller.view().busy;
     }));
     CHECK(resultMessage(controller.view()).startsWith("That serial wasn't found."));
+}
+
+// A build for a product sold without a trial says so (PluginConfig::offersTrial): no button.
+TEST_CASE("screens: a product without a trial offers none", "[screens]") {
+    FakeClock server{1'795'780'800};
+    FakeClock machine{1'795'780'800};
+    FakeApi api{server};
+    LicenseController controller([&] {
+        auto b = std::make_unique<FakeBackend>(api, machine, api);
+        b->trial = false;
+        return b;
+    });
+    ActivationComponent screens(controller);
+    screens.setSize(480, 360);
+    controller.start();
+    REQUIRE(waitFor([&] { return controller.view().snapshot.state == LicenseState::Unlicensed; }));
+    CHECK(waitFor([&] { return visibleButtons(screens) == 4; })); // activate, sign in, 2 files
+    CHECK(visibleButtonTexts(screens).count("Start trial") == 0);
+    snapshot(screens, "no-trial");
+}
+
+// An expired licence offers Check now: a renewal works at the server's next answer, without
+// waiting for the hourly check.
+TEST_CASE("screens: an expired licence checks again, and a renewal lifts it", "[screens]") {
+    FakeClock server{1'795'780'800};
+    FakeClock machine{1'795'780'800};
+    FakeApi api{server};
+    auto& lic = api.addLicense("SERIAL-1");
+    lic.expiresAt = server.nowUnixSeconds() + 3600;
+    lic.subscription = true;
+    lic.paidThrough = lic.expiresAt;
+    LicenseController controller([&] { return std::make_unique<FakeBackend>(api, machine, api); });
+    ActivationComponent screens(controller);
+    screens.setSize(620, 360);
+    controller.start();
+    REQUIRE(waitFor([&] { return controller.view().snapshot.state == LicenseState::Unlicensed; }));
+    controller.activate("SERIAL-1");
+    REQUIRE(waitFor([&] { return controller.view().snapshot.state == LicenseState::Licensed; }));
+    server.advance(2 * 3600);
+    machine.advance(2 * 3600);
+    controller.checkNow();
+    REQUIRE(waitFor([&] { return controller.view().snapshot.state == LicenseState::Expired; }));
+    CHECK(waitFor([&] { return visibleButtonTexts(screens).count("Check now") == 1; }));
+    CHECK(shows(screens, "Your subscription has lapsed"));
+    snapshot(screens, "expired-check-now");
+    server.advance(60);
+    machine.advance(60);
+    button(screens, "Check now").onClick(); // not renewed yet
+    REQUIRE(waitFor([&] {
+        return controller.view().lastAction == afterglow::juce_adapter::Action::Check &&
+               !controller.view().busy && controller.view().lastAtUnix == machine.nowUnixSeconds();
+    }));
+    CHECK(resultMessage(controller.view()).contains("it has still expired"));
+    lic.expiresAt += 30 * 86'400; // renewed in the portal
+    lic.paidThrough = lic.expiresAt;
+    button(screens, "Check now").onClick();
+    REQUIRE(waitFor([&] { return controller.view().snapshot.state == LicenseState::Licensed; }));
+    CHECK(waitFor([&] { return shows(screens, "Subscription paid until "); }));
+}
+
+// An ended trial has nothing to renew: no Check now, and the headline says the trial ended.
+TEST_CASE("screens: an ended trial offers no Check now", "[screens]") {
+    FakeClock server{1'795'780'800};
+    FakeClock machine{1'795'780'800};
+    FakeApi api{server};
+    api.trialSeconds = 3600;
+    LicenseController controller([&] { return std::make_unique<FakeBackend>(api, machine, api); });
+    ActivationComponent screens(controller);
+    screens.setSize(620, 360);
+    controller.start();
+    REQUIRE(waitFor([&] { return controller.view().snapshot.state == LicenseState::Unlicensed; }));
+    controller.startTrial("me@example.com");
+    REQUIRE(waitFor([&] { return controller.view().snapshot.state == LicenseState::Trial; }));
+    server.advance(2 * 3600);
+    machine.advance(2 * 3600);
+    controller.checkNow();
+    REQUIRE(waitFor([&] { return controller.view().snapshot.state == LicenseState::Expired; }));
+    REQUIRE(waitFor([&] { return shows(screens, "Your trial has ended"); }));
+    CHECK(visibleButtonTexts(screens).count("Check now") == 0);
 }

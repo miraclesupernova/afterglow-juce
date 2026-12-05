@@ -32,6 +32,7 @@ class MachineBackend final : public Backend {
             storage_ = std::make_unique<NoStorage>();
             lock_ = std::make_unique<NoLock>();
         }
+        offersTrial_ = config.offersTrial;
         if (config.sendDeviceDetails) {
             config.api.device = thisComputer();
         } else {
@@ -51,6 +52,7 @@ class MachineBackend final : public Backend {
         transport_.setDeadlineMs(timeoutMs); // the shutdown's release: briefly, start to end
         transport_.reset();
     }
+    bool offersTrial() const override { return offersTrial_; }
     bool betaUpdates() const override { return folder_ && betaFile().existsAsFile(); }
     bool setBetaUpdates(bool on) override {
         if (!folder_) {
@@ -74,6 +76,7 @@ class MachineBackend final : public Backend {
     }
 
     JuceTransport transport_;
+    bool offersTrial_ = true;
     std::optional<std::string> folder_;
     std::unique_ptr<Fingerprint> fingerprint_;
     std::unique_ptr<Clock> clock_;
@@ -237,6 +240,10 @@ void LicenseController::publish(Licensing& l, const Outcome* commandOutcome, Act
         if (action == Action::Borrow && commandOutcome->code == "BORROWING_NOT_ALLOWED") {
             borrowingOffFor_ = l.licenseId();
         }
+        // The server has no trial for this product (Messages.cpp words it): stop offering one.
+        if (action == Action::Trial && commandOutcome->code == "NOT_FOUND") {
+            trialOffered_ = false;
+        }
     }
     View v;
     v.snapshot = s;
@@ -252,6 +259,7 @@ void LicenseController::publish(Licensing& l, const Outcome* commandOutcome, Act
     v.borrowingOff = !borrowingOffFor_.empty() && borrowingOffFor_ == l.licenseId();
     v.update = update_;
     v.betaUpdates = betaUpdates_;
+    v.trialOffered = trialOffered_;
     v.notices = notices_.load(std::memory_order_acquire);
     v.nowUnix = now;
     viewAt_ = now;
@@ -309,6 +317,7 @@ void LicenseController::run() {
     }
     Licensing& l = backend_->licensing();
     betaUpdates_ = backend_->betaUpdates();
+    trialOffered_ = backend_->offersTrial();
     const auto noted = [this](const Outcome& out) {
         if (out.transition.showNotice) {
             notices_.fetch_add(1, std::memory_order_acq_rel);

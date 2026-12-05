@@ -65,3 +65,26 @@ TEST_CASE("makeBackend runs on the machine ports it is given") {
     CHECK(backend->licensing().snapshot().state != afterglow::LicenseState::Licensed);
     folder.deleteRecursively();
 }
+
+// PluginConfig::offersTrial reaches the screen through the machine backend, not only the
+// tests' FakeBackend: a product sold without a trial shows no trial button.
+TEST_CASE("makeBackend carries the build's offersTrial to the screen") {
+    for (const bool offered : {true, false}) {
+        INFO("offersTrial " << offered);
+        auto config = seller();
+        config.offersTrial = offered;
+        CHECK(afterglow::juce_adapter::makeBackend(config, MachinePorts{})->offersTrial() ==
+              offered);
+        afterglow::juce_adapter::LicenseController controller([config] {
+            MachinePorts m; // no folder: nothing kept on this computer
+            m.fingerprint = std::make_unique<OtherMachine>();
+            m.clock = std::make_unique<FixedClock>();
+            return afterglow::juce_adapter::makeBackend(config, std::move(m));
+        });
+        controller.start();
+        REQUIRE(afterglow::test::waitFor([&] {
+            return controller.view().snapshot.state == afterglow::LicenseState::Unlicensed;
+        }));
+        CHECK(controller.view().trialOffered == offered);
+    }
+}

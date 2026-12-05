@@ -28,6 +28,7 @@ add_executable(afterglow_core_tests
     licensing_offline_test.cpp
     licensing_clock_test.cpp
     licensing_account_test.cpp
+    licensing_renewal_test.cpp
     updates_test.cpp
     coverage_test.cpp
 )

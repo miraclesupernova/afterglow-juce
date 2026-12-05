@@ -1,17 +1,24 @@
 /// @file claims_json.cpp
-/// A reader for exactly one shape of JSON: a flat object of strings, integers and booleans
-/// in printable ASCII with no escapes. Anything else is refused, never guessed at, so the
-/// SDK and the server can never read one payload two ways.
+/// A reader for exactly one shape of JSON: an object in printable ASCII with no escapes, whose
+/// known claims are strings, integers and booleans. A claim it does not know is skipped,
+/// whatever its JSON value, unless the crit claim names it (rule 4a in token.hpp). Anything
+/// else is refused, never guessed at, so the SDK and the server can never read one payload
+/// two ways.
 #include "claims_json.hpp"
 
-#include <cstdint>
-#include <limits>
+#include "claims_reader.hpp"
+
+#include <algorithm>
+#include <cstddef>
 #include <string>
+#include <vector>
 
 namespace afterglow::detail {
 namespace {
 
-enum class Kind { String, Integer, Bool };
+using claimsjson::Kind;
+using claimsjson::Reader;
+using claimsjson::Value;
 
 /// A claim's slot in Claims and the JSON type it must have.
 struct Field {
@@ -39,117 +46,19 @@ constexpr Field kFields[] = {
     {"ent", Kind::String, false},
     {"updates_until", Kind::Integer, false},
     {"max_major", Kind::Integer, false},
+    {"subscription", Kind::Bool, false},
+    {"paid_through", Kind::Integer, false},
+    {"grace_until", Kind::Integer, false},
+    {"owned", Kind::Bool, false},
 };
 constexpr std::size_t kFieldCount = sizeof kFields / sizeof kFields[0];
 
-/// A parsed scalar.
-struct Value {
-    Kind kind = Kind::String;
-    std::string text;      ///< A string's contents.
-    std::int64_t number{}; ///< An integer's value.
-    bool flag = false;     ///< A boolean's value.
-};
+/// The claim listing the claims a reader must understand to accept the token.
+constexpr std::string_view kCrit = "crit";
 
-class Reader {
-  public:
-    explicit Reader(std::string_view s) : s_(s) {}
-
-    void skipSpaces() {
-        while (pos_ < s_.size() && s_[pos_] == ' ') {
-            ++pos_;
-        }
-    }
-    bool take(char c) {
-        skipSpaces();
-        if (pos_ < s_.size() && s_[pos_] == c) {
-            ++pos_;
-            return true;
-        }
-        return false;
-    }
-    bool atEnd() const { return pos_ == s_.size(); }
-
-    std::optional<std::string> string() {
-        if (!take('"')) {
-            return std::nullopt;
-        }
-        const auto close = s_.find('"', pos_);
-        if (close == std::string_view::npos) {
-            return std::nullopt;
-        }
-        std::string out(s_.substr(pos_, close - pos_));
-        pos_ = close + 1;
-        return out;
-    }
-
-    /// A scalar value. A JSON number that is not a plain integer in int64 range (a
-    /// fraction, an exponent, a leading zero, overflow) is refused: every numeric claim is
-    /// an integer, so the server would refuse it too. A fraction or exponent stops the
-    /// digits, and the object then fails at the '.' or 'e' where a ',' or '}' must be.
-    std::optional<Value> value() {
-        skipSpaces();
-        if (pos_ >= s_.size()) {
-            return std::nullopt;
-        }
-        const char c = s_[pos_];
-        if (c == '"') {
-            auto text = string();
-            return text ? std::optional<Value>(Value{Kind::String, *text, 0, false}) : std::nullopt;
-        }
-        if (literal("true")) {
-            return Value{Kind::Bool, {}, 0, true};
-        }
-        if (literal("false")) {
-            return Value{Kind::Bool, {}, 0, false};
-        }
-        if (c == '-' || (c >= '0' && c <= '9')) {
-            return integer();
-        }
-        return std::nullopt; // null, arrays, objects
-    }
-
-  private:
-    bool literal(std::string_view word) {
-        if (s_.substr(pos_, word.size()) != word) {
-            return false;
-        }
-        pos_ += word.size();
-        return true;
-    }
-
-    std::optional<Value> integer() {
-        const bool negative = s_[pos_] == '-';
-        pos_ += negative ? 1 : 0;
-        const auto start = pos_;
-        while (pos_ < s_.size() && s_[pos_] >= '0' && s_[pos_] <= '9') {
-            ++pos_;
-        }
-        const auto digits = s_.substr(start, pos_ - start);
-        if (digits.empty() || (digits.size() > 1 && digits[0] == '0')) {
-            return std::nullopt;
-        }
-        // Accumulate negatively: int64's range is one larger below zero.
-        std::int64_t v = 0;
-        constexpr auto lowest = std::numeric_limits<std::int64_t>::min();
-        for (const char d : digits) {
-            const int digit = d - '0';
-            if (v < (lowest + digit) / 10) {
-                return std::nullopt;
-            }
-            v = v * 10 - digit;
-        }
-        if (!negative) {
-            if (v == lowest) {
-                return std::nullopt;
-            }
-            v = -v;
-        }
-        return Value{Kind::Integer, {}, v, false};
-    }
-
-    std::string_view s_;
-    std::size_t pos_ = 0;
-};
+/// How deep an unknown claim's value may nest arrays and objects: the server's bound too, so
+/// the two never read one payload two ways (vectors/tokens.tsv covers the limit).
+constexpr int kMaxUnknownDepth = 8;
 
 bool plainAscii(std::string_view raw) {
     for (const char c : raw) {
@@ -212,10 +121,81 @@ void assign(Claims& c, std::size_t field, const Value& v) {
     case 16:
         c.updatesUntil = v.number;
         break;
-    default:
+    case 17:
         c.maxMajor = v.number;
         break;
+    case 18:
+        c.subscription = v.flag;
+        break;
+    case 19:
+        c.paidThrough = v.number;
+        break;
+    case 20:
+        c.graceUntil = v.number;
+        break;
+    default:
+        c.owned = v.flag;
+        break;
     }
+}
+
+/// What one payload holds beyond its known claims: the names of the unknown ones, and crit.
+struct Extra {
+    std::vector<std::string> unknown;
+    std::optional<std::vector<std::string>> crit;
+    bool critSeen = false;
+};
+
+/// Reads the member named key into claims or extra; false refuses the payload.
+bool readMember(Reader& r, const std::string& key, Claims& claims, bool (&seen)[kFieldCount],
+                Extra& extra) {
+    if (key == kCrit) {
+        if (extra.critSeen) {
+            return false;
+        }
+        extra.critSeen = true;
+        extra.crit = r.strings();
+        return extra.crit.has_value();
+    }
+    const int index = fieldIndex(key);
+    if (index < 0) {
+        if (std::find(extra.unknown.begin(), extra.unknown.end(), key) != extra.unknown.end()) {
+            return false;
+        }
+        extra.unknown.push_back(key);
+        return r.skip(kMaxUnknownDepth);
+    }
+    if (seen[index]) {
+        return false;
+    }
+    const auto value = r.value();
+    if (!value || value->kind != kFields[index].kind) {
+        return false;
+    }
+    seen[index] = true;
+    assign(claims, static_cast<std::size_t>(index), *value);
+    return true;
+}
+
+/// Rule 4a: crit, when present, is a non-empty list of distinct claims in the payload, none
+/// of them crit, and every one a claim this SDK knows.
+bool critHolds(const Extra& extra, const bool (&seen)[kFieldCount]) {
+    if (!extra.critSeen) {
+        return true;
+    }
+    const auto& names = *extra.crit;
+    if (names.empty()) {
+        return false;
+    }
+    for (std::size_t i = 0; i < names.size(); ++i) {
+        const int index = fieldIndex(names[i]);
+        if (index < 0 || !seen[index] ||
+            std::find(names.begin(), names.begin() + static_cast<std::ptrdiff_t>(i), names[i]) !=
+                names.begin() + static_cast<std::ptrdiff_t>(i)) {
+            return false; // unknown (crit itself included), absent or repeated
+        }
+    }
+    return true;
 }
 
 } // namespace
@@ -230,6 +210,7 @@ std::optional<Claims> parseClaims(std::string_view raw) {
     }
     Claims claims;
     bool seen[kFieldCount] = {};
+    Extra extra;
     bool first = true;
     while (!r.take('}')) {
         if (!first && !r.take(',')) {
@@ -237,18 +218,11 @@ std::optional<Claims> parseClaims(std::string_view raw) {
         }
         first = false;
         const auto key = r.string();
-        const int index = key ? fieldIndex(*key) : -1;
-        if (index < 0 || seen[index] || !r.take(':')) {
+        if (!key || !r.take(':') || !readMember(r, *key, claims, seen, extra)) {
             return std::nullopt;
         }
-        const auto value = r.value();
-        if (!value || value->kind != kFields[index].kind) {
-            return std::nullopt;
-        }
-        seen[index] = true;
-        assign(claims, static_cast<std::size_t>(index), *value);
     }
-    if (!r.atEnd()) {
+    if (!r.atEnd() || !critHolds(extra, seen)) {
         return std::nullopt;
     }
     for (std::size_t i = 0; i < kFieldCount; ++i) {

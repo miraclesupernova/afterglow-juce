@@ -228,10 +228,15 @@ void ActivationComponent::refresh() {
     details_.setText(on ? detailsLine(v, now) : juce::String(), juce::dontSendNotification);
     serial_.setVisible(!on);
     activate_.setVisible(!on);
-    email_.setVisible(!on);
-    trial_.setVisible(!on);
+    email_.setVisible(!on && v.trialOffered); // a product without a trial offers none
+    trial_.setVisible(!on && v.trialOffered);
     details_.setVisible(on);
-    check_.setVisible(on && !floating); // a floating seat renews on its own
+    // A floating seat renews on its own. An expired licence asks again on request: a renewal
+    // reaches the plugin at the server's next answer, and a clock set right at a fresh one.
+    // An ended trial has nothing to renew.
+    const bool renewable =
+        s == LicenseState::Expired && !v.licenseId.empty() && !(v.claims && v.claims->trial);
+    check_.setVisible((on && !floating) || renewable);
     // A borrow counts on the server until its end, given back or not, and the server refuses
     // to deactivate the computer until then (BORROWED_SEAT_HELD): the details line says why.
     deactivate_.setVisible(on && v.borrowHeldUntil <= now);
@@ -301,12 +306,18 @@ void ActivationComponent::resized() {
         activate_.setBounds(r.removeFromRight(110));
         r.removeFromRight(8);
         serial_.setBounds(r);
-        r = row(28);
-        trial_.setBounds(r.removeFromRight(110));
-        r.removeFromRight(8);
-        email_.setBounds(r);
+        if (trial_.isVisible()) {
+            r = row(28);
+            trial_.setBounds(r.removeFromRight(110));
+            r.removeFromRight(8);
+            email_.setBounds(r);
+        }
         r = row(28);
         signIn_.setBounds(r.removeFromLeft(220));
+        if (check_.isVisible()) { // an expired licence: ask the server again
+            r.removeFromLeft(8);
+            check_.setBounds(r.removeFromLeft(130));
+        }
         r = row(28); // offline: no network on this machine
         saveRequest_.setBounds(r.removeFromLeft(170));
         r.removeFromLeft(8);
