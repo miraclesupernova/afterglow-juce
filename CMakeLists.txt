@@ -3,7 +3,7 @@
 # afterglow-core and afterglow-platform (no JUCE) always; with AFTERGLOW_BUILD_JUCE, JUCE is
 # fetched and the afterglow_juce module's tests and the demo plugin are built too.
 cmake_minimum_required(VERSION 3.24)
-project(afterglow_sdk VERSION 0.1.0 LANGUAGES C CXX)
+project(afterglow_sdk VERSION 0.2.0 LANGUAGES C CXX)
 
 # Tests and -Werror default on only when this is the top-level project, so a plugin that
 # pulls the SDK in with FetchContent does not build our tests or break on a new warning.
