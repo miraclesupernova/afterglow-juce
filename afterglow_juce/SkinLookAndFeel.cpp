@@ -18,6 +18,17 @@ SkinLookAndFeel::SkinLookAndFeel(const skin::Palette& p) : palette_(p) {
     setColour(juce::CaretComponent::caretColourId, c(p.accent));
 }
 
+juce::Font SkinLookAndFeel::font(TextRole role) const {
+    // Sizes in logical pixels, for the screens' fixed layout (ActivationComponent::resized).
+    switch (role) {
+    case TextRole::headline:
+        return compat::font(18.0F, juce::Font::bold);
+    case TextRole::code:
+        return compat::font(28.0F, juce::Font::bold);
+    }
+    return compat::font(18.0F, juce::Font::bold);
+}
+
 void SkinLookAndFeel::drawButtonBackground(juce::Graphics& g, juce::Button& button,
                                            const juce::Colour& fill, bool highlighted, bool down) {
     const auto bounds = button.getLocalBounds().toFloat().reduced(1.0F);

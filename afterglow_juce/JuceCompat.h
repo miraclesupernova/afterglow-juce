@@ -1,0 +1,29 @@
+/// @file JuceCompat.h
+/// The JUCE versions the module builds against, and the few calls whose API differs between
+/// them. Every version check in the module lives here, so the rest of it reads the same on
+/// each version. The oldest version supported is the oldest one CI builds and tests.
+///
+/// The checks compare JUCE_VERSION, which is 0xMMmmbb (7.0.3 is 0x070003), in the
+/// preprocessor: a type a version lacks can't be detected any other way in C++17.
+#pragma once
+
+// The oldest JUCE the module supports: the first to build every plugin format with today's
+// Xcode (7.0.3 dropped Rez for AU resources, and Xcode no longer ships Rez's headers). Checked
+// before any code that uses a newer API, so this is the first error an older JUCE sees.
+#if JUCE_VERSION < 0x070003
+#error "afterglow_juce needs JUCE 7.0.3 or later."
+#endif
+
+namespace afterglow::juce_adapter::compat {
+
+/// A font of a height and style flags (juce::Font::bold ...). JUCE 8 deprecates the Font
+/// constructors that take a height in favour of FontOptions, which JUCE 7 does not have.
+[[nodiscard]] inline juce::Font font(float height, int styleFlags = juce::Font::plain) {
+#if JUCE_VERSION >= 0x080000
+    return juce::Font{juce::FontOptions{height, styleFlags}};
+#else
+    return juce::Font{height, styleFlags};
+#endif
+}
+
+} // namespace afterglow::juce_adapter::compat

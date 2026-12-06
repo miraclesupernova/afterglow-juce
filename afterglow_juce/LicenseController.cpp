@@ -347,6 +347,7 @@ void LicenseController::run() {
                 break;
             }
         }
+        ticking_.store(true, std::memory_order_release);
         const Outcome ticked = l.tick(nowMs());
         noted(ticked);
         if (ticked.accountSignIn) {
@@ -354,6 +355,7 @@ void LicenseController::run() {
         } else if (ticked.transition.changed || ticked.kind != Outcome::Kind::Idle) {
             publish(l, nullptr);
         }
+        ticking_.store(false, std::memory_order_release); // after its answer is published
         checkUpdatesWhenDue(l);
         republishWhenDue(l);
         // In seconds first: both are kNever when nothing is planned.

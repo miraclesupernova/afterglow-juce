@@ -37,6 +37,7 @@
 #include <afterglow/licensing.hpp>
 #include <afterglow/offline_file.hpp>
 
+#include "JuceCompat.h"
 #include "PluginConfig.h"
 #include "JuceTransport.h"
 #include "LicenseController.h"

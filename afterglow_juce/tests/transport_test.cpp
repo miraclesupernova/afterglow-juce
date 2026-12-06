@@ -5,6 +5,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <csignal>
 #include <mutex>
+#include <thread>
 
 using afterglow::HttpRequest;
 using afterglow::juce_adapter::JuceTransport;
@@ -89,6 +90,33 @@ class Server final : public juce::Thread {
             out = "";
         } else if (path == "/big") {
             out = juce::String::repeatedString("x", JuceTransport::kMaxBodyBytes + 1);
+        } else if (path == "/cut") {
+            // The connection lost mid-body: half the length the head promises, then closed.
+            // JUCE on macOS reads this without an error, on every version tested.
+            const juce::String cut = "HTTP/1.1 200 OK\r\nContent-Length: 20000\r\n"
+                                     "Connection: close\r\n\r\n" +
+                                     juce::String::repeatedString("x", 10'000);
+            c.write(cut.toRawUTF8(), static_cast<int>(cut.getNumBytesAsUTF8()));
+            return;
+        } else if (path == "/gzip") {
+            // An encoded answer, as a CDN in front of the API would send: its Content-Length
+            // counts the compressed bytes, and NSURLSession decodes them on the way. The length
+            // check must not drop it.
+            juce::MemoryOutputStream packed;
+            {
+                juce::GZIPCompressorOutputStream gz(
+                    packed, 9, juce::GZIPCompressorOutputStream::windowBitsGZIP);
+                const juce::String json =
+                    "{\"ok\":true,\"pad\":\"" + juce::String::repeatedString("x", 2'000) + "\"}";
+                gz.write(json.toRawUTF8(), json.getNumBytesAsUTF8());
+            }
+            const juce::String start = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
+                                       "Content-Encoding: gzip\r\nContent-Length: " +
+                                       juce::String(packed.getDataSize()) +
+                                       "\r\nConnection: close\r\n\r\n";
+            c.write(start.toRawUTF8(), static_cast<int>(start.getNumBytesAsUTF8()));
+            c.write(packed.getData(), static_cast<int>(packed.getDataSize()));
+            return;
         } else if (path == "/slow") {
             juce::Thread::sleep(5'000);
         } else if (path == "/trickle") {
@@ -158,6 +186,23 @@ TEST_CASE("transport: a body larger than any the API sends is dropped", "[transp
     const auto r = t.send(post("/big"));
     CHECK(r.status == 0);
     CHECK(r.body.empty());
+}
+
+TEST_CASE("transport: a body cut short of its length is not an answer", "[transport]") {
+    Server s;
+    JuceTransport t(s.base());
+    const auto r = t.send(post("/cut"));
+    CHECK(r.status == 0);
+    CHECK(r.body.empty());
+}
+
+TEST_CASE("transport: an encoded answer is read whole, whatever its Content-Length counts",
+          "[transport]") {
+    Server s;
+    JuceTransport t(s.base());
+    const auto r = t.send(post("/gzip"));
+    CHECK(r.status == 200);
+    CHECK_FALSE(r.body.empty());
 }
 
 TEST_CASE("transport: cancel ends the request in flight and refuses the next", "[transport]") {

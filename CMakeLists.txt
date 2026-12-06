@@ -45,23 +45,11 @@ add_subdirectory(afterglow-platform)
 
 if(AFTERGLOW_BUILD_JUCE)
     # JUCE, the afterglow_juce module, its tests and the demo plugin (AFTERGLOW_BUILD_JUCE).
-    #
-    # JUCE is the 9.0.3 release tarball, pinned by its SHA-256 so a moved tag cannot change what
-    # we build. JUCE 9 has no CLAP format; clap-juce-extensions adds it, pinned by commit (it
-    # needs its git submodules, so it cannot come as a tarball). To reuse a checkout, set
-    # FETCHCONTENT_SOURCE_DIR_JUCE.
+    # AFTERGLOW_JUCE_VERSION picks the JUCE release (cmake/AfterglowJuce.cmake).
     if(APPLE)
         enable_language(OBJCXX)
     endif()
-    include(FetchContent)
-    FetchContent_Declare(JUCE
-        URL https://github.com/juce-framework/JUCE/archive/refs/tags/9.0.3.tar.gz
-        URL_HASH SHA256=a81e5508b8a0efa483917794ebeaff56aed3075730c405a947734413f40c1aba)
-    FetchContent_Declare(clap_juce_extensions
-        GIT_REPOSITORY https://github.com/free-audio/clap-juce-extensions.git
-        GIT_TAG 6bde108329ff9fc24404b79b8b397261a75cf6a8 # 2026-11-06
-        GIT_SUBMODULES_RECURSE TRUE)
-    FetchContent_MakeAvailable(JUCE clap_juce_extensions)
+    include(cmake/AfterglowJuce.cmake)
 
     juce_add_module(${PROJECT_SOURCE_DIR}/afterglow_juce)
     target_link_libraries(afterglow_juce INTERFACE afterglow::platform)

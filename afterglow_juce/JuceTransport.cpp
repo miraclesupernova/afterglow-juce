@@ -41,6 +41,15 @@ class Deadline {
     std::thread watcher_;
 };
 
+/// Whether a body of `read` bytes is the whole of what the server sent. On macOS, JUCE (7.0.3
+/// to 9.0.6, at least) ends the read of a connection lost mid-body early and reports no error,
+/// so the length is checked against Content-Length. An encoded body is safe: NSURLSession decodes
+/// it and JUCE then reports no length, and JUCE's libcurl and WinHTTP don't ask for encoding.
+bool whole(juce::WebInputStream& stream, std::size_t read) {
+    const auto expected = stream.getTotalLength(); // -1: the server gave no length
+    return expected < 0 || static_cast<juce::int64>(read) == expected;
+}
+
 } // namespace
 
 HttpResponse JuceTransport::send(const HttpRequest& request) {
@@ -76,7 +85,8 @@ HttpResponse JuceTransport::send(const HttpRequest& request) {
             }
             body.write(buf, static_cast<std::size_t>(n));
         }
-        if (!stream.isError() && body.getDataSize() <= kMaxBodyBytes) {
+        if (!stream.isError() && whole(stream, body.getDataSize()) &&
+            body.getDataSize() <= kMaxBodyBytes) {
             response.status = stream.getStatusCode();
             response.body.assign(static_cast<const char*>(body.getData()), body.getDataSize());
         }

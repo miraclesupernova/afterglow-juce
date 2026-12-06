@@ -51,6 +51,7 @@ target_link_libraries(AfterglowDemo
     PRIVATE afterglow_juce juce::juce_audio_utils
     PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_lto_flags
            juce::juce_recommended_warning_flags)
-if(AFTERGLOW_WARNINGS_AS_ERRORS AND NOT MSVC)
-    target_compile_options(AfterglowDemo PRIVATE -Werror)
-endif()
+get_target_property(demo_sources AfterglowDemo SOURCES)
+list(FILTER demo_sources INCLUDE REGEX "^Source/")
+list(TRANSFORM demo_sources PREPEND ${CMAKE_CURRENT_SOURCE_DIR}/)
+afterglow_werror(AfterglowDemo ${demo_sources})

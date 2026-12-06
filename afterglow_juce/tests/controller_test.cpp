@@ -205,6 +205,36 @@ TEST_CASE("controller: shutdown does not wait out a request that never answers",
     CHECK(juce::Time::getMillisecondCounter() - t0 < 2'000);
 }
 
+// The plugin's own check (Licensing::tick) doesn't make the View busy, so the demo's test hooks
+// also wait on ticking() before they say "settled": on Windows a refused connection takes two
+// seconds, and the hooks read Licensed while an offline check was still on its way to
+// GracePeriod.
+TEST_CASE("controller: ticking() holds while its own check waits on the server", "[controller]") {
+    Hanging hanging; // declared first: it outlives the controller, which may be waiting on it
+    Rig r;
+    r.api.addLicense("SERIAL-1", false);
+    r.controller->start();
+    r.controller->activate("SERIAL-1");
+    REQUIRE(waitFor([&] { return r.state() == LicenseState::Licensed; }));
+    CHECK(waitFor([&] { return !r.controller->ticking(); }));
+    r.controller.reset();
+    // Two days on, the answer is stale: the next launch's first check asks a server that
+    // never answers.
+    r.server.advance(2 * 86'400);
+    r.machine.advance(2 * 86'400);
+    r.controller = std::make_unique<LicenseController>([&] {
+        auto b = std::make_unique<FakeBackend>(r.api, r.machine, hanging, r.file);
+        b->onCancel = [&] { hanging.cancelled.signal(); };
+        return b;
+    });
+    r.controller->start();
+    REQUIRE(waitFor([&] { return hanging.sent.load() == 1; }));
+    juce::MessageManager::getInstance()->runDispatchLoopUntil(50);
+    CHECK(r.controller->ticking());
+    CHECK_FALSE(r.controller->view().busy);
+    r.controller.reset();
+}
+
 // A View the worker posted before a command was asked for arrives after it: it must not clear
 // that command's busy. Seen on a loaded Windows VM, where "offline activation through files"
 // read the previous command's outcome as the new one's.

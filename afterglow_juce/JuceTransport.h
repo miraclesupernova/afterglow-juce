@@ -5,6 +5,7 @@
 /// - No redirects: the API never redirects, and following one could carry the publishable key
 ///   and the device credential elsewhere.
 /// - A body larger than any the API sends (kMaxBodyBytes) is not read.
+/// - A body shorter than its Content-Length (the connection was lost) is not an answer.
 /// - cancel() aborts the request in flight from any thread (the controller's shutdown), and
 ///   refuses new ones until reset().
 /// - Every request has an overall deadline (kDeadlineMs), not only the connection timeout,

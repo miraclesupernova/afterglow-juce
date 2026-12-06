@@ -200,6 +200,12 @@ class LicenseController : public juce::ChangeBroadcaster, private juce::Thread {
     /// showed, so a notice cannot be lost when ChangeBroadcaster coalesces messages.
     std::uint32_t noticeSerial() const noexcept { return notices_.load(std::memory_order_acquire); }
 
+    /// True while the worker is in its own check (Licensing::tick), which may be waiting on
+    /// the server: unlike a command, it doesn't make the View busy. From any thread. For the
+    /// demo's test hooks, whose "settled" must not come before a check's answer: a refused
+    /// connection takes Windows about two seconds.
+    bool ticking() const noexcept { return ticking_.load(std::memory_order_acquire); }
+
     /// The latest View. Message thread only.
     const View& view() const noexcept {
         JUCE_ASSERT_MESSAGE_THREAD
@@ -259,6 +265,7 @@ class LicenseController : public juce::ChangeBroadcaster, private juce::Thread {
     std::atomic<LicenseState> published_{LicenseState::Loading};
     std::atomic<std::int64_t> publishedLostAt_{0};
     std::atomic<bool> started_{false};
+    std::atomic<bool> ticking_{false};
     std::atomic<std::uint32_t> notices_{0};
     std::mutex queueMutex_;
     std::deque<Queued> queue_; // guarded by queueMutex_

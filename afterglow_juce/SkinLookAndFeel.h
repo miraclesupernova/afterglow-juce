@@ -8,13 +8,22 @@
 
 namespace afterglow::juce_adapter {
 
-/// Colours and shapes from one skin palette.
+/// What a piece of text is on the screens, so the skin, not each screen, picks its type.
+enum class TextRole {
+    headline, ///< The screen's title: what the licence is.
+    code,     ///< The sign-in code, read against the approval page.
+};
+
+/// Colours, shapes and type from one skin palette.
 class SkinLookAndFeel : public juce::LookAndFeel_V4 {
   public:
     explicit SkinLookAndFeel(const skin::Palette& palette = skin::kDark);
 
     /// The palette in use, for components that paint themselves.
     const skin::Palette& palette() const noexcept { return palette_; }
+
+    /// The font for a role, on every JUCE version the module supports (JuceCompat.h).
+    [[nodiscard]] juce::Font font(TextRole role) const;
 
     void drawButtonBackground(juce::Graphics& g, juce::Button& button, const juce::Colour& fill,
                               bool highlighted, bool down) override;

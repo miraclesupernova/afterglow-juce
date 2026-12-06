@@ -4,8 +4,8 @@ Licensing for audio plugins built with JUCE, against [Afterglow](https://aftergl
 serial and account activation, offline licence files, trials, floating seats and update checks.
 Every format of your plugin on a computer shares one licence.
 
-The [JUCE SDK guide](https://docs.afterglow.audio/juce-sdk/) covers setup, configuration and the
-licence screens, and [Licensing in the plugin](https://docs.afterglow.audio/juce-sdk-licensing/)
+The [JUCE SDK guide](https://docs.afterglow.audio/docs/juce-sdk) covers setup, configuration and the
+licence screens, and [Licensing in the plugin](https://docs.afterglow.audio/docs/juce-sdk-licensing)
 covers how the SDK behaves.
 
 ## Add it to your plugin
@@ -43,8 +43,9 @@ package: JUCE has no HTTPS there without curl, so the module refuses to build wi
 | `vectors/` | Test cases the server and the SDK both pass, with the formats they pin down. |
 | `third_party/monocypher/` | Ed25519 for token checks, vendored with its licence. |
 
-Requirements: C++17, CMake 3.24 or later, JUCE 9, on macOS, Linux (with libcurl) or Windows
-(built with MSVC for x64 and ARM64).
+Requirements: C++17, CMake 3.24 or later, JUCE 7.0.3 or later (7, 8 and 9), on macOS, Linux
+(with libcurl) or Windows (built with MSVC for x64 and ARM64). CI builds and tests the oldest and
+newest release of each JUCE major version (`cmake/AfterglowJuce.cmake`).
 
 ## Build and test
 
@@ -54,13 +55,27 @@ cmake --build build
 ctest --test-dir build
 ```
 
-The `dev` preset also fetches JUCE 9.0.3 and builds the module's tests and the demo plugin:
+The `dev` preset also fetches JUCE 9.0.6 (`-DAFTERGLOW_JUCE_VERSION` picks another) and builds
+the module's tests and the demo plugin:
 
 ```sh
 cmake --preset dev
 cmake --build --preset dev
 ctest --preset dev
 ```
+
+## Working with a coding agent
+
+[AGENTS.md](AGENTS.md) is for an agent, or a person, working in this repository: its layout, how to
+build and test it, and the rules a change must keep. To have an agent add the SDK to your plugin,
+paste [docs/AGENTS-snippet.md](docs/AGENTS-snippet.md) into your plugin's own `AGENTS.md`.
+
+## Contributing
+
+This repository is published from Afterglow's own source, and each publish replaces its contents,
+so it doesn't take pull requests. Report a bug or ask for a change in an
+[issue](https://github.com/miraclesupernova/afterglow-juce/issues), or at
+<support@afterglow.audio>.
 
 ## Support
 

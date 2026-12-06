@@ -20,21 +20,30 @@ FetchContent_GetProperties(Catch2) # fetched by afterglow-core/tests
 list(APPEND CMAKE_MODULE_PATH ${catch2_SOURCE_DIR}/extras)
 include(Catch)
 catch_discover_tests(afterglow_juce_tests PROPERTIES TIMEOUT 60)
-if(AFTERGLOW_WARNINGS_AS_ERRORS AND NOT MSVC)
-    target_compile_options(afterglow_juce_tests PRIVATE -Werror)
-endif()
+get_target_property(afterglow_juce_test_sources afterglow_juce_tests SOURCES)
+list(TRANSFORM afterglow_juce_test_sources PREPEND ${CMAKE_CURRENT_SOURCE_DIR}/)
+afterglow_werror(afterglow_juce_tests ${afterglow_juce_test_sources})
 
 # CurlCheck.h, compiled as a Linux build would compile it, on every system: the compiler is run
 # on each file directly, every time (one of them must not compile).
 if(MSVC)
-    set(curl_check_syntax_only /nologo /Zs)
+    set(syntax_only /nologo /Zs /std:c++17)
 else()
-    set(curl_check_syntax_only -fsyntax-only)
+    set(syntax_only -fsyntax-only -std=c++17)
 endif()
 foreach(curl_case linux_without_curl linux_with_curl)
     add_test(NAME afterglow_juce_curl_check_${curl_case}
-        COMMAND ${CMAKE_CXX_COMPILER} ${curl_check_syntax_only}
+        COMMAND ${CMAKE_CXX_COMPILER} ${syntax_only}
                 ${CMAKE_CURRENT_SOURCE_DIR}/curl_check/${curl_case}.cpp)
 endforeach()
 set_tests_properties(afterglow_juce_curl_check_linux_without_curl PROPERTIES
     PASS_REGULAR_EXPRESSION "afterglow_juce needs curl on Linux")
+
+# JuceCompat.h's floor, the same way: JUCE 7.0.2 must not compile, 7.0.3 must.
+foreach(floor_case below_floor at_floor)
+    add_test(NAME afterglow_juce_juce_floor_${floor_case}
+        COMMAND ${CMAKE_CXX_COMPILER} ${syntax_only}
+                ${CMAKE_CURRENT_SOURCE_DIR}/juce_floor/${floor_case}.cpp)
+endforeach()
+set_tests_properties(afterglow_juce_juce_floor_below_floor PROPERTIES
+    PASS_REGULAR_EXPRESSION "afterglow_juce needs JUCE 7.0.3 or later")

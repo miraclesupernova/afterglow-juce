@@ -2,8 +2,10 @@ name: CI
 
 # On every push to main and every pull request, on Linux, macOS and Windows (MSVC): the core
 # and platform tests on their own, as a plugin that adds the SDK builds them, then the JUCE
-# module's tests and the demo plugin, which fetch JUCE. Visual Studio's generator builds every
-# configuration in one folder, so the build and ctest name Debug (the others ignore it).
+# module's tests and the demo plugin, which fetch JUCE: once for each JUCE release the SDK pins
+# (cmake/AfterglowJuce.cmake), the oldest and newest of each major version. Visual Studio's
+# generator builds every configuration in one folder, so the build and ctest name Debug (the
+# others ignore it).
 on:
   push:
     branches: [main]
@@ -35,6 +37,8 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
+        juce: [7.0.3, 7.0.14-security, 8.0.0, 8.0.17-security, 9.0.6]
+    name: juce ${{ matrix.juce }} (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
@@ -50,7 +54,7 @@ jobs:
             libfreetype-dev libfontconfig1-dev \
             libx11-dev libxcomposite-dev libxcursor-dev libxext-dev libxinerama-dev libxrandr-dev libxrender-dev libxi-dev \
             libglu1-mesa-dev mesa-common-dev libegl-dev
-      - run: cmake --preset dev
+      - run: cmake --preset dev -DAFTERGLOW_JUCE_VERSION=${{ matrix.juce }}
       - run: cmake --build --preset dev --parallel 4
       - name: Test
         shell: bash

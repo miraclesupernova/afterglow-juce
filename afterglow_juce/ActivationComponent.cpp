@@ -24,7 +24,7 @@ ActivationComponent::ActivationComponent(LicenseController& controller) : contro
         l->setJustificationType(juce::Justification::centredLeft);
         addAndMakeVisible(*l);
     }
-    headline_.setFont(juce::FontOptions(18.0F, juce::Font::bold));
+    headline_.setFont(skin_.font(TextRole::headline));
     message_.setMinimumHorizontalScale(1.0F);
     serial_.setTextToShowWhenEmpty("Serial, e.g. AGW-XXXXX-XXXXX-XXXXX-XXXXX", juce::Colours::grey);
     email_.setTextToShowWhenEmpty("Email for the trial (optional)", juce::Colours::grey);
@@ -80,7 +80,7 @@ ActivationComponent::ActivationComponent(LicenseController& controller) : contro
         startedHere_ = false;
         controller_.cancelAccountSignIn();
     };
-    code_.setFont(juce::FontOptions(28.0F, juce::Font::bold));
+    code_.setFont(skin_.font(TextRole::code));
     code_.setJustificationType(juce::Justification::centred);
     codeHint_.setColour(juce::Label::textColourId, juce::Colour(skin_.palette().muted));
     codeHint_.setJustificationType(juce::Justification::centredLeft);
