@@ -226,6 +226,7 @@ StoredBlob FileStorage::read() {
     // the writer's own deadline and a little more.
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
     bool adoptionTried = false;
+    bool sawWrite = false; // a write was under way at some miss, and the file not looked for since
     for (int attempt = 0;; ++attempt) {
         Handle h(openToRead(*file, true));
         if (h.valid()) {
@@ -246,7 +247,14 @@ StoredBlob FileStorage::read() {
         const bool appearing = err == ERROR_FILE_NOT_FOUND &&
                                std::chrono::steady_clock::now() < deadline && writeUnderWay(*file);
         if (transient || appearing) {
+            sawWrite = sawWrite || appearing;
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            continue;
+        }
+        // The write it waited for may have put the file in place between the open above and
+        // the look for its temporary file: one more open before deciding.
+        if (err == ERROR_FILE_NOT_FOUND && sawWrite) {
+            sawWrite = false;
             continue;
         }
         if (err == ERROR_FILE_NOT_FOUND && adoptUnderLock(*file, directory_)) {

@@ -118,7 +118,11 @@ class Server final : public juce::Thread {
             c.write(packed.getData(), static_cast<int>(packed.getDataSize()));
             return;
         } else if (path == "/slow") {
-            juce::Thread::sleep(5'000);
+            // Wakes when the server stops: its destructor gives the thread 2 seconds, and a
+            // thread killed mid-sleep aborts the process on Linux.
+            for (int i = 0; i < 50 && !threadShouldExit(); ++i) {
+                juce::Thread::sleep(100);
+            }
         } else if (path == "/trickle") {
             // A byte at a time, each within any per-wait timeout, for as long as it likes.
             const juce::String start = "HTTP/1.1 200 OK\r\nContent-Length: 100000\r\n\r\n";
