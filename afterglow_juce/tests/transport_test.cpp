@@ -178,6 +178,7 @@ TEST_CASE("transport: a redirect is not followed", "[transport]") {
     JuceTransport t(s.base());
     CHECK(t.send(post("/redirect")).status == 302);
     CHECK(s.lastHead().startsWith("POST /redirect"));
+    CHECK(s.served() == 1); // nothing went on to the Location
 }
 
 TEST_CASE("transport: a body larger than any the API sends is dropped", "[transport]") {
@@ -222,6 +223,25 @@ TEST_CASE("transport: cancel ends the request in flight and refuses the next", "
     CHECK(s.served() == before); // not even sent: shutdown must not take a seat
     t.reset();
     CHECK(t.send(post("/ok")).status == 200);
+}
+
+TEST_CASE("transport: destroying it waits for the system, and returns", "[transport]") {
+    // A host unloads the plugin right after its last request: the destructor must return
+    // promptly, whether that request ended or was cancelled mid-answer.
+    Server s;
+    const auto t0 = juce::Time::getMillisecondCounter();
+    for (int i = 0; i < 20; ++i) {
+        JuceTransport t(s.base());
+        CHECK(t.send(post("/ok")).status == 200);
+    }
+    {
+        JuceTransport t(s.base());
+        std::thread sender([&] { t.send(post("/slow")); });
+        juce::Thread::sleep(200);
+        t.cancel();
+        sender.join();
+    }
+    CHECK(juce::Time::getMillisecondCounter() - t0 < 5'000);
 }
 
 TEST_CASE("transport: a trickled answer is cut at the deadline", "[transport]") {

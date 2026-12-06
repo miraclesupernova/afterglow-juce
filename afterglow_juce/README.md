@@ -6,7 +6,7 @@ JUCE module that adapts `afterglow-core` to plugins:
 - `PluginSession`: one per plugin instance, the latched audio permission.
 - `LicenseGate`: a time-based, click-free gain ramp.
 - `ActivationComponent`: the screens. Their words are in `Messages.h`. Sign in with your account opens the approval page in the system browser; a host that opens links its own way passes `setPageOpener`.
-- `JuceTransport`: the client API over `juce::WebInputStream`.
+- `JuceTransport`: the client API. On Apple an `NSURLSession` of its own (`JuceTransportApple.mm`); elsewhere `juce::WebInputStream` (`JuceTransportWeb.cpp`). `afterglow_juce.mm` is the unity source JUCE compiles on Apple instead of `afterglow_juce.cpp`.
 
 **Use:** add the folder with `juce_add_module`, link `afterglow_juce`, and define `afterglow::juce_adapter::pluginConfig()` (`PluginConfig.h`). `../demo` is the worked example. On Linux the plugin needs `NEEDS_CURL TRUE` in `juce_add_plugin`: JUCE has no HTTPS there without curl, and `CurlCheck.h` stops the build without it.
 

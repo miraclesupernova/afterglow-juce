@@ -1,6 +1,7 @@
 /// @file JuceTransport.h
-/// The Transport port over juce::WebInputStream (NSURLSession, WinHTTP or libcurl, so the
-/// system's certificate store).
+/// The Transport port: the system's HTTP stack, so the system's certificate store. On Apple an
+/// NSURLSession the transport owns (JuceTransportApple.mm); elsewhere juce::WebInputStream
+/// (WinHTTP, or libcurl on Linux).
 ///
 /// - No redirects: the API never redirects, and following one could carry the publishable key
 ///   and the device credential elsewhere.
@@ -12,11 +13,13 @@
 ///   which counts per wait: a server trickling its answer would otherwise hold the worker,
 ///   and with it the published state, for as long as it liked. Past the deadline the request
 ///   is aborted and answers status 0 (Unreachable).
+/// - Nothing outlives the transport: its destructor returns once the system has finished with
+///   every request, so no callback can reach a binary the host has unloaded.
 #pragma once
 
 #include <afterglow/ports.hpp>
 #include <atomic>
-#include <mutex>
+#include <memory>
 
 namespace afterglow::juce_adapter {
 
@@ -28,7 +31,12 @@ class JuceTransport final : public Transport {
     /// The longest one request may take, start to end.
     static constexpr int kDeadlineMs = 30'000;
 
-    explicit JuceTransport(juce::String base) : base_(std::move(base)) {}
+    explicit JuceTransport(juce::String base);
+    ~JuceTransport() override;
+    JuceTransport(const JuceTransport&) = delete;
+    JuceTransport& operator=(const JuceTransport&) = delete;
+    JuceTransport(JuceTransport&&) = delete;
+    JuceTransport& operator=(JuceTransport&&) = delete;
 
     HttpResponse send(const HttpRequest& request) override;
 
@@ -39,15 +47,15 @@ class JuceTransport final : public Transport {
     /// Aborts the request in flight, if any, and refuses new ones. Any thread.
     void cancel();
     /// Accepts requests again after cancel().
-    void reset() noexcept { cancelled_.store(false); }
+    void reset();
 
   private:
+    class Connection; ///< One platform's HTTP stack, behind send(), cancel() and reset().
+
     juce::String base_;
     std::atomic<int> timeoutMs_{10'000};
     std::atomic<int> deadlineMs_{kDeadlineMs};
-    std::atomic<bool> cancelled_{false};
-    std::mutex mutex_;
-    juce::WebInputStream* current_ = nullptr; // guarded by mutex_
+    std::unique_ptr<Connection> connection_;
 };
 
 } // namespace afterglow::juce_adapter

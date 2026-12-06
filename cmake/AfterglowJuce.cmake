@@ -76,6 +76,8 @@ function(afterglow_werror target)
         return()
     endif()
     target_include_directories(${target} SYSTEM PRIVATE ${JUCE_MODULES_DIR})
+    # The module's unity source: the .mm on Apple, the .cpp elsewhere (JUCE picks one).
     set_property(SOURCE ${ARGN} ${PROJECT_SOURCE_DIR}/afterglow_juce/afterglow_juce.cpp
+        ${PROJECT_SOURCE_DIR}/afterglow_juce/afterglow_juce.mm
         TARGET_DIRECTORY ${target} APPEND PROPERTY COMPILE_OPTIONS -Werror)
 endfunction()

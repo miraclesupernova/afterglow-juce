@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <chrono>
 #include <condition_variable>
+#include <mutex>
 #include <thread>
 
 // Host and plugin format come from here; every plugin build has the module (tests may not).
