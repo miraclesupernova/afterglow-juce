@@ -80,6 +80,7 @@ constexpr CodeText kCodes[] = {
     {"REVOKED", Msg::OutcomeRevoked},
     {"NOT_ACTIVATED", Msg::OutcomeNotActivated},
     {"BORROWED_SEAT_HELD", Msg::OutcomeBorrowedSeatHeld},
+    {"DEACTIVATION_LIMIT", Msg::OutcomeDeactivationLimit},
     {"OFFLINE_FILE_HOLDS_SEAT", Msg::OutcomeOfflineFileHoldsSeat},
     {"BORROWING_NOT_ALLOWED", Msg::OutcomeBorrowingNotAllowed},
     {"RATE_LIMITED", Msg::OutcomeRateLimited},
@@ -167,6 +168,10 @@ juce::String resultMessage(const View& v, const T& t) {
         if (v.last.code == "BORROWED_SEAT_HELD" && v.borrowHeldUntil > 0) {
             return t(Msg::ResultBorrowedSeatHeldUntil,
                      {{"date_time", dateAndClock(v.borrowHeldUntil, t)}});
+        }
+        if (v.last.code == "DEACTIVATION_LIMIT" && v.last.resetsAtUnix > 0) {
+            return t(Msg::ResultDeactivationLimitUntil,
+                     {{"date_time", dateAndClock(v.last.resetsAtUnix, t)}});
         }
         // The server's answer to a trial when it finds no trial policy for the product in the
         // key's mode: a product without a trial, but also a product ID not in the account, or a
@@ -311,6 +316,10 @@ UpdateLine updateLine(const View& v, const T& t) {
     const UpdateCheck& u = *v.update;
     if (u.kind == UpdateCheck::Kind::Available && u.update) {
         const juce::String version(u.update->version);
+        if (fromSellerOnly(v, *u.update)) { // a trial's: no installer, nothing on the portal
+            return {t(Msg::UpdateFromSeller, {{"version", version}}),
+                    v.buyLink().empty() ? juce::String() : t(Msg::UpdateBuy)};
+        }
         return {t(Msg::UpdateAvailable, {{"version", version}}),
                 t(Msg::UpdateDownload, {{"version", version}})};
     }

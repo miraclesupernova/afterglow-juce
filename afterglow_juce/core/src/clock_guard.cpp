@@ -15,4 +15,25 @@ std::int64_t advanceHighWater(std::int64_t highWaterUnix, std::int64_t nowUnix) 
     return nowUnix > highWaterUnix ? nowUnix : highWaterUnix;
 }
 
+std::int64_t paceFloor(ClockPace& pace, std::int64_t wallUnix, std::int64_t monoMs) noexcept {
+    const auto anchor = [&] {
+        pace.anchored = true;
+        pace.wallAt = wallUnix;
+        pace.monoAtMs = monoMs;
+    };
+    if (!pace.anchored || monoMs < pace.monoAtMs) {
+        anchor();
+        return 0;
+    }
+    // Whole seconds of each: an honest clock is then never behind (floor(a) + floor(b) is at
+    // most floor(a + b)), so the reference moves on every reading and rounding never adds up.
+    const std::int64_t elapsed = (monoMs - pace.monoAtMs) / 1000;
+    const std::int64_t expected = pace.wallAt + elapsed;
+    if (wallUnix >= expected) {
+        anchor(); // in step, or ahead: asleep, or set forward
+        return wallUnix;
+    }
+    return expected - elapsed / kPaceAllowanceDivisor;
+}
+
 } // namespace afterglow

@@ -3,9 +3,10 @@
 /// thread of its own, so the licence never waits on it, through a fetch of its own, so
 /// cancelling it never cancels a licence request.
 ///
-/// - The bytes go to a ".part" file beside where the installer will be, checked as they arrive
+/// - The bytes go to a ".part" file beside where the installer will be, made new (one already
+///   there is another download's: this one takes the next name), checked as they arrive
 ///   (afterglow/download.hpp): never more than the installer's size, and at the end exactly its
-///   size and SHA-256. Anything else removes the part file.
+///   size and SHA-256, and the file on disk its size. Anything else removes the part file.
 /// - The installer keeps the server's name, made safe; a file already there is never replaced:
 ///   "Meridian 1.4.0 (2).pkg".
 /// - Nothing is run. The screen says where the file is and to quit the host before opening it.
@@ -63,6 +64,10 @@ std::unique_ptr<InstallerFetch> makeInstallerFetch();
 /// Where installers are saved: home's Downloads folder when there is one, else desktop when it
 /// exists, else home's Downloads, which the download then makes. Never makes a Desktop folder.
 juce::File installerFolder(const juce::File& home, const juce::File& desktop);
+
+/// The file called name in folder, and never anywhere else: none when name is empty, "." or
+/// "..", or holds a separator. A leading "~" is part of the name, not a home folder.
+juce::File fileIn(const juce::File& folder, const std::string& name);
 
 /// One download at a time, for one controller.
 class UpdateDownload {

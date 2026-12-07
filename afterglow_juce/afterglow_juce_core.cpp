@@ -39,6 +39,7 @@
 #include "platform/src/windows_io.cpp"
 #include "platform/src/file_storage_windows.cpp"
 #include "platform/src/replace_windows.cpp"
+#include "platform/src/new_file_windows.cpp"
 #include "platform/src/file_lock_windows.cpp"
 #include "platform/src/machine_id_windows.cpp"
 #include "platform/src/system_windows.cpp"
@@ -46,6 +47,7 @@
 #include "platform/src/paths_posix.cpp"
 #include "platform/src/posix_io.cpp"
 #include "platform/src/file_storage_posix.cpp"
+#include "platform/src/new_file_posix.cpp"
 #include "platform/src/file_lock_posix.cpp"
 #include "platform/src/system_posix.cpp"
 #if defined(__APPLE__)

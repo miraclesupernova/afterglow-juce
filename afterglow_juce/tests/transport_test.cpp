@@ -32,6 +32,8 @@ class Server final : public juce::Thread {
         return head_;
     }
     int served() const { return served_.load(); }
+    /// The bytes the last /file answer got out, once it has ended; -1 until then.
+    std::int64_t fileSent() const { return fileSent_.load(); }
     juce::String lastBody() {
         const std::lock_guard<std::mutex> l(m_);
         return body_;
@@ -129,19 +131,7 @@ class Server final : public juce::Thread {
                 juce::String(bytes.getSize()) + "\r\nConnection: close\r\n\r\n";
             c.write(start.toRawUTF8(), static_cast<int>(start.getNumBytesAsUTF8()));
             if (path == "/file") {
-                // A socket write may take only part: wait until it can take more.
-                const auto* at = static_cast<const char*>(bytes.getData());
-                for (std::size_t sent = 0; sent < bytes.getSize();) {
-                    if (c.waitUntilReady(false, 2'000) != 1) {
-                        return;
-                    }
-                    const int n = c.write(at + sent, static_cast<int>(std::min<std::size_t>(
-                                                         16'384, bytes.getSize() - sent)));
-                    if (n <= 0) {
-                        return;
-                    }
-                    sent += static_cast<std::size_t>(n);
-                }
+                fileSent_ = sendInPieces(c, bytes);
                 return;
             }
             c.write(bytes.getData(), 1'000);
@@ -185,10 +175,33 @@ class Server final : public juce::Thread {
         c.write(reply.toRawUTF8(), static_cast<int>(reply.getNumBytesAsUTF8()));
     }
 
+    /// Sends bytes in pieces, each its own write after a pause, so the client reads several
+    /// rather than one and a client that stops reading is seen to hang up before the end, as
+    /// a CDN would see it. Returns the bytes the client took.
+    std::int64_t sendInPieces(juce::StreamingSocket& c, const juce::MemoryBlock& bytes) {
+        const auto* at = static_cast<const char*>(bytes.getData());
+        std::size_t sent = 0;
+        while (sent < bytes.getSize() && !threadShouldExit()) {
+            juce::Thread::sleep(20);
+            // A socket write may take only part: wait until it can take more.
+            if (c.waitUntilReady(false, 2'000) != 1) {
+                break;
+            }
+            const int n = c.write(
+                at + sent, static_cast<int>(std::min<std::size_t>(16'384, bytes.getSize() - sent)));
+            if (n <= 0) {
+                break; // the client hung up
+            }
+            sent += static_cast<std::size_t>(n);
+        }
+        return static_cast<std::int64_t>(sent);
+    }
+
     juce::StreamingSocket socket_;
     std::mutex m_;
     juce::String head_, body_;
     std::atomic<int> served_{0};
+    std::atomic<std::int64_t> fileSent_{-1};
 };
 
 /// What /file serves: 200,000 bytes that are not text.
@@ -336,13 +349,16 @@ TEST_CASE("transport: fetch reads a whole file, sending nothing of ours", "[tran
         2'000);
     CHECK(status == 200);
     CHECK(got.getMemoryBlock() == fileBytes()); // past the API's body cap, byte for byte
-    CHECK(pieces >= 1);
+    CHECK(pieces > 1);                          // in pieces, as the refusal below needs
     CHECK(s.lastHead().startsWith("GET /file HTTP/1.1"));
     CHECK_FALSE(s.lastHead().containsIgnoreCase("Authorization"));
     CHECK_FALSE(s.lastHead().containsIgnoreCase("Afterglow-"));
 }
 
 TEST_CASE("transport: fetch stops when the sink refuses, or the file is cut short", "[transport]") {
+#ifdef SIGPIPE
+    std::signal(SIGPIPE, SIG_IGN); // the server writes on after the client has hung up
+#endif
     Server s;
     JuceTransport t(s.base());
     int pieces = 0;
@@ -354,6 +370,13 @@ TEST_CASE("transport: fetch stops when the sink refuses, or the file is cut shor
               },
               2'000) == 0);
     CHECK(pieces == 1); // asked no further
+    // And hung up: a refused download is not read to its end, unseen. The file comes in pieces
+    // a pause apart, so the server sees it.
+    for (int i = 0; i < 300 && s.fileSent() < 0; ++i) {
+        juce::Thread::sleep(10);
+    }
+    CHECK(s.fileSent() >= 0);
+    CHECK(s.fileSent() < static_cast<std::int64_t>(fileBytes().getSize()));
     CHECK(t.fetch(
               s.base() + "/cut", [](const std::uint8_t*, std::size_t) { return true; }, 2'000) ==
           0);

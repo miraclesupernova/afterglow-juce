@@ -7,6 +7,7 @@
 #include <afterglow/platform/file_lock.hpp>
 #include <afterglow/platform/file_storage.hpp>
 #include <afterglow/platform/machine_id.hpp>
+#include <afterglow/platform/new_file.hpp>
 #include <afterglow/platform/paths.hpp>
 #include <afterglow/platform/system.hpp>
 

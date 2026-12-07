@@ -6,6 +6,9 @@
 ///   and "Show file". A failed download offers to try again and the download page.
 /// - An update without one (or a server too old to name it): "Download 1.4.0" opens the
 ///   download page, as does "See upgrade" for a release the licence doesn't cover.
+/// - A trial's update, which has no installer and nothing on the portal: "Version 1.4.0 is
+///   available from the seller.", with "Buy to update" opening the build's buy link when it has
+///   one.
 /// - "Skip this version" stops offering it on this computer; a newer one shows again.
 /// Message thread only.
 #pragma once
@@ -37,7 +40,7 @@ class UpdateRow {
     juce::Label& line() noexcept { return line_; }
 
   private:
-    enum class Do { Nothing, Download, Cancel, OpenPage, Reveal, Skip };
+    enum class Do { Nothing, Download, Cancel, OpenPage, OpenBuy, Reveal, Skip };
     void clicked(Do what);
     void showOffer(const View& view, const UpdateOffer& offer, const ScreenText& text);
     void set(const juce::String& words, Do first, const juce::String& firstWords, Do second,
@@ -48,11 +51,19 @@ class UpdateRow {
     juce::TextButton primary_, secondary_;
     Do primaryDoes_ = Do::Nothing, secondaryDoes_ = Do::Nothing;
     std::string page_; ///< The download page of the offer shown.
+    std::string buy_;  ///< The seller's page, for a trial's update.
     juce::File saved_; ///< The installer shown as saved.
 };
 
 /// The offer view shows, if any: the update (with Kind Available) or the upgrade the licence
 /// doesn't cover (NotCovered); none when its version was skipped on this computer.
 const UpdateOffer* shownOffer(const View& view);
+
+/// The server's refusal of a trial's download link: trials get no installers.
+inline constexpr const char* kTrialNoDownload = "TRIAL_NO_DOWNLOAD";
+
+/// Whether offer can only come from the seller: the licence in use is a trial and the offer
+/// names no installer, or the server refused its link as a trial's (kTrialNoDownload).
+bool fromSellerOnly(const View& view, const UpdateOffer& offer);
 
 } // namespace afterglow::juce_adapter

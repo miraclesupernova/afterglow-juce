@@ -27,6 +27,47 @@ juce::File installerFolder(const juce::File& home, const juce::File& desktop) {
     return !downloads.isDirectory() && desktop.isDirectory() ? desktop : downloads;
 }
 
+juce::File fileIn(const juce::File& folder, const std::string& name) {
+    // Joined by hand: juce::File::getChildFile reads a leading "~" as a home folder on macOS
+    // and Linux, and ".." as the parent. The parent is checked all the same.
+    const juce::String n = juce::String::fromUTF8(name.c_str());
+    if (folder == juce::File() || n.isEmpty() || n == "." || n == ".." || n.containsAnyOf("/\\")) {
+        return {};
+    }
+    const juce::File file(folder.getFullPathName() + juce::File::getSeparatorString() + n);
+    return file.getParentDirectory() == folder && file.getFileName() == n ? file : juce::File();
+}
+
+namespace {
+
+/// A part file for name made new in folder, open in out: "Meridian 1.4.0.pkg.part", or a
+/// numbered one when another download (another format of the plugin, say) has that. None
+/// when the folder refuses it.
+juce::File createPart(const juce::File& folder, const std::string& name, platform::NewFile& out) {
+    if (!folder.createDirectory()) {
+        return {};
+    }
+    for (int n = 1; n < 100; ++n) {
+        const juce::File part = fileIn(folder, numberedFileName(name + ".part", n));
+        const platform::Claim made = part == juce::File()
+                                         ? platform::Claim::Failed
+                                         : out.create(part.getFullPathName().toStdString());
+        if (made != platform::Claim::Taken) {
+            return made == platform::Claim::Done ? part : juce::File();
+        }
+    }
+    return {};
+}
+
+/// Whether the file on disk is size bytes: the bytes checked were the ones received, and
+/// another program could have written to the file meanwhile.
+bool sizedOnDisk(const juce::File& file, std::uint64_t size) {
+    return platform::regularFileSize(file.getFullPathName().toStdString()) ==
+           std::optional<std::uint64_t>(size);
+}
+
+} // namespace
+
 UpdateDownload::UpdateDownload(std::function<void()> changed) : changed_(std::move(changed)) {}
 
 UpdateDownload::~UpdateDownload() {
@@ -150,12 +191,9 @@ void UpdateDownload::run(DownloadLink link, juce::File folder) {
             }
         });
     };
-    const juce::File part =
-        folder.createDirectory()
-            ? folder.getNonexistentChildFile(juce::String::fromUTF8(name.c_str()), ".part", false)
-            : juce::File();
-    auto out = part == juce::File() ? nullptr : std::make_unique<juce::FileOutputStream>(part);
-    if (out == nullptr || !out->openedOk()) {
+    platform::NewFile out;
+    const juce::File part = createPart(folder, name, out);
+    if (part == juce::File()) {
         failed(kNotSaved);
         return;
     }
@@ -166,7 +204,7 @@ void UpdateDownload::run(DownloadLink link, juce::File folder) {
         if (!check.add(data, n)) {
             return false; // more than the installer: not it
         }
-        if (!out->write(data, n)) {
+        if (!out.write(data, n)) {
             unwritten = true;
             return false;
         }
@@ -177,10 +215,9 @@ void UpdateDownload::run(DownloadLink link, juce::File folder) {
         }
         return true;
     });
-    out->flush();
-    unwritten = unwritten || out->getStatus().failed();
-    out.reset();
-    const bool whole = status == 200 && !unwritten && check.matches();
+    unwritten = !out.close() || unwritten;
+    const bool whole =
+        status == 200 && !unwritten && check.matches() && sizedOnDisk(part, link.installer.size);
     bool cancelled = false;
     bool kept = false;
     {
@@ -212,11 +249,17 @@ void UpdateDownload::run(DownloadLink link, juce::File folder) {
 
 juce::File UpdateDownload::keep(const juce::File& part, const std::string& name) {
     for (int n = 1; n < 100; ++n) {
-        const juce::File target = part.getParentDirectory().getChildFile(
-            juce::String::fromUTF8(numberedFileName(name, n).c_str()));
-        // Never replace a file already there: the customer's own, or an earlier download.
-        if (!target.exists()) {
-            return part.moveFileTo(target) ? target : juce::File();
+        const juce::File target = fileIn(part.getParentDirectory(), numberedFileName(name, n));
+        if (target == juce::File()) {
+            return {};
+        }
+        // Never replace what is there: the customer's own file or link, or an earlier
+        // download. juce::File::exists() follows a link, and moveFileTo() deletes the target
+        // first, so the check and the rename are one call that refuses a taken name.
+        const platform::Claim moved = platform::renameNew(part.getFullPathName().toStdString(),
+                                                          target.getFullPathName().toStdString());
+        if (moved != platform::Claim::Taken) {
+            return moved == platform::Claim::Done ? target : juce::File();
         }
     }
     return {};

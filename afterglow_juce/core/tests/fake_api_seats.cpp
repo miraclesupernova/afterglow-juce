@@ -78,6 +78,12 @@ HttpResponse FakeApi::release(const Request& r, bool deactivate) {
         if (held) {
             return error(409, "BORROWED_SEAT_HELD");
         }
+        int& left = license(r.licenseId).deactivationsLeft;
+        if (left == 0) { // as the server: the computer keeps its seat; the cap resets monthly
+            return {409, R"({"error":{"type":"conflict","code":"DEACTIVATION_LIMIT",)"
+                         R"("message":"no","meta":{"resets_at":"2026-12-01T00:00:00Z"}}})"};
+        }
+        left -= left > 0 ? 1 : 0;
         devices.erase(seat);
     } else if (held) {
         s.returned = true;

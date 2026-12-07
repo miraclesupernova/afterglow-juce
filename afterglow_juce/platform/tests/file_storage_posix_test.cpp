@@ -4,8 +4,10 @@
 #include "afterglow/platform/paths.hpp"
 #include "temp_dir.hpp"
 
+#include <ctime>
 #include <fstream>
 #include <sys/stat.h>
+#include <sys/time.h>
 #include <unistd.h>
 
 using afterglow::StoredBlob;
@@ -28,6 +30,26 @@ TEST_CASE("storage: the folder and file are the user's alone", "[storage]") {
     CHECK(modeOf(licenseFile(dir)) == 0600);
     CHECK(modeOf(dir) == 0700);
     CHECK(modeOf(tmp.path() + "/Afterglow") == 0700);
+}
+
+TEST_CASE("storage: a write is stamped by the system clock, and setting times back keeps it",
+          "[storage]") {
+    const TempDir tmp;
+    FileStorage storage(tmp.path());
+    CHECK_FALSE(storage.changedAtUnix()); // no file yet
+    const auto before = static_cast<std::int64_t>(::time(nullptr));
+    REQUIRE(storage.write("first"));
+    const auto after = static_cast<std::int64_t>(::time(nullptr));
+    const auto stamp = storage.changedAtUnix();
+    REQUIRE(stamp);
+    CHECK(*stamp >= before - 1);
+    CHECK(*stamp <= after + 1);
+    // A year back, as `touch -t` would: the modification time goes back, the change time not.
+    const struct timeval old[2] = {{before - 365 * 86'400, 0}, {before - 365 * 86'400, 0}};
+    REQUIRE(::utimes(licenseFile(tmp.path()).c_str(), old) == 0);
+    CHECK(*storage.changedAtUnix() >= before - 1);
+    REQUIRE(storage.remove());
+    CHECK_FALSE(storage.changedAtUnix());
 }
 
 TEST_CASE("storage: a symlink, a FIFO or an unreadable file is Failed", "[storage]") {

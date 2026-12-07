@@ -39,6 +39,11 @@ struct SharedFile {
     int writes = 0;
     int reads = 0;
     std::function<void()> beforeRead; ///< Another process's write, between our reads.
+    /// The operating system's clock, which stamps each write (Storage::changedAtUnix); none
+    /// by default, as on a platform that gives no stamp.
+    const Clock* system = nullptr;
+    std::int64_t systemAhead = 0;        ///< A file server's clock, this far ahead of it.
+    std::optional<std::int64_t> stamped; ///< The last write's stamp.
 };
 
 /// Storage over a SharedFile.
@@ -65,11 +70,18 @@ class MemoryStorage : public Storage {
         }
         file_->blob = blob;
         ++file_->writes;
+        if (file_->system) {
+            file_->stamped = file_->system->nowUnixSeconds() + file_->systemAhead;
+        }
         return true;
     }
     bool remove() override {
         file_->blob.reset();
+        file_->stamped.reset();
         return true;
+    }
+    std::optional<std::int64_t> changedAtUnix() override {
+        return file_->blob ? file_->stamped : std::nullopt;
     }
 
   private:

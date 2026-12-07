@@ -30,6 +30,7 @@ add_executable(afterglow_core_tests
     licensing_floating_test.cpp
     licensing_offline_test.cpp
     licensing_clock_test.cpp
+    licensing_clock_guard_test.cpp
     licensing_account_test.cpp
     licensing_migration_test.cpp
     licensing_renewal_test.cpp

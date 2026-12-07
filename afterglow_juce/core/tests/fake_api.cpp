@@ -258,7 +258,10 @@ HttpResponse FakeApi::send(const HttpRequest& http) {
         const bool seat = header != http.headers.end() && seats != seats_.end() &&
                           seats->second.count(r.device) != 0 &&
                           seats->second.at(r.device).credential == header->second;
-        return seat ? HttpResponse{200, linkBody} : error(403, "NO_SEAT");
+        if (!seat || !linkRefusal.empty()) {
+            return error(403, seat ? linkRefusal : "NO_SEAT");
+        }
+        return {200, linkBody};
     }
     if (action == "validate") {
         return validate(r);

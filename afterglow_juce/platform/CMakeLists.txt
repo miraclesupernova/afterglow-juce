@@ -8,10 +8,10 @@ endif()
 
 set(platform_sources src/paths.cpp src/clock.cpp src/replace.cpp)
 if(WIN32)
-    list(APPEND platform_sources src/paths_windows.cpp src/windows_io.cpp src/file_storage_windows.cpp src/replace_windows.cpp
+    list(APPEND platform_sources src/paths_windows.cpp src/windows_io.cpp src/file_storage_windows.cpp src/replace_windows.cpp src/new_file_windows.cpp
         src/file_lock_windows.cpp src/machine_id_windows.cpp src/system_windows.cpp)
 else()
-    list(APPEND platform_sources src/paths_posix.cpp src/posix_io.cpp src/file_storage_posix.cpp
+    list(APPEND platform_sources src/paths_posix.cpp src/posix_io.cpp src/file_storage_posix.cpp src/new_file_posix.cpp
         src/file_lock_posix.cpp src/system_posix.cpp)
     if(APPLE)
         list(APPEND platform_sources src/machine_id_mac.cpp)
@@ -45,7 +45,8 @@ if(AFTERGLOW_BUILD_TESTS)
         tests/stranded_test.cpp
         tests/file_lock_test.cpp
         tests/machine_id_test.cpp
-        tests/system_test.cpp)
+        tests/system_test.cpp
+        tests/new_file_test.cpp)
     if(WIN32)
         # The lock and paths tests start this binary again (to hold the lock in another
         # process, to resolve the licence folder under another environment), so it has its

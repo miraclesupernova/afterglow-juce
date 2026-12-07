@@ -157,6 +157,14 @@ TEST_CASE("words: an action's success says what it did; a seat given back says s
     CHECK(resultMessage(v).startsWith("This computer holds a borrowed seat until "));
     CHECK(resultMessage(v).endsWith("; the seller can free it sooner."));
     CHECK_FALSE(resultMessage(v).contains("Something went wrong"));
+    v.last.code = "DEACTIVATION_LIMIT"; // the month's self-service deactivations are used
+    CHECK(resultMessage(v) ==
+          "You've used this month's deactivations for this licence. You can deactivate again "
+          "next month, or the seller can deactivate it for you.");
+    v.last.resetsAtUnix = now + 86'400; // the answer said when the month's cap resets
+    CHECK(resultMessage(v).startsWith(
+        "You've used this month's deactivations for this licence. You can deactivate again from "));
+    CHECK(resultMessage(v).endsWith(", or the seller can deactivate it for you."));
 }
 
 // The controller publishes again at nextScreenChange(), so the screens, dated by the View's

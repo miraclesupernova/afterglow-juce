@@ -36,6 +36,7 @@ void describe(const Answer& a, Outcome& out) {
     case Answer::Kind::Refused:
         out.kind = Outcome::Kind::Refused;
         out.code = a.errorCode;
+        out.resetsAtUnix = a.resetsAtUnix;
         break;
     case Answer::Kind::NoEntropy:
         out.kind = Outcome::Kind::Failed;
@@ -150,6 +151,11 @@ void Licensing::apply(EventKind kind, std::int64_t nowMs, Outcome& out) {
     apply(e, out);
 }
 
+bool Licensing::keepsOfflineFile(Op op, const Claims& fresh) const noexcept {
+    return op == Op::Validate && detail::isValid(fresh) && claims_ && claims_->offline &&
+           detail::isValid(*claims_) && claims_->sub == fresh.sub && claims_->exp > fresh.exp;
+}
+
 void Licensing::answer(Op op, const Answer& a, std::int64_t sentAt, std::int64_t nowMs,
                        Outcome& out) {
     const bool newSeat = op == Op::Activate || op == Op::Trial;
@@ -172,6 +178,8 @@ void Licensing::answer(Op op, const Answer& a, std::int64_t sentAt, std::int64_t
     // set the clock back by as much. An offline file's machine never reaches the server, so
     // only its own clock counts.
     skew_ = a.claims.offline ? 0 : sentAt - a.claims.iat;
+    skewMeasured_ = skewMeasured_ || !a.claims.offline;
+    pace_.reset(); // the mark starts again from this answer
     failures_ = valid ? 0 : failures_ + 1;
     lastFailureAt_ = valid ? 0 : serverNow();
     if (newSeat) {
@@ -181,8 +189,15 @@ void Licensing::answer(Op op, const Answer& a, std::int64_t sentAt, std::int64_t
         released_ = false;
         borrowedUntil_ = 0;
     }
-    token_ = a.token;
-    claims_ = a.claims;
+    if (keepsOfflineFile(op, a.claims)) {
+        // The customer carries the file's token to play offline until its end; the server's
+        // ordinary answer lasts only the offline grace. Its word is taken (the schedule moves
+        // on from it), its token is not. A denial replaces the file's token below.
+        claims_->validatedAt = a.claims.validatedAt;
+    } else {
+        token_ = a.token;
+        claims_ = a.claims;
+    }
     confirmNow_ = false;
     clockBehind_ = false; // the server's word, judged on its clock
     // Server time forgives a clock that once ran fast. An offline file's machine never syncs

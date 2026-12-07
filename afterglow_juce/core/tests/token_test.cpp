@@ -2,6 +2,7 @@
 // server's tests). Every accepted token must give exactly the claims the server encoded, and every
 // other token must be refused.
 #include "afterglow/token.hpp"
+#include "licensing_events.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 #include <fstream>
@@ -145,7 +146,7 @@ TEST_CASE("tokens.tsv: accepted tokens give the server's claims, the rest are re
             ++accepted;
         }
     }
-    CHECK(accepted == 19);
+    CHECK(accepted == 21);
 }
 
 TEST_CASE("a stored token is checked without a nonce, never without its licence", "[token]") {
@@ -184,6 +185,22 @@ TEST_CASE("expiry is exclusive and the skew is inclusive", "[token]") {
                                f.want));
     CHECK_FALSE(afterglow::verifyFor(f.token("valid"), f.keys,
                                      c->iat - afterglow::kMaxClockSkewSeconds - 1, f.want));
+}
+
+TEST_CASE("a token a second from its end verifies, and only the code VALID grants", "[token]") {
+    const Fixture f;
+    const auto last =
+        afterglow::verifyFor(f.token("expires a second from now"), f.keys, f.now, f.want);
+    REQUIRE(last);
+    CHECK_FALSE(
+        afterglow::verifyFor(f.token("expires a second from now"), f.keys, f.now + 1, f.want));
+    const auto mixed =
+        afterglow::verifyFor(f.token("valid with another code"), f.keys, f.now, f.want);
+    REQUIRE(mixed);
+    CHECK(mixed->valid);
+    CHECK_FALSE(afterglow::detail::isValid(*mixed)); // valid: true alone grants nothing
+    CHECK(afterglow::detail::eventFor(*mixed, false, true, 0).kind ==
+          afterglow::EventKind::NotActivated);
 }
 
 TEST_CASE("a token is refused without its key", "[token]") {

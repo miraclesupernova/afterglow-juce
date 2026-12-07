@@ -19,10 +19,16 @@
 ///   file has appeared meanwhile.
 /// - An activation's or a trial's denial (a wrong serial, TRIAL_USED) leaves the licence in
 ///   hand alone; the Outcome says why.
-/// - The clock guard's mark is the latest fresh token's iat, advanced as time passes and
-///   saved with the file at least hourly. A clock behind it applies ClockRolledBack, as does a
-///   stored token that fails only because it was issued ahead of this clock; clockBehind()
-///   then tells the UI why the licence shows as expired.
+/// - A licence imported from an offline file keeps the file's token while the server's answers
+///   are VALID and end sooner (a machine online for an afternoon still plays offline for the
+///   rest of the file); the answer's decision time moves the schedule on. Any denial replaces
+///   it.
+/// - The clock guard's mark is the latest fresh token's iat, advanced as time passes (by the
+///   wall clock, by the monotonic time nowMs counts and by the licence file's stamp, see
+///   clock_guard.hpp) and saved with the file at least hourly, and at once when it trips. A
+///   clock behind it applies ClockRolledBack, as does a stored token that fails only because
+///   it was issued ahead of this clock; clockBehind() then tells the UI why the licence shows
+///   as expired. nowMs must therefore come from one monotonic clock for the object's life.
 /// - Time is the server's: each fresh answer measures how far this machine's clock
 ///   is from the server's (the skew, kept in memory), and expiry, grace and the call plan run
 ///   on this machine's clock less the skew. A clock running fast or slow thus neither drops a
@@ -31,6 +37,7 @@
 #pragma once
 
 #include "afterglow/api_client.hpp"
+#include "afterglow/clock_guard.hpp"
 #include "afterglow/license_cache.hpp"
 #include "afterglow/license_state.hpp"
 #include "afterglow/ports.hpp"
@@ -120,6 +127,9 @@ struct Outcome {
     /// end (server time, Unix seconds), so others can use it only from then. 0: the seat is
     /// free for others now.
     std::int64_t seatFreesAtUnix = 0;
+    /// Refused with DEACTIVATION_LIMIT: when the month's deactivations start again (Unix
+    /// seconds, UTC); 0 when the server did not say.
+    std::int64_t resetsAtUnix = 0;
 };
 
 /// Activation by account in progress: what the plugin shows while the customer
@@ -259,9 +269,17 @@ class Licensing {
     /// skew is measured from (the server signs after it): an answer held on the way can only
     /// make the plugin think it later, never earlier.
     void answer(Op op, const Answer& a, std::int64_t sentAt, std::int64_t nowMs, Outcome& out);
+    /// A VALID validation of a licence held by an offline file that ends later than the answer:
+    /// the file's token stays in hand (see the file comment).
+    bool keepsOfflineFile(Op op, const Claims& fresh) const noexcept;
     void scheduledCall(std::int64_t nowMs, Outcome& out);
     void call(bool validate, std::int64_t nowMs, Outcome& out);
     void checkTime(std::int64_t nowMs, Outcome& out);
+    /// Moves the mark on by what the monotonic clock says has passed (clock_guard.hpp).
+    void keepPace(std::int64_t nowMs);
+    /// Moves the mark on to the licence file's stamp, until a fresh answer in this process has
+    /// measured the clock (clock_guard.hpp).
+    void foldStamp();
     bool persist(bool newSeat);
     void sync(std::int64_t nowMs, Outcome& out);
     void adopt(const LicenseCache& file);
@@ -301,7 +319,9 @@ class Licensing {
     std::optional<PendingGrant> grant_; ///< Activation by account in progress.
     bool unsaved_ = false; ///< The seat in hand never reached the file (the lock was busy).
     std::int64_t highWater_ = 0;
-    std::int64_t savedHighWaterAt_ = 0;
+    std::int64_t savedHighWater_ = 0; ///< The mark last written to the licence file.
+    ClockPace pace_;                  ///< The wall clock against the monotonic one.
+    bool skewMeasured_ = false;       ///< A live answer in this process measured the skew.
     int failures_ = 0;
     std::int64_t lastFailureAt_ = 0;
     std::int64_t skew_ = 0; ///< This clock less the server's, from the last fresh answer.

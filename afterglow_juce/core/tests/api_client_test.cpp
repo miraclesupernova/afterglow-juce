@@ -1,5 +1,6 @@
 // The client API calls: the requests on the wire, and which answers are trusted.
 #include "afterglow/api_client.hpp"
+#include "api_wire.hpp"
 #include "fake_api.hpp"
 #include "json.hpp"
 
@@ -161,6 +162,12 @@ TEST_CASE("client: a signed token about anything else is not trusted", "[client]
         w.api.tamper = [&](std::string& body) { w.api.resign(body, swap.first, swap.second); };
         CHECK(w.client.validate(l.id, "", kNow).kind == Answer::Kind::Unreachable);
     }
+    // An offline file's token is never a live answer: its times are judged on this machine's
+    // clock, and the skew a live answer measures would let it run on the server's.
+    w.api.tamper = [&](std::string& body) {
+        w.api.resign(body, "\"valid\":true", "\"offline\":true,\"valid\":true");
+    };
+    CHECK(w.client.validate(l.id, "", kNow).kind == Answer::Kind::Unreachable);
     w.api.tamper = [&](std::string& body) { w.api.resign(body, "", ""); };
     CHECK(w.client.validate(l.id, "", kNow).kind == Answer::Kind::Token); // the harness is sound
 }
@@ -507,4 +514,19 @@ TEST_CASE("client: no keys member when no key ID can be sent", "[client]") {
     unsendable.startTrial("", kNow);
     CHECK(sentKeys(t.last) == kNoKeys);
     CHECK(field(t.last, "device_id") == deviceIdFor(kMachineA));
+}
+
+TEST_CASE("client: a UTC time as the API writes it, and nothing else", "[client]") {
+    using afterglow::wire::utcSeconds;
+    CHECK(utcSeconds("1970-01-01T00:00:00Z") == 0);
+    CHECK(utcSeconds("2026-12-01T00:00:00Z") == 1'796'083'200);
+    CHECK(utcSeconds("2028-02-29T00:00:00Z") == 1'835'395'200);
+    CHECK(utcSeconds("2026-12-01T13:45:07Z") == 1'796'083'200 + 13 * 3600 + 45 * 60 + 7);
+    for (const char* bad :
+         {"", "2026-12-01", "2026-12-01T00:00:00", "2026-12-01T00:00:00+01:00",
+          "2026-12-01T00:00:00.5Z", "2026-13-01T00:00:00Z", "2026-12-01 00:00:00Z",
+          "1969-12-31T23:59:59Z", "2026-12-0xT00:00:00Z"}) {
+        INFO(bad);
+        CHECK(utcSeconds(bad) == 0);
+    }
 }

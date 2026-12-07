@@ -79,6 +79,7 @@ struct Shop {
     juce::TemporaryFile scratch;
     juce::File folder = scratch.getFile();
     std::string skipped;
+    std::string buy; ///< PluginConfig::buyUrl
     std::unique_ptr<LicenseController> controller;
     std::unique_ptr<ActivationComponent> screens;
     std::vector<juce::String> opened;
@@ -111,6 +112,7 @@ struct Shop {
             b->fetch = std::make_unique<CdnFetch>(cdn);
             b->downloads = folder;
             b->skipped = skipped;
+            b->buy = buy;
             return b;
         });
         screens = std::make_unique<ActivationComponent>(*controller);
@@ -324,4 +326,66 @@ TEST_CASE("download screens: a download under way stays on screen, cancellable, 
     REQUIRE(waitFor([&] { return shop.phase() == Phase::Idle; }));
     REQUIRE(waitFor([&] { return shop.files().isEmpty(); }));
     REQUIRE(waitFor([&] { return visibleButtonTexts(*shop.screens).count("Cancel") == 0; }));
+}
+
+namespace {
+
+/// A trial offered 1.4.0 as the server answers a trial: no installer.
+void trialWithOffer(Shop& shop) {
+    shop.api.updatesBody =
+        R"({"code":"UPDATE_AVAILABLE","update":{"version":"1.4.0","notes":""},"newest":null,)"
+        R"("download_url":"https://portal.example.com/downloads?license=x"})";
+    shop.open();
+    shop.controller->startTrial("me@example.com");
+    REQUIRE(waitFor([&] { return shop.controller->view().update.has_value(); }));
+}
+
+} // namespace
+
+// The portal has nothing for a trial, so its update points at the seller, never at the portal.
+TEST_CASE("download screens: a trial's update is the seller's to sell", "[download]") {
+    Shop shop;
+    shop.buy = "https://shop.example.com/meridian";
+    trialWithOffer(shop);
+    REQUIRE(waitFor([&] { return visibleButtonTexts(*shop.screens).count("Buy to update") == 1; }));
+    CHECK(shows(*shop.screens, "Version 1.4.0 is available from the seller."));
+    CHECK(visibleButtonTexts(*shop.screens).count("Download 1.4.0") == 0);
+    CHECK(visibleButtonTexts(*shop.screens).count("Skip this version") == 1);
+    const auto line = afterglow::juce_adapter::updateLine(shop.controller->view());
+    CHECK(line.text == "Version 1.4.0 is available from the seller.");
+    CHECK(line.button == "Buy to update");
+    fitsAndSnapshot(*shop.screens, "update-trial");
+    button(*shop.screens, "Buy to update").onClick();
+    CHECK(shop.opened == std::vector<juce::String>{"https://shop.example.com/meridian"});
+}
+
+TEST_CASE("download screens: a trial's update without a buy link is words alone", "[download]") {
+    Shop shop;
+    trialWithOffer(shop);
+    REQUIRE(waitFor(
+        [&] { return shows(*shop.screens, "Version 1.4.0 is available from the seller."); }));
+    CHECK(visibleButtonTexts(*shop.screens).count("Download 1.4.0") == 0);
+    CHECK(visibleButtonTexts(*shop.screens).count("Buy to update") == 0);
+    CHECK(visibleButtonTexts(*shop.screens).count("Open download page") == 0);
+    CHECK(afterglow::juce_adapter::updateLine(shop.controller->view()).button.isEmpty());
+    CHECK(shop.opened.empty());
+}
+
+// A server that still names a trial's installer refuses its link: the same plain words.
+TEST_CASE("download screens: a trial's refused link says it is the seller's", "[download]") {
+    Shop shop;
+    shop.buy = "https://shop.example.com/meridian";
+    shop.api.linkRefusal = "TRIAL_NO_DOWNLOAD";
+    shop.open();
+    shop.controller->startTrial("me@example.com");
+    REQUIRE(
+        waitFor([&] { return visibleButtonTexts(*shop.screens).count("Download 1.4.0") == 1; }));
+    button(*shop.screens, "Download 1.4.0").onClick();
+    REQUIRE(waitFor([&] { return shop.phase() == Phase::Failed; }));
+    CHECK(shop.controller->view().download.failure == "TRIAL_NO_DOWNLOAD");
+    REQUIRE(waitFor([&] { return visibleButtonTexts(*shop.screens).count("Buy to update") == 1; }));
+    CHECK(shows(*shop.screens, "Version 1.4.0 is available from the seller."));
+    CHECK_FALSE(shows(*shop.screens, "didn't download"));
+    CHECK(visibleButtonTexts(*shop.screens).count("Open download page") == 0);
+    CHECK(shop.cdn->fetches == 0);
 }

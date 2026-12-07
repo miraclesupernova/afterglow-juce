@@ -13,14 +13,37 @@ namespace {
 constexpr std::int64_t kSaveMarkSeconds = 60 * 60;
 } // namespace
 
+void Licensing::keepPace(std::int64_t nowMs) {
+    const std::int64_t floor = paceFloor(pace_, ports_.clock.nowUnixSeconds(), nowMs);
+    if (floor > 0) {
+        highWater_ = std::max(highWater_, floor - skew_); // the mark is in server time
+    }
+}
+
+void Licensing::foldStamp() {
+    const auto stamp = ports_.storage.changedAtUnix();
+    if (!stamp || skewMeasured_) {
+        return; // a live answer measured this clock: the skew corrects it from then on
+    }
+    // As a mark it trips the guard only once this clock is kMaxStampSkewSeconds behind it.
+    highWater_ = std::max(highWater_, *stamp - kMaxStampSkewSeconds + kMaxClockSkewSeconds);
+}
+
 void Licensing::checkTime(std::int64_t nowMs, Outcome& out) {
+    keepPace(nowMs);
     const std::int64_t now = serverNow();
     if (checkClock(now, highWater_, detail::guardedIat(claims_)) == ClockCheck::RolledBack) {
+        // A mark that trips is saved at once (once), so the next launch on this clock is caught
+        // before any audio plays.
+        if (checkClock(now, highWater_, 0) == ClockCheck::RolledBack &&
+            checkClock(now, savedHighWater_, 0) == ClockCheck::Ok && !token_.empty()) {
+            persist(false);
+        }
         clockRolledBack(allowsNewSession(snapshot_), nowMs, out);
         return;
     }
     highWater_ = advanceHighWater(highWater_, now);
-    if (now - savedHighWaterAt_ >= kSaveMarkSeconds && !token_.empty()) {
+    if (highWater_ - savedHighWater_ >= kSaveMarkSeconds && !token_.empty()) {
         persist(false);
     }
     if (!claims_ || !detail::isValid(*claims_) || !allowsNewSession(snapshot_) ||

@@ -139,7 +139,46 @@ inline Answer unreachable(int status) {
     return a;
 }
 
-/// A 4xx: the error's code, from {"error":{"code":"..."}} when the body has one.
+/// "YYYY-MM-DDTHH:MM:SSZ" (RFC 3339 in UTC, whole seconds, as the API writes times) as Unix
+/// seconds, or 0 for anything else.
+inline std::int64_t utcSeconds(std::string_view s) noexcept {
+    if (s.size() != 20 || s[4] != '-' || s[7] != '-' || s[10] != 'T' || s[13] != ':' ||
+        s[16] != ':' || s[19] != 'Z') {
+        return 0;
+    }
+    std::int64_t f[6] = {};
+    const std::size_t at[6] = {0, 5, 8, 11, 14, 17};
+    const std::size_t len[6] = {4, 2, 2, 2, 2, 2};
+    for (int i = 0; i < 6; ++i) {
+        for (std::size_t k = 0; k < len[i]; ++k) {
+            const char c = s[at[i] + k];
+            if (c < '0' || c > '9') {
+                return 0;
+            }
+            f[i] = f[i] * 10 + (c - '0');
+        }
+    }
+    const std::int64_t y0 = f[0];
+    const std::int64_t m = f[1];
+    const std::int64_t d = f[2];
+    const std::int64_t h = f[3];
+    const std::int64_t mi = f[4];
+    const std::int64_t sec = f[5];
+    if (y0 < 1970 || m < 1 || m > 12 || d < 1 || d > 31 || h > 23 || mi > 59 || sec > 59) {
+        return 0;
+    }
+    // Days from the civil date (Howard Hinnant's algorithm), March-based years.
+    const std::int64_t y = m <= 2 ? y0 - 1 : y0;
+    const std::int64_t era = y / 400;
+    const std::int64_t yoe = y - era * 400;
+    const std::int64_t doy = (153 * (m > 2 ? m - 3 : m + 9) + 2) / 5 + d - 1;
+    const std::int64_t doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    const std::int64_t days = era * 146097 + doe - 719468;
+    return days * 86'400 + h * 3600 + mi * 60 + sec;
+}
+
+/// A 4xx: the error's code, from {"error":{"code":"..."}} when the body has one, and when it
+/// says when a limit resets (meta.resets_at), that too.
 inline Answer refused(const HttpResponse& r) {
     Answer a;
     a.kind = Answer::Kind::Refused;
@@ -148,6 +187,9 @@ inline Answer refused(const HttpResponse& r) {
             r.body.size() <= kMaxAnswerBytes ? detail::parseJson(r.body) : std::nullopt) {
         if (const auto* error = doc->member("error")) {
             a.errorCode = error->stringMember("code").value_or("");
+            if (const auto* meta = error->member("meta")) {
+                a.resetsAtUnix = utcSeconds(meta->stringMember("resets_at").value_or(""));
+            }
         }
     }
     return a;

@@ -36,8 +36,9 @@ std::int64_t nextScreenChange(const View& view, std::int64_t nowUnix);
 
 /// What the last update check offers, for the line under the details: "Version 1.4.0 is
 /// available." or "Version 2.0.0 is out; your licence's updates ended before it.", with the
-/// button's label beside it ("Download 1.4.0", "See upgrade"). Both empty when nothing is
-/// offered.
+/// button's label beside it ("Download 1.4.0", "See upgrade"). A trial's update, with no
+/// installer, is "Version 1.4.0 is available from the seller.", with "Buy to update" when the
+/// build has a buy link and no button otherwise. Both empty when nothing is offered.
 struct UpdateLine {
     juce::String text;
     juce::String button;

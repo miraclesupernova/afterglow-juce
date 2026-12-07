@@ -60,7 +60,8 @@
     X(OutcomeRevoked, "outcome.revoked", "This licence is suspended or revoked. Please contact the seller.") \
     X(OutcomeNotActivated, "outcome.not_activated", "This computer is no longer activated. Enter your serial again.") \
     X(OutcomeBorrowedSeatHeld, "outcome.borrowed_seat_held", "This computer holds a borrowed seat until the borrow ends; the seller can free it sooner.") \
-    X(OutcomeOfflineFileHoldsSeat, "outcome.offline_file_holds_seat", "This computer was activated with an offline licence file; only the seller can free its seat before the file ends.") \
+    X(OutcomeDeactivationLimit, "outcome.deactivation_limit", "You've used this month's deactivations for this licence. You can deactivate again next month, or the seller can deactivate it for you.") \
+    X(OutcomeOfflineFileHoldsSeat,"outcome.offline_file_holds_seat", "This computer was activated with an offline licence file; only the seller can free its seat before the file ends.") \
     X(OutcomeBorrowingNotAllowed, "outcome.borrowing_not_allowed", "This licence doesn't allow borrowing a seat to use offline.") \
     X(OutcomeRateLimited, "outcome.rate_limited", "Too many attempts. Wait a minute, then try again.") \
     X(OutcomeNoDeviceId, "outcome.no_device_id", "This computer's ID can't be read, so it can't be activated. Please contact the seller.") \
@@ -70,6 +71,7 @@
     X(OutcomeOther, "outcome.other", "Something went wrong ({code}). Please try again, or contact the seller.") \
     X(OutcomeNoCode, "outcome.no_code", "no code") \
     X(ResultBorrowedSeatHeldUntil, "result.borrowed_seat_held_until", "This computer holds a borrowed seat until {date_time}; the seller can free it sooner.") \
+    X(ResultDeactivationLimitUntil, "result.deactivation_limit_until", "You've used this month's deactivations for this licence. You can deactivate again from {date_time}, or the seller can deactivate it for you.") \
     X(ResultNoTrial, "result.no_trial", "No trial is available for this plugin.") \
     X(ResultStillExpired, "result.still_expired", "Checked with the licence server at {time}: it has still expired. After renewing, check again.") \
     X(ResultCheckedSeat, "result.checked_seat", "Checked with the licence server at {time}: your seat is renewed.") \
@@ -100,6 +102,8 @@
     X(DetailsLicence, "details.licence", "Licence {id}") \
     X(UpdateAvailable, "update.available", "Version {version} is available.") \
     X(UpdateDownload, "update.download", "Download {version}") \
+    X(UpdateFromSeller, "update.from_seller", "Version {version} is available from the seller.") \
+    X(UpdateBuy, "update.buy", "Buy to update") \
     X(UpdateNotCovered, "update.not_covered", "Version {version} is out; your licence's updates ended before it.") \
     X(UpdateSeeUpgrade, "update.see_upgrade", "See upgrade") \
     X(UpdateAsking, "update.asking", "Getting version {version}...") \

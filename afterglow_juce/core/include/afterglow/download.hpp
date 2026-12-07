@@ -41,8 +41,9 @@ bool installerShaped(const Installer& installer);
 std::string_view buildArch() noexcept;
 
 /// name made safe to save in the Downloads folder: its last path part, without characters
-/// macOS or Windows refuse or that would hide the file, at most 120 bytes of UTF-8. Empty
-/// when nothing usable is left ("..", "", only separators).
+/// macOS or Windows refuse or that would hide the file, without a leading "~" (a home folder
+/// to path code), at most 120 bytes of UTF-8. Empty when nothing usable is left ("..", "",
+/// only separators).
 std::string installerFileName(std::string_view name);
 
 /// The name to try when name is taken: "Meridian 1.4.0 (2).pkg" for n = 2, the number before

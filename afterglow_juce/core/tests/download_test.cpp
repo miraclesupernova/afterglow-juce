@@ -65,6 +65,12 @@ TEST_CASE("download: the saved name is the server's, made safe", "[download]") {
     CHECK(installerFileName("") == "");
     CHECK(installerFileName("/") == "");
     CHECK(installerFileName(".hidden.pkg") == "hidden.pkg");
+    // "~" leading a path is a home folder ("~root") to juce::File and to shells.
+    CHECK(installerFileName("~meridian.pkg") == "meridian.pkg");
+    CHECK(installerFileName("~root") == "root");
+    CHECK(installerFileName(". ~.~x.pkg") == "x.pkg");
+    CHECK(installerFileName("~") == "");
+    CHECK(installerFileName("Meridian~1.pkg") == "Meridian~1.pkg");
     CHECK(installerFileName("setup.exe. . ") == "setup.exe");
     CHECK(installerFileName("a<b>c:d\"e|f?g*h\x01.zip") == "abcdefgh.zip");
     CHECK(installerFileName("CON.exe") == "_CON.exe");
@@ -79,6 +85,32 @@ TEST_CASE("download: the saved name is the server's, made safe", "[download]") {
     CHECK(kept.size() <= 120);
     CHECK(kept.substr(kept.size() - 4) == ".pkg");
     CHECK(installerFileName(std::string(119, 'a') + "\xC3\xA9") == std::string(119, 'a'));
+}
+
+TEST_CASE("download: every name Windows reserves for a device gets a prefix", "[download]") {
+    CHECK(installerFileName("conin$.exe") == "_conin$.exe");
+    CHECK(installerFileName("CONOUT$") == "_CONOUT$");
+    CHECK(installerFileName("CONIN$X.exe") == "CONIN$X.exe");
+    // Windows reads a superscript one, two or three as the digit: COM¹ is COM1.
+    CHECK(installerFileName("COM\xC2\xB9.exe") == "_COM\xC2\xB9.exe");
+    CHECK(installerFileName("lpt\xC2\xB2") == "_lpt\xC2\xB2");
+    CHECK(installerFileName("LPT\xC2\xB3.pkg") == "_LPT\xC2\xB3.pkg");
+    CHECK(installerFileName("COM\xC2\xB9\xC2\xB9.exe") == "COM\xC2\xB9\xC2\xB9.exe");
+    CHECK(installerFileName("COM\xC2\xBC.exe") == "COM\xC2\xBC.exe"); // a quarter: not a digit
+    CHECK(installerFileName("LPT0.exe") == "_LPT0.exe");
+}
+
+// Windows drops a trailing space or dot from a name, so a name cut to end in one would be
+// saved under another name than the screen reports.
+TEST_CASE("download: a cut name never ends in a space or a dot", "[download]") {
+    for (const char* end : {" ", ".", " . "}) {
+        const std::string kept =
+            installerFileName(std::string(119, 'a') + end + std::string(60, 'b'));
+        INFO(kept);
+        CHECK(kept == std::string(119, 'a'));
+    }
+    const std::string withExtension = std::string(115, 'a') + " " + std::string(60, 'b') + ".pkg";
+    CHECK(installerFileName(withExtension) == std::string(115, 'a') + " .pkg");
 }
 
 TEST_CASE("download: a taken name gets a number before its extension", "[download]") {

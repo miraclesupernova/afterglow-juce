@@ -151,3 +151,62 @@ TEST_CASE("offline: a request leaves the licence in hand, and survives its saves
     CHECK(stored->licenseId == (*f)->licenseId());
     CHECK_FALSE(stored->offlineRequest.empty());
 }
+
+TEST_CASE("offline: a year's file outlives an afternoon online", "[offline]") {
+    AirGapped t;
+    const auto file = t.w.api.offlineLicenseFile("SERIAL-1", t.request(), 365 * kDay);
+    REQUIRE((*t.f)->importLicenseFile(file, t.w.ms).kind == Outcome::Kind::Ok);
+    const auto fileExp = (*t.f)->claims()->exp;
+    const auto fileToken = decodeLicenseCache(*t.m.file->blob)->token;
+
+    t.w.api.down = false; // the studio PC is on the network for one afternoon
+    t.w.run(*t.f, kDay + kHour, 10 * kMinute);
+    REQUIRE(t.w.api.calls("/validate") > 0);
+    CHECK((*t.f)->claims()->exp == fileExp);
+    CHECK((*t.f)->claims()->offline);
+    CHECK(decodeLicenseCache(*t.m.file->blob)->token == fileToken);
+    // The answer's decision moves the schedule on: no call every tick.
+    const auto calls = t.w.api.calls("/validate");
+    t.w.run(*t.f, 6 * kHour, 10 * kMinute);
+    CHECK(t.w.api.calls("/validate") == calls);
+
+    t.w.api.down = true; // and off the network for good
+    t.w.run(*t.f, 30 * kDay, kHour);
+    CHECK(t.f->state() == S::Licensed); // 30 days into a one-year file
+    auto relaunched = t.m.format();
+    (*relaunched)->load(t.w.ms);
+    CHECK(relaunched->state() == S::Licensed);
+}
+
+TEST_CASE("offline: a denial online replaces the file's token", "[offline]") {
+    AirGapped t;
+    const auto file = t.w.api.offlineLicenseFile("SERIAL-1", t.request(), 365 * kDay);
+    REQUIRE((*t.f)->importLicenseFile(file, t.w.ms).kind == Outcome::Kind::Ok);
+    t.w.api.license((*t.f)->licenseId()).code = "REVOKED"; // refunded
+    t.w.api.down = false;
+    const Outcome out = (*t.f)->check(t.w.ms);
+    CHECK(out.code == "REVOKED");
+    CHECK(t.f->state() == S::Revoked);
+    CHECK_FALSE((*t.f)->claims()->offline);
+    t.w.api.down = true;
+    auto relaunched = t.m.format();
+    (*relaunched)->load(t.w.ms);
+    CHECK(relaunched->state() == S::Revoked); // the file's year is gone with it
+}
+
+TEST_CASE("offline: an imported file's end is judged on this machine's own clock", "[offline]") {
+    AirGapped t;
+    t.m.clock.advance(-20 * kHour); // the studio PC runs 20 hours behind the server
+    const auto file = t.w.api.offlineLicenseFile("SERIAL-1", t.request(), kThirtyDays);
+    REQUIRE((*t.f)->importLicenseFile(file, t.w.ms).kind == Outcome::Kind::Ok);
+    const auto exp = (*t.f)->claims()->exp;
+    // No skew is measured from a file: its machine never reached the server, so the server's
+    // clock passing the end means nothing here until this machine's does.
+    while (t.w.server.nowUnixSeconds() < exp + kHour) {
+        t.w.pass(kHour);
+        (*t.f)->tick(t.w.ms);
+    }
+    CHECK(t.f->state() == S::Licensed);
+    t.w.run(*t.f, 20 * kHour, kHour);
+    CHECK(t.f->state() == S::Expired);
+}

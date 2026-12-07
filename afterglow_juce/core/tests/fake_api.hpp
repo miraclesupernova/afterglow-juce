@@ -33,6 +33,8 @@ struct FakeLicense {
     std::int64_t leaseSeconds = 900;
     bool borrowing = true; ///< The policy allows borrowing (max_borrow_seconds > 0).
     bool trial = false;
+    /// Deactivations the customer has left this month (the policy's cap); -1: no cap.
+    int deactivationsLeft = -1;
     std::int64_t expiresAt = 0;    ///< 0: never.
     std::string ent;               ///< Entitlement codes, sorted, space-separated (valid only).
     std::int64_t updatesUntil = 0; ///< Coverage, Unix seconds; 0: none (valid only).
@@ -94,6 +96,8 @@ class FakeApi : public Transport {
     /// What POST .../downloads/{id}/link answers a device holding a seat, proved by the
     /// Afterglow-Device-Credential header (anything else: 403 NO_SEAT).
     std::string linkBody;
+    /// A code the link answers 403 with even for a seat (TRIAL_NO_DOWNLOAD); none when empty.
+    std::string linkRefusal;
 
     /// What POST /v1/client/device_grants answers next: the grant's seconds and interval.
     std::int64_t grantSeconds = 900;

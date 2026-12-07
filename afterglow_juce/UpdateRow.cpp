@@ -23,6 +23,13 @@ const UpdateOffer* shownOffer(const View& v) {
     return offer->version == v.skippedVersion && !downloading ? nullptr : offer;
 }
 
+bool fromSellerOnly(const View& v, const UpdateOffer& offer) {
+    const DownloadView& d = v.download;
+    const bool refused = d.version == offer.version && d.phase == DownloadView::Phase::Failed &&
+                         d.failure == kTrialNoDownload;
+    return refused || (!offer.installer && v.claims && v.claims->trial);
+}
+
 UpdateRow::UpdateRow(juce::Component& parent, LicenseController& controller)
     : controller_(controller) {
     line_.setJustificationType(juce::Justification::centredLeft);
@@ -45,6 +52,11 @@ void UpdateRow::clicked(Do what) {
     case Do::OpenPage:
         if (openPage && !page_.empty()) {
             openPage(juce::String(page_));
+        }
+        break;
+    case Do::OpenBuy:
+        if (openPage && !buy_.empty()) {
+            openPage(juce::String(buy_));
         }
         break;
     case Do::Reveal:
@@ -107,6 +119,16 @@ void UpdateRow::showOffer(const View& v, const UpdateOffer& offer, const ScreenT
                                  {"folder", d.file.getParentDirectory().getFileName()},
                                  {"file", d.file.getFileName()}}),
             Do::Reveal, t(Msg::UpdateShowFile), Do::Nothing, {});
+    } else if (fromSellerOnly(v, offer)) {
+        // A trial gets no installer, and the portal has nothing for it: the seller's page
+        // when the build names one, else the words alone.
+        buy_ = v.buyLink();
+        const juce::String words = t(Msg::UpdateFromSeller, {{"version", version}});
+        if (buy_.empty()) {
+            set(words, Do::Skip, skip, Do::Nothing, {});
+        } else {
+            set(words, Do::OpenBuy, t(Msg::UpdateBuy), Do::Skip, skip);
+        }
     } else if (ours && d.phase == DownloadView::Phase::Failed) {
         const bool unsaved = d.failure == UpdateDownload::kNotSaved;
         set(unsaved

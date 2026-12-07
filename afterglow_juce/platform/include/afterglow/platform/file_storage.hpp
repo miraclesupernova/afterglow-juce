@@ -33,6 +33,13 @@ class FileStorage final : public Storage {
     StoredBlob read() override;
     bool write(const std::string& blob) override;
     bool remove() override;
+#ifndef _WIN32
+    /// The licence file's change time (st_ctime), which only the system clock sets: a process
+    /// cannot set it back, as it can the modification time. Windows gives none yet: there the
+    /// file's owner can set its counterpart, and whether a clock tool for one process fakes it
+    /// is not known.
+    std::optional<std::int64_t> changedAtUnix() override;
+#endif
 
   private:
     std::string directory_;

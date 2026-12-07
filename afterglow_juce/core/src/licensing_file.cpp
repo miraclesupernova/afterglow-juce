@@ -52,6 +52,8 @@ Outcome Licensing::load(std::int64_t nowMs) {
         return out;
     }
     adopt(*file);
+    foldStamp();
+    keepPace(nowMs); // the monotonic reference starts here
     out.kind = Outcome::Kind::Ok;
     if (released_) {
         apply(EventKind::LeaseRenewFailed, nowMs, out); // a seat given back: none until lease()
@@ -140,6 +142,7 @@ void Licensing::sync(std::int64_t nowMs, Outcome& out) {
         }
         return;
     }
+    foldStamp(); // the stamp of whichever format wrote it last
     const auto file = decodeLicenseCache(blob.blob);
     if (!usable(file)) {
         return;
@@ -214,7 +217,8 @@ bool Licensing::persist(bool newSeat) {
     }
     ports_.lock.release();
     if (ok) {
-        savedHighWaterAt_ = serverNow();
+        savedHighWater_ = highWater_; // what the file now holds
+        foldStamp();                  // the system stamped this write with its own clock
     }
     return ok;
 }

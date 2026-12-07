@@ -112,4 +112,15 @@ bool FileStorage::remove() {
     return ::unlink(file_.c_str()) == 0 || errno == ENOENT;
 }
 
+std::optional<std::int64_t> FileStorage::changedAtUnix() {
+    struct stat st{};
+    if (::lstat(file_.c_str(), &st) != 0 || !S_ISREG(st.st_mode)) {
+        return std::nullopt; // missing, or not ours to trust (read() refuses it too)
+    }
+    // The change time, not the modification time: utimes() sets the latter to any date, and
+    // even then stamps the former with the system clock. The rename that made this file
+    // stamped it, so it is when the licence was last written.
+    return static_cast<std::int64_t>(st.st_ctime);
+}
+
 } // namespace afterglow::platform

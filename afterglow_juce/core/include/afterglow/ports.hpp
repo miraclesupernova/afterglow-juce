@@ -62,6 +62,12 @@ class Storage {
     virtual bool write(const std::string& blob) = 0;
     /// Deletes the stored blob. Returns false on failure.
     virtual bool remove() = 0;
+    /// When the stored blob was last written, as the operating system stamped it with its own
+    /// clock (on POSIX the file's change time, which no call but the system clock sets), Unix
+    /// seconds; nothing when there is none or the platform gives no such stamp. The clock
+    /// guard (clock_guard.hpp) compares it with the Clock port, which a tool can fake for one
+    /// process. The default gives none. Must not throw.
+    virtual std::optional<std::int64_t> changedAtUnix() { return std::nullopt; }
 };
 
 /// Supplies wall-clock time so expiry and grace logic are testable.

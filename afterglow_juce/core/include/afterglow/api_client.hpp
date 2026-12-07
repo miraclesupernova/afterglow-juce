@@ -75,7 +75,10 @@ struct Answer {
     Claims claims;                 ///< When Token: its verified claims.
     std::string credential;        ///< A valid activation's or trial's device credential.
     std::string errorCode;         ///< When Refused: the API error code, if it sent one.
-    std::int64_t interval = 0;     ///< When Waiting: seconds until the next poll.
+    /// When Refused for a limit that resets (DEACTIVATION_LIMIT): when, Unix seconds; 0 if the
+    /// answer did not say.
+    std::int64_t resetsAtUnix = 0;
+    std::int64_t interval = 0; ///< When Waiting: seconds until the next poll.
 };
 
 /// Activation by account: what the plugin shows while the customer approves.

@@ -62,7 +62,88 @@ bool waitUntil(const std::function<bool()>& done) {
     return done();
 }
 
+DownloadLink linkNamed(const std::string& fileName) {
+    DownloadLink l = link();
+    l.installer.fileName = fileName;
+    return l;
+}
+
+/// Serves the body in two halves, running between (another writer, say) after the first.
+class TwoHalves final : public InstallerFetch {
+  public:
+    std::function<void()> between;
+    int fetch(const std::string&, const JuceTransport::Sink& sink) override {
+        const auto* b = reinterpret_cast<const std::uint8_t*>(kBody.data());
+        const std::size_t half = kBody.size() / 2;
+        if (!sink(b, half)) {
+            return 0;
+        }
+        if (between) {
+            between();
+        }
+        return sink(b + half, kBody.size() - half) ? 200 : 0;
+    }
+    void cancel() override {}
+    void reset() override {}
+};
+
+/// Downloads link into folder and waits for the end.
+DownloadView downloaded(const juce::File& folder, const DownloadLink& l,
+                        std::unique_ptr<TwoHalves> fetch = std::make_unique<TwoHalves>()) {
+    UpdateDownload d([] {});
+    d.attach(std::move(fetch), folder);
+    REQUIRE(d.begin("1.4.0"));
+    d.start(l);
+    REQUIRE(waitUntil([&] { return !d.state().active(); }));
+    return d.state();
+}
+
+juce::StringArray names(const juce::File& folder) {
+    juce::StringArray out;
+    for (const auto& f : folder.findChildFiles(juce::File::findFiles, false, "*")) {
+        out.add(f.getFileName());
+    }
+    out.sort(false);
+    return out;
+}
+
 } // namespace
+
+TEST_CASE("update download: a file is named in its folder, never by a path", "[download]") {
+    juce::TemporaryFile scratch;
+    const juce::File folder = scratch.getFile();
+    using afterglow::juce_adapter::fileIn;
+    CHECK(fileIn(folder, "Meridian 1.4.0.pkg") == folder.getChildFile("Meridian 1.4.0.pkg"));
+    // To juce::File::getChildFile a leading "~" is a home folder on macOS and Linux.
+    CHECK(fileIn(folder, "~root").getParentDirectory() == folder);
+    CHECK(fileIn(folder, "~root").getFileName() == "~root");
+    CHECK(fileIn(folder, "~").getParentDirectory() == folder);
+    for (const char* refused : {"", ".", "..", "a/b", "a\\b", "/etc/passwd"}) {
+        INFO(refused);
+        CHECK(fileIn(folder, refused) == juce::File());
+    }
+    CHECK(fileIn(juce::File(), "Meridian 1.4.0.pkg") == juce::File());
+}
+
+TEST_CASE("update download: a name starting with a tilde stays in the folder", "[download]") {
+    juce::TemporaryFile scratchFolder;
+    juce::TemporaryFile scratchCwd;
+    const juce::File folder = scratchFolder.getFile();
+    const juce::File cwd = scratchCwd.getFile();
+    REQUIRE(folder.createDirectory());
+    REQUIRE(cwd.createDirectory());
+    const juce::File before = juce::File::getCurrentWorkingDirectory();
+    REQUIRE(cwd.setAsCurrentWorkingDirectory()); // a host's: "/" or the home folder
+    const DownloadView v = downloaded(folder, linkNamed("~meridian.pkg"));
+    REQUIRE(before.setAsCurrentWorkingDirectory());
+    INFO("saved as " << v.file.getFullPathName());
+    CHECK(v.phase == DownloadView::Phase::Saved);
+    CHECK(v.file.getParentDirectory() == folder);
+    CHECK(names(folder) == juce::StringArray{v.file.getFileName()});
+    CHECK(cwd.findChildFiles(juce::File::findFilesAndDirectories, true, "*").isEmpty());
+    folder.deleteRecursively();
+    cwd.deleteRecursively();
+}
 
 TEST_CASE("update download: a cancel after the last byte still wins over the next download",
           "[download]") {
@@ -102,4 +183,61 @@ TEST_CASE("update download: installers go to Downloads, else the desktop, else a
     REQUIRE(downloads.createDirectory());
     CHECK(afterglow::juce_adapter::installerFolder(home, desktop) == downloads);
     home.deleteRecursively();
+}
+
+// Two formats of one plugin downloading at once each write a part file of their own: a part
+// file already there is never opened, and its bytes are never kept as this download's.
+TEST_CASE("update download: a part file already there is another download's", "[download]") {
+    juce::TemporaryFile scratch;
+    const juce::File folder = scratch.getFile();
+    REQUIRE(folder.createDirectory());
+    const juce::File theirs = folder.getChildFile("Meridian 1.4.0.pkg.part");
+    REQUIRE(theirs.replaceWithText("another format's download"));
+    auto fetch = std::make_unique<TwoHalves>();
+    juce::StringArray during;
+    fetch->between = [&] { during = names(folder); };
+    const DownloadView v = downloaded(folder, link(), std::move(fetch));
+    CHECK(during == juce::StringArray{"Meridian 1.4.0.pkg (2).part", "Meridian 1.4.0.pkg.part"});
+    CHECK(v.phase == DownloadView::Phase::Saved);
+    CHECK(v.file.loadFileAsString().toStdString() == kBody);
+    CHECK(theirs.loadFileAsString() == "another format's download");
+}
+
+// The hash is of the bytes received, so a part file that another program wrote to meanwhile
+// would pass it: what is on disk is checked too.
+TEST_CASE("update download: a part file another program wrote to is not kept", "[download]") {
+    juce::TemporaryFile scratch;
+    const juce::File folder = scratch.getFile();
+    REQUIRE(folder.createDirectory());
+    auto fetch = std::make_unique<TwoHalves>();
+    fetch->between = [&folder] {
+        juce::FileOutputStream other(folder.getChildFile("Meridian 1.4.0.pkg.part"));
+        REQUIRE(other.openedOk()); // JUCE opens a file that is there and appends
+        other.write(kBody.data(), kBody.size());
+    };
+    const DownloadView v = downloaded(folder, link(), std::move(fetch));
+    CHECK(v.phase == DownloadView::Phase::Failed);
+    CHECK(v.failure == UpdateDownload::kCorrupt);
+    CHECK(names(folder).isEmpty());
+}
+
+// "Never replace a file already there" holds for a link the customer keeps under the
+// installer's name, even one to nothing: juce::File::exists() follows it, and moveFileTo()
+// deletes what is at the target first.
+TEST_CASE("update download: a link already under the installer's name is never replaced",
+          "[download]") {
+    juce::TemporaryFile scratch;
+    const juce::File folder = scratch.getFile();
+    REQUIRE(folder.createDirectory());
+    const juce::File taken = folder.getChildFile("Meridian 1.4.0.pkg");
+    if (!juce::File::createSymbolicLink(taken, folder.getFullPathName() + "/nowhere", false)) {
+        SKIP("this account can't make links");
+    }
+    REQUIRE(taken.isSymbolicLink());
+    const DownloadView v = downloaded(folder, link());
+    CHECK(v.phase == DownloadView::Phase::Saved);
+    CHECK(taken.isSymbolicLink());
+    CHECK(v.file.getFileName() == "Meridian 1.4.0 (2).pkg");
+    CHECK(v.file.loadFileAsString().toStdString() == kBody);
+    folder.deleteRecursively();
 }

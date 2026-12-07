@@ -47,13 +47,26 @@ bool reservedOnWindows(std::string_view name) {
     }
     std::transform(stem.begin(), stem.end(), stem.begin(),
                    [](char c) { return c >= 'a' && c <= 'z' ? static_cast<char>(c - 32) : c; });
-    static constexpr std::array<const char*, 4> kPlain = {"CON", "PRN", "AUX", "NUL"};
+    static constexpr std::array<const char*, 6> kPlain = {"CON", "PRN",    "AUX",
+                                                          "NUL", "CONIN$", "CONOUT$"};
     if (std::find_if(kPlain.begin(), kPlain.end(), [&](const char* r) { return stem == r; }) !=
         kPlain.end()) {
         return true;
     }
-    return stem.size() == 4 && (stem.compare(0, 3, "COM") == 0 || stem.compare(0, 3, "LPT") == 0) &&
-           stem[3] >= '0' && stem[3] <= '9';
+    if (stem.size() < 4 || (stem.compare(0, 3, "COM") != 0 && stem.compare(0, 3, "LPT") != 0)) {
+        return false;
+    }
+    // A digit, or a superscript one, two or three, which Windows reads as that digit.
+    const std::string_view n = std::string_view(stem).substr(3);
+    return (n.size() == 1 && n[0] >= '0' && n[0] <= '9') || n == "\xC2\xB9" || n == "\xC2\xB2" ||
+           n == "\xC2\xB3";
+}
+
+/// name without its trailing dots and spaces, which Windows drops from a file's name: the
+/// name the screen reports must be the one on disk.
+void trimEnd(std::string& name) {
+    const std::size_t last = name.find_last_not_of(". ");
+    name.erase(last == std::string::npos ? 0 : last + 1);
 }
 
 bool hexShaped(std::string_view h) {
@@ -118,17 +131,19 @@ std::string installerFileName(std::string_view name) {
     if (!utf8::valid(out)) {
         return {};
     }
-    // A leading dot hides the file; Windows drops trailing dots and spaces.
-    const std::size_t first = out.find_first_not_of(". ");
-    const std::size_t last = out.find_last_not_of(". ");
+    // A leading dot hides the file, and path code on macOS and Linux (juce::File's among it)
+    // reads a leading "~" as a home folder; Windows drops trailing dots and spaces.
+    const std::size_t first = out.find_first_not_of(". ~");
     if (first == std::string::npos) {
         return {};
     }
-    out = out.substr(first, last - first + 1);
+    out.erase(0, first);
+    trimEnd(out);
     if (out.size() > kMaxNameBytes) {
         const std::size_t ext = extensionAt(out);
         const std::string tail = out.substr(ext);
         out = std::string(utf8::cut(out.substr(0, ext), kMaxNameBytes - tail.size())) + tail;
+        trimEnd(out); // the cut can end on one
     }
     if (reservedOnWindows(out)) {
         out = "_" + out;
