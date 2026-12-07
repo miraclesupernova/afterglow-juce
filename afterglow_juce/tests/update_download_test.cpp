@@ -204,21 +204,31 @@ TEST_CASE("update download: a part file already there is another download's", "[
 }
 
 // The hash is of the bytes received, so a part file that another program wrote to meanwhile
-// would pass it: what is on disk is checked too.
+// would pass it: what is on disk is checked too. On Windows the part file is open for reading
+// only by others, so no other program can write to it at all and the download is kept.
 TEST_CASE("update download: a part file another program wrote to is not kept", "[download]") {
     juce::TemporaryFile scratch;
     const juce::File folder = scratch.getFile();
     REQUIRE(folder.createDirectory());
     auto fetch = std::make_unique<TwoHalves>();
-    fetch->between = [&folder] {
+    bool otherWrote = false; // set on the download's thread: no REQUIRE there, it would hang
+    fetch->between = [&folder, &otherWrote] {
         juce::FileOutputStream other(folder.getChildFile("Meridian 1.4.0.pkg.part"));
-        REQUIRE(other.openedOk()); // JUCE opens a file that is there and appends
-        other.write(kBody.data(), kBody.size());
+        if (other.openedOk()) { // JUCE opens a file that is there and appends
+            otherWrote = other.write(kBody.data(), kBody.size());
+        }
     };
     const DownloadView v = downloaded(folder, link(), std::move(fetch));
+#if JUCE_WINDOWS
+    CHECK_FALSE(otherWrote);
+    CHECK(v.phase == DownloadView::Phase::Saved);
+    CHECK(v.file.loadFileAsString().toStdString() == kBody);
+#else
+    CHECK(otherWrote);
     CHECK(v.phase == DownloadView::Phase::Failed);
     CHECK(v.failure == UpdateDownload::kCorrupt);
     CHECK(names(folder).isEmpty());
+#endif
 }
 
 // "Never replace a file already there" holds for a link the customer keeps under the
