@@ -64,7 +64,7 @@ if(AFTERGLOW_BUILD_TESTS)
     # replace_test.cpp tests the Windows write's portable half (src/replace.hpp) on every system.
     target_include_directories(afterglow_platform_tests PRIVATE src)
     include(FetchContent)
-    FetchContent_GetProperties(Catch2) # fetched by afterglow-core/tests
+    FetchContent_GetProperties(Catch2) # fetched by afterglow_juce/core/tests
     list(APPEND CMAKE_MODULE_PATH ${catch2_SOURCE_DIR}/extras)
     include(Catch)
     catch_discover_tests(afterglow_platform_tests PROPERTIES TIMEOUT 60)

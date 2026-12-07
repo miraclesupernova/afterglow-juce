@@ -1,9 +1,10 @@
 name: CI
 
 # On every push to main and every pull request, on Linux, macOS and Windows (MSVC): the core
-# and platform tests on their own, as a plugin that adds the SDK builds them, then the JUCE
-# module's tests and the demo plugin, which fetch JUCE: once for each JUCE release the SDK pins
-# (cmake/AfterglowJuce.cmake), the oldest and newest of each major version. Visual Studio's
+# and platform tests on their own, then the JUCE module's tests and the demo plugin, which fetch
+# JUCE: once for each JUCE release the SDK pins (cmake/AfterglowJuce.cmake), the oldest and
+# newest of each major version. The demo is also built from its Projucer project, as a vendor
+# on Projucer builds, and on Windows with the static runtime (/MT). Visual Studio's
 # generator builds every configuration in one folder, so the build and ctest name Debug (the
 # others ignore it).
 on:
@@ -66,3 +67,95 @@ jobs:
           else
             ctest --preset dev --timeout 300
           fi
+
+  projucer:
+    # The demo from demo/AfterglowDemo.jucer: Projucer, built from the newest pinned JUCE (each
+    # major version has its own module list), writes the IDE projects, and the IDE builds them.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            projucer: build/projucer/extras/Projucer/Projucer_artefacts/Release/Projucer
+            system: linux
+          - os: macos-latest
+            projucer: build/projucer/extras/Projucer/Projucer_artefacts/Release/Projucer.app/Contents/MacOS/Projucer
+            system: osx
+          - os: windows-latest
+            projucer: build/projucer/extras/Projucer/Projucer_artefacts/Release/Projucer.exe
+            system: windows
+    name: projucer (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: JUCE's Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb \
+            libasound2-dev libjack-jackd2-dev ladspa-sdk libcurl4-openssl-dev \
+            libfreetype-dev libfontconfig1-dev \
+            libx11-dev libxcomposite-dev libxcursor-dev libxext-dev libxinerama-dev libxrandr-dev libxrender-dev libxi-dev \
+            libglu1-mesa-dev mesa-common-dev libegl-dev
+      # Configuring fetches the pinned JUCE (checked against its SHA-256) into build/dev.
+      - run: cmake --preset dev
+      - name: Projucer
+        run: |
+          cmake -S build/dev/_deps/juce-src -B build/projucer -DJUCE_BUILD_EXTRAS=ON -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/projucer --target Projucer --config Release --parallel 4
+      - name: The IDE projects
+        run: |
+          run() { if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a "$@"; else "$@"; fi; }
+          # Projucer is a native program: on Windows it needs C:\..., not Git Bash's /c/...
+          root=$(pwd -W 2>/dev/null || pwd)
+          run "${{ matrix.projucer }}" --set-global-search-path ${{ matrix.system }} defaultJuceModulePath \
+            "$root/build/dev/_deps/juce-src/modules"
+          run "${{ matrix.projucer }}" --resave demo/AfterglowDemo.jucer
+          # The committed project is as Projucer writes it: a hand edit, or a JUCE that adds
+          # settings, shows here as a diff to resave and commit.
+          git diff --ignore-cr-at-eol --exit-code -- demo/AfterglowDemo.jucer
+      - name: Build
+        run: |
+          case "$RUNNER_OS" in
+          Linux) make -C demo/Builds/LinuxMakefile CONFIG=Release -j4 ;;
+          macOS) xcodebuild -project demo/Builds/MacOSX/AfterglowDemoProjucer.xcodeproj \
+                   -scheme "AfterglowDemoProjucer - All" -configuration Release -quiet build ;;
+          Windows)
+            # vswhere prints a Windows path with a CRLF ending.
+            msbuild=$("/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe" -latest \
+              -requires Microsoft.Component.MSBuild -find 'MSBuild/**/Bin/MSBuild.exe' | head -1 | tr -d '\r')
+            "$(cygpath -u "$msbuild")" demo/Builds/VisualStudio2026/AfterglowDemoProjucer.sln \
+              -p:Configuration=Release -p:Platform=x64 -m ;;
+          esac
+
+  static-runtime:
+    # The static C++ runtime (/MT), which many vendors ship with so their plugin needs no Visual
+    # C++ redistributable: the module's tests and the demo, every target built against it.
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: cmake --preset dev "-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded$<$<CONFIG:Debug>:Debug>"
+        shell: bash
+      - run: cmake --build --preset dev --parallel 4
+      - name: The static runtime took
+        # A DLL runtime (VCRUNTIME140, MSVCP140, ucrtbase) among the test program's imports would
+        # mean something overrode /MT, and the build tested the default instead.
+        shell: pwsh
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
+          $dumpbin = Get-ChildItem "$vs\VC\Tools\MSVC" -Recurse -Filter dumpbin.exe |
+            Where-Object FullName -like '*\Hostx64\x64\*' | Select-Object -First 1
+          $exe = Get-ChildItem build/dev -Recurse -Filter afterglow_juce_tests.exe | Select-Object -First 1
+          $imports = & $dumpbin.FullName /nologo /dependents $exe.FullName
+          $imports
+          if ($imports -match '(?i)vcruntime|msvcp|ucrtbase') { exit 1 }
+      - run: ctest --preset dev --timeout 300

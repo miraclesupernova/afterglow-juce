@@ -5,6 +5,10 @@
 add_library(afterglow_monocypher STATIC monocypher.c monocypher-ed25519.c)
 add_library(afterglow::monocypher ALIAS afterglow_monocypher)
 target_include_directories(afterglow_monocypher PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+# The header alone (the test fakes sign tokens; in the module's tests the module compiles it).
+add_library(afterglow_monocypher_headers INTERFACE)
+add_library(afterglow::monocypher_headers ALIAS afterglow_monocypher_headers)
+target_include_directories(afterglow_monocypher_headers INTERFACE ${CMAKE_CURRENT_SOURCE_DIR})
 set_target_properties(afterglow_monocypher PROPERTIES
     C_STANDARD 99
     POSITION_INDEPENDENT_CODE ON

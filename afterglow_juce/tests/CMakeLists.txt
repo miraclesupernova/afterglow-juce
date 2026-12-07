@@ -16,7 +16,7 @@ target_link_libraries(afterglow_juce_tests PRIVATE
     afterglow_juce afterglow_test_fakes juce::juce_gui_basics Catch2::Catch2
     juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
 include(FetchContent)
-FetchContent_GetProperties(Catch2) # fetched by afterglow-core/tests
+FetchContent_GetProperties(Catch2) # fetched by afterglow_juce/core/tests
 list(APPEND CMAKE_MODULE_PATH ${catch2_SOURCE_DIR}/extras)
 include(Catch)
 catch_discover_tests(afterglow_juce_tests PROPERTIES TIMEOUT 60)

@@ -1,15 +1,21 @@
 # Afterglow JUCE SDK: top-level build.
 #
-# afterglow-core and afterglow-platform (no JUCE) always; with AFTERGLOW_BUILD_JUCE, JUCE is
-# fetched and the afterglow_juce module's tests and the demo plugin are built too.
+# The SDK is the afterglow_juce module folder, which a plugin adds with juce_add_module (or
+# Projucer) and which compiles everything it needs. This build is for the SDK itself: the core
+# and the platform adapters as libraries (no JUCE), their tests, and with AFTERGLOW_BUILD_JUCE,
+# JUCE, the module's tests and the demo plugin.
 cmake_minimum_required(VERSION 3.24)
-project(afterglow_sdk VERSION 0.2.0 LANGUAGES C CXX)
+project(afterglow_sdk VERSION 0.3.0 LANGUAGES C CXX)
 
-# Tests and -Werror default on only when this is the top-level project, so a plugin that
-# pulls the SDK in with FetchContent does not build our tests or break on a new warning.
-option(AFTERGLOW_BUILD_TESTS "Build afterglow-core unit tests" ${PROJECT_IS_TOP_LEVEL})
+# Pulled into a plugin's build (FetchContent, add_subdirectory): there is nothing to build here,
+# only the module folder to add.
+if(NOT PROJECT_IS_TOP_LEVEL)
+    return()
+endif()
+
+option(AFTERGLOW_BUILD_TESTS "Build the SDK's tests" ON)
 option(AFTERGLOW_BUILD_JUCE "Fetch JUCE; build the afterglow_juce tests and the demo plugin" OFF)
-option(AFTERGLOW_WARNINGS_AS_ERRORS "Treat warnings as errors in SDK code" ${PROJECT_IS_TOP_LEVEL})
+option(AFTERGLOW_WARNINGS_AS_ERRORS "Treat warnings as errors in SDK code" ON)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -31,16 +37,20 @@ else()
                            $<$<BOOL:${AFTERGLOW_WARNINGS_AS_ERRORS}>:-Werror>)
 endif()
 
-add_subdirectory(third_party/monocypher)
+add_subdirectory(afterglow_juce/third_party/monocypher)
 
-add_subdirectory(afterglow-core)
+add_subdirectory(afterglow_juce/core)
 
 if(AFTERGLOW_BUILD_TESTS)
     enable_testing()
-    add_subdirectory(afterglow-core/tests)
+    add_subdirectory(afterglow_juce/core/tests)
+    # The module folder is the whole SDK: nothing in it may reach outside it.
+    add_test(NAME afterglow_juce_self_contained
+        COMMAND ${CMAKE_COMMAND} -DMODULE_DIR=${PROJECT_SOURCE_DIR}/afterglow_juce
+                -P ${PROJECT_SOURCE_DIR}/afterglow_juce/tests/self_contained.cmake)
 endif()
 
-add_subdirectory(afterglow-platform)
+add_subdirectory(afterglow_juce/platform)
 
 
 if(AFTERGLOW_BUILD_JUCE)
@@ -52,7 +62,6 @@ if(AFTERGLOW_BUILD_JUCE)
     include(cmake/AfterglowJuce.cmake)
 
     juce_add_module(${PROJECT_SOURCE_DIR}/afterglow_juce)
-    target_link_libraries(afterglow_juce INTERFACE afterglow::platform)
 
     if(AFTERGLOW_BUILD_TESTS)
         add_subdirectory(${PROJECT_SOURCE_DIR}/afterglow_juce/tests ${CMAKE_BINARY_DIR}/afterglow_juce_tests)

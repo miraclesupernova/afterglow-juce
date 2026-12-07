@@ -25,9 +25,14 @@ add_library(afterglow_core STATIC
     src/coverage.cpp
 )
 add_library(afterglow::core ALIAS afterglow_core)
-target_include_directories(afterglow_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
-target_compile_features(afterglow_core PUBLIC cxx_std_17)
-target_link_libraries(afterglow_core PRIVATE afterglow::warnings afterglow::monocypher)
+# The headers alone, for code that is linked with the core some other way: the test fakes and
+# the test hooks, in a plugin whose afterglow_juce module compiles the core.
+add_library(afterglow_core_headers INTERFACE)
+add_library(afterglow::core_headers ALIAS afterglow_core_headers)
+target_include_directories(afterglow_core_headers INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+target_compile_features(afterglow_core_headers INTERFACE cxx_std_17)
+target_link_libraries(afterglow_core PUBLIC afterglow::core_headers
+    PRIVATE afterglow::warnings afterglow::monocypher)
 # Plugins are shared libraries: the static core must be position-independent. Hidden
 # visibility keeps two vendors' plugins (on different SDK versions) in one DAW process from
 # interposing each other's afterglow:: symbols.

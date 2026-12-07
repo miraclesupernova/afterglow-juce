@@ -76,8 +76,10 @@ function(afterglow_werror target)
         return()
     endif()
     target_include_directories(${target} SYSTEM PRIVATE ${JUCE_MODULES_DIR})
-    # The module's unity source: the .mm on Apple, the .cpp elsewhere (JUCE picks one).
+    # The module's own sources: the adapter (the .mm on Apple, the .cpp elsewhere: JUCE picks
+    # one) and the core. Not Monocypher's, which is vendored as upstream ships it.
     set_property(SOURCE ${ARGN} ${PROJECT_SOURCE_DIR}/afterglow_juce/afterglow_juce.cpp
         ${PROJECT_SOURCE_DIR}/afterglow_juce/afterglow_juce.mm
+        ${PROJECT_SOURCE_DIR}/afterglow_juce/afterglow_juce_core.cpp
         TARGET_DIRECTORY ${target} APPEND PROPERTY COMPILE_OPTIONS -Werror)
 endfunction()

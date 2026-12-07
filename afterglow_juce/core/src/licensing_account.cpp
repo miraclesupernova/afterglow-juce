@@ -30,7 +30,10 @@ Outcome Licensing::beginAccountSignIn(std::int64_t nowMs) {
         out.kind = Outcome::Kind::Refused;
         out.code = a.errorCode;
         break;
-    default:
+    case Answer::Kind::Token:
+    case Answer::Kind::Unreachable:
+    case Answer::Kind::NoEntropy:
+    case Answer::Kind::Waiting:
         out.kind = Outcome::Kind::Unreachable;
         break;
     }

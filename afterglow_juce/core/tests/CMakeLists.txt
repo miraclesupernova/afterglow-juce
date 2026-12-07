@@ -36,15 +36,17 @@ add_executable(afterglow_core_tests
 add_library(afterglow_test_fakes STATIC fake_api.cpp fake_api_grants.cpp fake_api_seats.cpp)
 target_include_directories(afterglow_test_fakes PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}
     ${CMAKE_CURRENT_SOURCE_DIR}/../src)
-target_link_libraries(afterglow_test_fakes PUBLIC afterglow::core PRIVATE afterglow::monocypher
-    afterglow::warnings)
+# Headers only: each test binary links the core and Monocypher its own way (the libraries
+# here, the afterglow_juce module in its tests), and two copies would not link.
+target_link_libraries(afterglow_test_fakes PUBLIC afterglow::core_headers
+    PRIVATE afterglow::monocypher_headers afterglow::warnings)
 target_link_libraries(afterglow_core_tests PRIVATE afterglow_test_fakes)
 target_include_directories(afterglow_core_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../src)
 # The fake API signs tokens, so the tests link Monocypher themselves.
 target_link_libraries(afterglow_core_tests PRIVATE afterglow::core afterglow::monocypher afterglow::warnings
     Catch2::Catch2WithMain)
 target_compile_definitions(afterglow_core_tests PRIVATE
-    AFTERGLOW_VECTORS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../../vectors")
+    AFTERGLOW_VECTORS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../../../vectors")
 
 list(APPEND CMAKE_MODULE_PATH ${catch2_SOURCE_DIR}/extras)
 include(Catch)

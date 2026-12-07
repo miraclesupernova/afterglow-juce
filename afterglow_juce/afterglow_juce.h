@@ -1,16 +1,18 @@
 /// @file afterglow_juce.h
 /// JUCE module header for the Afterglow licensing SDK: the JUCE adapter around afterglow-core.
 ///
-/// Add it to a plugin with juce_add_module(path/to/afterglow_juce), link afterglow_juce and
-/// afterglow::platform, and define afterglow::juce_adapter::pluginConfig() (PluginConfig.h).
-/// The demo plugin (../demo) is the worked example.
+/// The folder is the whole SDK: the licensing core, the platform adapters and Monocypher are
+/// compiled from it. Add it with juce_add_module(path/to/afterglow_juce) and link afterglow_juce,
+/// or in Projucer with "Add a module from a specified folder", then define
+/// afterglow::juce_adapter::pluginConfig() (PluginConfig.h). The demo plugin (../demo) is the
+/// worked example.
 
 /*******************************************************************************
  BEGIN_JUCE_MODULE_DECLARATION
 
   ID:                 afterglow_juce
   vendor:             afterglow
-  version:            0.2.0
+  version:            0.3.0
   name:               Afterglow licensing
   description:        Activation, validation, offline files and floating leases for Afterglow.
   website:            https://afterglow.audio
@@ -18,6 +20,9 @@
   minimumCppStandard: 17
 
   dependencies:       juce_core, juce_events, juce_gui_basics, juce_audio_basics
+  searchpaths:        core/include platform/include
+  OSXFrameworks:      CoreFoundation Foundation IOKit
+  windowsLibs:        bcrypt advapi32 userenv
 
  END_JUCE_MODULE_DECLARATION
 *******************************************************************************/

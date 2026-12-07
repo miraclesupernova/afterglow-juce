@@ -7,7 +7,7 @@
 #include "claims_json.hpp"
 
 extern "C" {
-#include "monocypher-ed25519.h"
+#include "../../third_party/monocypher/monocypher-ed25519.h"
 }
 
 namespace afterglow {

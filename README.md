@@ -10,40 +10,43 @@ covers how the SDK behaves.
 
 ## Add it to your plugin
 
+The SDK is one JUCE module, the `afterglow_juce` folder, which compiles everything it needs. Add it
+as you would any module, after JUCE.
+
 Each release on the [Releases](https://github.com/miraclesupernova/afterglow-juce/releases) page has
 a source archive and its `SHA256SUMS`. With CMake's `FetchContent`, pin the archive by its hash:
 
 ```cmake
 include(FetchContent)
 FetchContent_Declare(afterglow
-    URL https://github.com/miraclesupernova/afterglow-juce/releases/download/v0.2.0/afterglow-juce-0.2.0.tar.gz
+    URL https://github.com/miraclesupernova/afterglow-juce/releases/download/v0.3.0/afterglow-juce-0.3.0.tar.gz
     URL_HASH SHA256=<the archive's line in SHA256SUMS>)
 FetchContent_MakeAvailable(afterglow)
 
 juce_add_module(${afterglow_SOURCE_DIR}/afterglow_juce)
-target_link_libraries(afterglow_juce INTERFACE afterglow::platform)
 target_link_libraries(MyPlugin PRIVATE afterglow_juce)
 ```
 
-Or unpack the archive into your repository and use `add_subdirectory` on its folder. Either way,
-add JUCE first, as your project already does. When the SDK isn't your top-level project, its
-tests and `-Werror` are off.
+Or copy the `afterglow_juce` folder into your repository and give `juce_add_module` its path. In
+Projucer, add it under **Modules** with **Add a module from a specified folder**;
+`demo/AfterglowDemo.jucer` is a worked example.
 
-On Linux, give your `juce_add_plugin` call `NEEDS_CURL TRUE` and install libcurl's development
-package: JUCE has no HTTPS there without curl, so the module refuses to build without it.
+On Linux, give your `juce_add_plugin` call `NEEDS_CURL TRUE` (in Projucer, leave `juce_core`'s
+`JUCE_USE_CURL` on) and install libcurl's development package: JUCE has no HTTPS there without
+curl, so the module refuses to build without it.
 
 ## What's here
 
 | Path | What |
 |---|---|
-| `afterglow-core/` | Plain C++17, no JUCE: serials, signed tokens, the licence state machine, the client API calls. |
-| `afterglow-platform/` | The licence file, its lock, the machine ID and the licence folder on macOS, Linux and Windows. |
-| `afterglow_juce/` | The JUCE module: `LicenseController`, `PluginSession`, `LicenseGate`, `ActivationComponent`. |
-| `demo/` | A gain plugin gated by a licence: the worked example. |
+| `afterglow_juce/` | The JUCE module, and the whole SDK: `LicenseController`, `PluginSession`, `LicenseGate`, `ActivationComponent`. |
+| `afterglow_juce/core/` | Plain C++17, no JUCE: serials, signed tokens, the licence state machine, the client API calls. |
+| `afterglow_juce/platform/` | The licence file, its lock, the machine ID and the licence folder on macOS, Linux and Windows. |
+| `afterglow_juce/third_party/monocypher/` | Ed25519 for token checks, vendored with its licence. |
+| `demo/` | A gain plugin gated by a licence: the worked example, for CMake and for Projucer. |
 | `vectors/` | Test cases the server and the SDK both pass, with the formats they pin down. |
-| `third_party/monocypher/` | Ed25519 for token checks, vendored with its licence. |
 
-Requirements: C++17, CMake 3.24 or later, JUCE 7.0.3 or later (7, 8 and 9), on macOS, Linux
+Requirements: C++17, CMake 3.24 or later or Projucer, JUCE 7.0.3 or later (7, 8 and 9), on macOS, Linux
 (with libcurl) or Windows (built with MSVC for x64 and ARM64). CI builds and tests the oldest and
 newest release of each JUCE major version (`cmake/AfterglowJuce.cmake`).
 
@@ -84,4 +87,4 @@ Please report bugs and ask questions at <support@afterglow.audio>.
 ## Licence
 
 MIT. See [LICENSE](LICENSE). Monocypher is under its own licence, in
-`third_party/monocypher/LICENCE.md`.
+`afterglow_juce/third_party/monocypher/LICENCE.md`.

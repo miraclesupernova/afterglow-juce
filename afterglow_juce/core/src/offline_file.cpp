@@ -36,7 +36,7 @@ bool matches(std::string_view s, std::string_view prefix, std::size_t min, std::
     return rest.size() >= min && rest.size() <= max && std::all_of(rest.begin(), rest.end(), ok);
 }
 
-std::string_view trim(std::string_view s) {
+std::string_view trimLine(std::string_view s) {
     auto edge = [](char c) { return c == ' ' || c == '\t' || c == '\r'; };
     while (!s.empty() && edge(s.front())) {
         s.remove_prefix(1);
@@ -58,7 +58,7 @@ std::optional<std::vector<std::string>> armored(std::string_view text, std::stri
     bool inside = false;
     for (std::size_t from = 0; from <= text.size();) {
         const auto nl = std::min(text.find('\n', from), text.size());
-        const auto line = trim(text.substr(from, nl - from));
+        const auto line = trimLine(text.substr(from, nl - from));
         from = nl + 1;
         if (!inside) {
             inside = line == begin;
@@ -108,7 +108,7 @@ headers(const std::vector<std::string>& lines, std::size_t count,
     return h;
 }
 
-int number(std::string_view s) {
+int dateField(std::string_view s) {
     int n = 0;
     for (const char c : s) {
         n = n * 10 + (c - '0');
@@ -127,16 +127,16 @@ bool validExpires(std::string_view v) {
             return false;
         }
     }
-    const int year = number(v.substr(0, 4)), month = number(v.substr(5, 2));
-    const int day = number(v.substr(8, 2));
+    const int year = dateField(v.substr(0, 4)), month = dateField(v.substr(5, 2));
+    const int day = dateField(v.substr(8, 2));
     const bool leap = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
     static constexpr int kDays[] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
     if (month < 1 || month > 12 || day < 1) {
         return false;
     }
     const int last = kDays[month - 1] + (month == 2 && leap ? 1 : 0);
-    return day <= last && number(v.substr(11, 2)) < 24 && number(v.substr(14, 2)) < 60 &&
-           number(v.substr(17, 2)) < 60;
+    return day <= last && dateField(v.substr(11, 2)) < 24 && dateField(v.substr(14, 2)) < 60 &&
+           dateField(v.substr(17, 2)) < 60;
 }
 
 /// A token of three non-empty base64url parts, within the size limit.
@@ -187,7 +187,7 @@ std::string encodeDetail(std::string_view v) {
             plain += c;
         }
     }
-    std::string_view s = trim(plain);
+    std::string_view s = trimLine(plain);
     s = utf8::cut(s, kMaxDetailBytes);
     while (!s.empty() && s.back() == ' ') {
         s.remove_suffix(1);

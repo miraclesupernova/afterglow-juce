@@ -7,9 +7,9 @@
 namespace afterglow::detail {
 namespace {
 
-class Reader {
+class JsonReader {
   public:
-    explicit Reader(std::string_view s) : s_(s) {}
+    explicit JsonReader(std::string_view s) : s_(s) {}
 
     std::optional<JsonValue> document() {
         JsonValue v;
@@ -253,7 +253,7 @@ std::optional<std::string> JsonValue::stringMember(std::string_view key) const {
 }
 
 std::optional<JsonValue> parseJson(std::string_view text) {
-    return Reader(text).document();
+    return JsonReader(text).document();
 }
 
 std::string jsonQuote(std::string_view s) {

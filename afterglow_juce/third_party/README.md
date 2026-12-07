@@ -16,6 +16,10 @@ release tarball, plus `LICENCE.md` (BSD-2-Clause or CC0-1.0, at our choice).
   the author's `change-prefix.sh` does. A plugin that links its own Monocypher, or another
   vendor's SDK that does, then cannot collide with ours at link time. The library is also
   built with hidden visibility.
+- **How the module compiles it:** `../afterglow_juce_monocypher.cpp` and
+  `../afterglow_juce_ed25519.cpp`, one unit per file as upstream builds them, as C++ (the header
+  gives the functions C linkage). `vendored_begin.h` and `vendored_end.h` turn every warning off
+  around them, so the plugin's warning flags, meant for its own code, never fail on this.
 
 To update: download the new tarball, check its SHA-512 against the published one, copy the
 same four files and the licence, rename the prefix, and run the tests (the token vectors

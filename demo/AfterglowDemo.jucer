@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<JUCERPROJECT id="AgDmPj" name="AfterglowDemoProjucer" projectType="audioplug"
+              version="1.0.0" bundleIdentifier="audio.afterglow.demo.projucer"
+              companyName="Miracle Supernova O&#220;" companyWebsite="https://afterglow.audio"
+              pluginName="Afterglow Demo (Projucer)" pluginDesc="Afterglow Demo (Projucer)"
+              pluginManufacturer="Miracle Supernova O&#220;" pluginManufacturerCode="Aftg"
+              pluginCode="AgDj" pluginFormats="buildVST3,buildAU,buildStandalone"
+              cppLanguageStandard="17" useAppConfig="0" addUsingNamespaceToJuceHeader="0"
+              defines="JUCE_WEB_BROWSER=0&#10;JUCE_VST3_CAN_REPLACE_VST2=0"
+              jucerFormatVersion="1">
+  <MAINGROUP id="AgDmMg" name="AfterglowDemoProjucer">
+    <GROUP id="AgDmSr" name="Source">
+      <FILE id="AgDmF1" name="DemoConfig.cpp" compile="1" resource="0" file="Source/DemoConfig.cpp"/>
+      <FILE id="AgDmF2" name="DemoEditor.cpp" compile="1" resource="0" file="Source/DemoEditor.cpp"/>
+      <FILE id="AgDmF3" name="DemoEditor.h" compile="0" resource="0" file="Source/DemoEditor.h"/>
+      <FILE id="AgDmF4" name="DemoProcessor.cpp" compile="1" resource="0"
+            file="Source/DemoProcessor.cpp"/>
+      <FILE id="AgDmF5" name="DemoProcessor.h" compile="0" resource="0" file="Source/DemoProcessor.h"/>
+    </GROUP>
+  </MAINGROUP>
+  <MODULES>
+    <MODULE id="afterglow_juce" showAllCode="1" useLocalCopy="0" useGlobalPath="0"/>
+    <MODULE id="juce_audio_basics" showAllCode="1" useLocalCopy="0" useGlobalPath="1"/>
+    <MODULE id="juce_audio_devices" showAllCode="1" useLocalCopy="0" useGlobalPath="1"/>
+    <MODULE id="juce_audio_formats" showAllCode="1" useLocalCopy="0" useGlobalPath="1"/>
+    <MODULE id="juce_audio_plugin_client" showAllCode="1" useLocalCopy="0"
+            useGlobalPath="1"/>
+    <MODULE id="juce_audio_processors" showAllCode="1" useLocalCopy="0" useGlobalPath="1"/>
+    <MODULE id="juce_audio_processors_headless" showAllCode="1" useLocalCopy="0"
+            useGlobalPath="1"/>
+    <MODULE id="juce_audio_utils" showAllCode="1" useLocalCopy="0" useGlobalPath="1"/>
+    <MODULE id="juce_core" showAllCode="1" useLocalCopy="0" useGlobalPath="1"/>
+    <MODULE id="juce_data_structures" showAllCode="1" useLocalCopy="0" useGlobalPath="1"/>
+    <MODULE id="juce_events" showAllCode="1" useLocalCopy="0" useGlobalPath="1"/>
+    <MODULE id="juce_graphics" showAllCode="1" useLocalCopy="0" useGlobalPath="1"/>
+    <MODULE id="juce_gui_basics" showAllCode="1" useLocalCopy="0" useGlobalPath="1"/>
+    <MODULE id="juce_gui_extra" showAllCode="1" useLocalCopy="0" useGlobalPath="1"/>
+  </MODULES>
+  <EXPORTFORMATS>
+    <XCODE_MAC targetFolder="Builds/MacOSX">
+      <CONFIGURATIONS>
+        <CONFIGURATION name="Debug" isDebug="1"/>
+        <CONFIGURATION name="Release" isDebug="0"/>
+      </CONFIGURATIONS>
+      <MODULEPATHS>
+        <MODULEPATH id="afterglow_juce" path=".."/>
+      </MODULEPATHS>
+    </XCODE_MAC>
+    <VS2022 targetFolder="Builds/VisualStudio2022">
+      <CONFIGURATIONS>
+        <CONFIGURATION name="Debug" isDebug="1"/>
+        <CONFIGURATION name="Release" isDebug="0"/>
+      </CONFIGURATIONS>
+      <MODULEPATHS>
+        <MODULEPATH id="afterglow_juce" path=".."/>
+      </MODULEPATHS>
+    </VS2022>
+    <VS2026 targetFolder="Builds/VisualStudio2026">
+      <CONFIGURATIONS>
+        <CONFIGURATION name="Debug" isDebug="1"/>
+        <CONFIGURATION name="Release" isDebug="0"/>
+      </CONFIGURATIONS>
+      <MODULEPATHS>
+        <MODULEPATH id="afterglow_juce" path=".."/>
+      </MODULEPATHS>
+    </VS2026>
+    <LINUX_MAKE targetFolder="Builds/LinuxMakefile">
+      <CONFIGURATIONS>
+        <CONFIGURATION name="Debug" isDebug="1"/>
+        <CONFIGURATION name="Release" isDebug="0"/>
+      </CONFIGURATIONS>
+      <MODULEPATHS>
+        <MODULEPATH id="afterglow_juce" path=".."/>
+      </MODULEPATHS>
+    </LINUX_MAKE>
+  </EXPORTFORMATS>
+  <JUCEOPTIONS/>
+</JUCERPROJECT>

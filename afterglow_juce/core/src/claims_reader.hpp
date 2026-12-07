@@ -156,7 +156,9 @@ class Reader {
             return pos_ - start;
         };
         auto at = [this](char c) { return pos_ < s_.size() && s_[pos_] == c; };
-        pos_ += at('-') ? 1 : 0;
+        if (at('-')) {
+            ++pos_;
+        }
         const bool zero = at('0');
         const auto whole = digits();
         if (whole == 0 || (zero && whole > 1)) {
@@ -170,7 +172,9 @@ class Reader {
         }
         if (at('e') || at('E')) {
             ++pos_;
-            pos_ += (at('+') || at('-')) ? 1 : 0;
+            if (at('+') || at('-')) {
+                ++pos_;
+            }
             if (digits() == 0) {
                 return false;
             }

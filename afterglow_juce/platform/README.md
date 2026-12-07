@@ -1,5 +1,7 @@
 # afterglow-platform
 
+The module compiles this folder in `../afterglow_juce_core.cpp`, with the core; CMake also builds it as the `afterglow::platform` library for its tests.
+
 The core's ports on the operating system, with no JUCE: `FileStorage` (the licence file, replaced atomically), `FileLock` (an exclusive lock with a deadline), `PlatformFingerprint` (the raw machine ID), `SystemClock` and `SystemEntropy` (nonces), and the licence folder (`paths.hpp`).
 
 - **macOS, Linux and Windows.** CMake skips this library on other systems. On Windows it is built with MSVC for x64 and ARM64.

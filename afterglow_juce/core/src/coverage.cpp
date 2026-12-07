@@ -17,7 +17,7 @@ bool digits(std::string_view s) noexcept {
 }
 
 /// A version number: digits, no leading zero, at most nine of them (999999999).
-std::optional<std::int64_t> number(std::string_view s) noexcept {
+std::optional<std::int64_t> versionNumber(std::string_view s) noexcept {
     if (s.empty() || s.size() > 9 || (s.size() > 1 && s[0] == '0') || !digits(s)) {
         return std::nullopt;
     }
@@ -81,7 +81,7 @@ std::optional<std::int64_t> versionMajor(std::string_view version) noexcept {
         if (!more) {
             return std::nullopt; // fewer than three numbers
         }
-        const auto n = number(next(core, '.', more));
+        const auto n = versionNumber(next(core, '.', more));
         if (!n) {
             return std::nullopt;
         }

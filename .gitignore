@@ -1,1 +1,4 @@
 build/
+# Projucer writes these from demo/AfterglowDemo.jucer.
+demo/Builds/
+demo/JuceLibraryCode/

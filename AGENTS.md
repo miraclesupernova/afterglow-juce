@@ -8,14 +8,15 @@ plugin instead, read the [JUCE SDK guide](https://docs.afterglow.audio/docs/juce
 
 | Path | What | May use |
 |---|---|---|
-| `afterglow-core/` | The licensing logic: serials, signed tokens, the licence state machine, the call schedule, the clock guard, offline files, the client API calls. Tests in `afterglow-core/tests/`. | The C++17 standard library and Monocypher. No JUCE, no IO. |
-| `afterglow-platform/` | The core's ports on macOS, Linux and Windows: the licence file and its lock, the machine ID, the clock, random bytes, the licence folder. Tests in `afterglow-platform/tests/`. | The core and the operating system. No JUCE. |
-| `afterglow_juce/` | The JUCE module: `LicenseController`, `PluginSession`, `LicenseGate`, `ActivationComponent`, `JuceTransport`. Tests in `afterglow_juce/tests/`. | The core, the platform library and JUCE. |
-| `demo/` | A gain plugin gated by a licence: the worked example of the module. | The module, as a plugin would. |
+| `afterglow_juce/` | The JUCE module, and the whole SDK: a plugin adds this folder alone. `LicenseController`, `PluginSession`, `LicenseGate`, `ActivationComponent`, `JuceTransport`, and the `afterglow_juce*.cpp` files JUCE compiles. Tests in `afterglow_juce/tests/`. | The core, the platform layer and JUCE. Nothing outside the folder (`afterglow_juce_self_contained` checks). |
+| `afterglow_juce/core/` | The licensing logic: serials, signed tokens, the licence state machine, the call schedule, the clock guard, offline files, the client API calls. Tests in `afterglow_juce/core/tests/`. | The C++17 standard library and Monocypher. No JUCE, no IO. |
+| `afterglow_juce/platform/` | The core's ports on macOS, Linux and Windows: the licence file and its lock, the machine ID, the clock, random bytes, the licence folder. Tests in `afterglow_juce/platform/tests/`. | The core and the operating system. No JUCE. |
+| `afterglow_juce/third_party/monocypher/` | Ed25519, vendored with its own licence, unchanged but for its prefix. | Nothing else here. |
+| `demo/` | A gain plugin gated by a licence: the worked example of the module, for CMake (`CMakeLists.txt`) and Projucer (`AfterglowDemo.jucer`). | The module, as a plugin would. |
 | `vectors/` | Test cases the licence server and this SDK both pass. `vectors/README.md` states each format's rules. | Read by the core's tests. |
-| `third_party/monocypher/` | Ed25519, vendored with its own licence. | Nothing else here. |
 
-Each folder has a README with more detail.
+Each folder has a README with more detail. The core and the platform layer also build as CMake
+libraries, for their own tests; a plugin never links those.
 
 ## Build and test
 
@@ -51,9 +52,9 @@ account and key for it, never a live one.
 
 ## Rules a change must keep
 
-- **The core has no IO.** No files, network, clock, threads or randomness in `afterglow-core`: it
-  reaches them through its ports (`Transport`, `Storage`, `Clock`, `Fingerprint`, `Lock`, `Entropy`),
-  which `afterglow-platform` and the module implement. Decisions are pure functions that take the
+- **The core has no IO.** No files, network, clock, threads or randomness in `afterglow_juce/core`:
+  it reaches them through its ports (`Transport`, `Storage`, `Clock`, `Fingerprint`, `Lock`,
+  `Entropy`), which `afterglow_juce/platform` and the module implement. Decisions are pure functions that take the
   time as an argument, so a test can drive any moment without a real clock.
 - **Never block the audio thread.** `PluginSession::transportPlaying()`,
   `PluginSession::audioEnabled()` and `LicenseGate::process()` run on it: they must not lock,
@@ -70,11 +71,17 @@ account and key for it, never a live one.
   licence allows. Never accept such a token, and never refuse one for a claim that only adds
   information.
 - **Format with clang-format**, using the `.clang-format` at the root: `clang-format -i` on every
-  C++ file you change.
+  C++ file you change, never on `afterglow_juce/third_party/monocypher/`.
 - **Every change comes with a test** in the matching `tests/` folder, and the build stays free of
-  warnings: it treats them as errors when the SDK is the top-level project.
-- **Keep the symbols hidden.** The core and platform libraries build with hidden visibility, so two
-  plugins on different SDK versions can load in one host. Don't export anything new.
+  warnings: it treats them as errors. Plugins compile the core with JUCE's recommended warnings,
+  which are stricter (`-Wswitch-enum`: list every case, no `default`).
+- **One compile unit for the core.** `afterglow_juce_core.cpp` includes every core and platform
+  source, so no two files may give file-local helpers the same name: with different parameters it
+  still compiles, and a call can reach the other file's helper. A new source goes
+  into that list and into its library's `CMakeLists.txt`.
+- **Keep the symbols hidden.** JUCE builds plugins, and the core and platform libraries, with hidden
+  visibility, so two plugins on different SDK versions can load in one host. Don't export anything
+  new.
 
 ## Changes: issues, not pull requests
 

@@ -5,7 +5,7 @@
 #include <cstdint>
 
 extern "C" {
-#include "monocypher-ed25519.h"
+#include "../../third_party/monocypher/monocypher-ed25519.h"
 }
 
 namespace afterglow {

@@ -69,7 +69,7 @@ against its licence.
 ## Serials
 
 `serials.tsv` is the source of truth for both sides. It is **generated** by the server's tests,
-checked for drift there, and read by `afterglow-core/tests/serial_test.cpp`. Each line is `input<TAB>expected`, where expected is the
+checked for drift there, and read by `afterglow_juce/core/tests/serial_test.cpp`. Each line is `input<TAB>expected`, where expected is the
 canonical serial or `ERROR`; `<NBSP>`, `<TAB>`, `<CR>` and `<LF>` in inputs stand for those characters. Blank input is an error on both sides.
 
 Rules (ASCII-only, so Unicode case folding can never make the two sides disagree):

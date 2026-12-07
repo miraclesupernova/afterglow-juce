@@ -47,9 +47,12 @@ Transition onValidated(const Snapshot& current, const Event& event) noexcept {
     case S::Expired:
     case S::Revoked:
         return moveTo(current, S::Licensed);
-    default:
+    case S::Trial:
+    case S::FloatingLeased:
+    case S::FloatingLeaseLost:
         return stay(current);
     }
+    return stay(current);
 }
 
 /// A fresh lease also leaves Revoked: a suspended licence that was reinstated can lease again
@@ -81,9 +84,13 @@ Transition onNotActivated(const Snapshot& current, const Event& event) noexcept 
         return moveTo(current, S::Unlicensed, true);
     case S::FloatingLeased:
         return onLeaseRenewFailed(current, event);
-    default:
+    case S::Unlicensed:
+    case S::Trial:
+    case S::Revoked:
+    case S::FloatingLeaseLost:
         return stay(current);
     }
+    return stay(current);
 }
 
 /// A trial token. A fresh one also lifts an ended or revoked trial the seller extended or
@@ -97,9 +104,13 @@ Transition onTrialStarted(const Snapshot& current, const Event& event) noexcept 
     case S::Expired:
     case S::Revoked:
         return event.fresh ? moveTo(current, S::Trial) : stay(current);
-    default:
+    case S::Licensed:
+    case S::GracePeriod:
+    case S::FloatingLeased:
+    case S::FloatingLeaseLost:
         return stay(current);
     }
+    return stay(current);
 }
 
 /// The clock was set back: nothing that trusts the local clock offline stands.
@@ -109,9 +120,15 @@ Transition onClockRolledBack(const Snapshot& current) noexcept {
     case S::Expired:
     case S::Revoked:
         return stay(current);
-    default:
+    case S::Loading:
+    case S::Trial:
+    case S::Licensed:
+    case S::GracePeriod:
+    case S::FloatingLeased:
+    case S::FloatingLeaseLost:
         return moveTo(current, S::Expired, true);
     }
+    return moveTo(current, S::Expired, true);
 }
 
 } // namespace

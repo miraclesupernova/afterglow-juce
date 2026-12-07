@@ -1,5 +1,22 @@
-// The demo's seller, from the build's cache variables (CMakeLists.txt).
+// The demo's seller, from the build's cache variables (CMakeLists.txt). A build that sets none
+// (the Projucer project, AfterglowDemo.jucer) shows BAD_CONFIG until they are set.
 #include <afterglow_juce/afterglow_juce.h>
+
+#ifndef AFTERGLOW_DEMO_ACCOUNT
+#define AFTERGLOW_DEMO_ACCOUNT ""
+#endif
+#ifndef AFTERGLOW_DEMO_PRODUCT
+#define AFTERGLOW_DEMO_PRODUCT ""
+#endif
+#ifndef AFTERGLOW_DEMO_KEY
+#define AFTERGLOW_DEMO_KEY ""
+#endif
+#ifndef AFTERGLOW_DEMO_SIGNING_KEYS
+#define AFTERGLOW_DEMO_SIGNING_KEYS ""
+#endif
+#ifndef AFTERGLOW_DEMO_API
+#define AFTERGLOW_DEMO_API "https://api.afterglow.audio"
+#endif
 
 afterglow::juce_adapter::PluginConfig afterglow::juce_adapter::pluginConfig() {
     PluginConfig c;
