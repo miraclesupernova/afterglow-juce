@@ -72,6 +72,29 @@ TEST_CASE("client: an activation's request and its trusted answer", "[client]") 
     CHECK(field(w.api.requests().back(), "nonce") != nonce); // fresh per request
 }
 
+TEST_CASE("client: a migration sends the file byte for byte, and reads as an activation",
+          "[client]") {
+    World w;
+    w.api.addLicense("OLD-0001");
+    const std::string file("\xef\xbb\xbfOLD LICENCE\r\n\0\xff", 17); // a BOM, CRLF, NUL, 0xFF
+    w.api.legacyFiles[file] = "OLD-0001";
+    const Answer a = w.client.migrate(file, kNow);
+    REQUIRE(a.kind == Answer::Kind::Token);
+    CHECK(a.claims.valid);
+    CHECK(a.credential.rfind("agdc_", 0) == 0);
+    CHECK(w.api.lastLegacyFile == file);
+    const HttpRequest& r = w.api.requests().back();
+    CHECK(r.path == "/v1/client/migrations");
+    CHECK(field(r, "device_id") == deviceIdFor(kMachineA));
+    CHECK(field(r, "serial") == "<absent>");
+    CHECK(field(r, "nonce").size() == 43);
+
+    const Answer no = w.client.migrate("someone else's file", kNow);
+    REQUIRE(no.kind == Answer::Kind::Token);
+    CHECK_FALSE(no.claims.valid);
+    CHECK(no.claims.code == "NOT_FOUND");
+}
+
 TEST_CASE("client: a wrong serial is a signed denial with no licence", "[client]") {
     World w;
     const Answer a = w.client.activate("NOPE", kNow);

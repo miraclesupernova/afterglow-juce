@@ -1,0 +1,127 @@
+// The controller's backend on this computer's real IO: the network, the licence folder, the
+// machine's ID and clock, and the seller's migration hook. Included by afterglow_juce.cpp.
+
+namespace afterglow::juce_adapter {
+namespace {
+
+/// Storage when there is no licence folder (no home folder, or IDs that name none): every
+/// read fails, so Licensing reports the file unreadable instead of pretending it is empty.
+class NoStorage final : public Storage {
+  public:
+    StoredBlob read() override { return StoredBlob{StoredBlob::Status::Failed, {}}; }
+    bool write(const std::string&) override { return false; }
+    bool remove() override { return false; }
+};
+
+class NoLock final : public Lock {
+  public:
+    bool acquire(int) override { return false; }
+    void release() override {}
+};
+
+/// The backend on real IO: JuceTransport to the plugin's API, the licence file and its lock
+/// in the machine's folder, and the machine's fingerprint and clock.
+class MachineBackend final : public Backend {
+  public:
+    MachineBackend(PluginConfig config, MachinePorts machine)
+        : transport_(config.apiBase), folder_(std::move(machine.folder)),
+          fingerprint_(std::move(machine.fingerprint)), clock_(std::move(machine.clock)) {
+        if (folder_) {
+            storage_ = std::make_unique<platform::FileStorage>(*folder_);
+            lock_ = std::make_unique<platform::FileLock>(platform::lockFile(*folder_));
+        } else {
+            storage_ = std::make_unique<NoStorage>();
+            lock_ = std::make_unique<NoLock>();
+        }
+        offersTrial_ = config.offersTrial;
+        findLegacy_ = std::move(config.findLicenseToMigrate);
+        if (config.sendDeviceDetails) {
+            config.api.device = thisComputer();
+        } else {
+            // A version is not personal, and the update check needs it.
+            config.api.device.pluginVersion = thisComputer().pluginVersion;
+        }
+        licensing_ = std::make_unique<Licensing>(
+            std::move(config.api),
+            LicensingPorts{transport_, *storage_, *lock_, *clock_, *fingerprint_, entropy_});
+    }
+
+    Licensing& licensing() override { return *licensing_; }
+    const Clock& clock() const override { return *clock_; }
+    void cancel() override { transport_.cancel(); }
+    void resume(int timeoutMs) override {
+        transport_.setTimeoutMs(timeoutMs);
+        transport_.setDeadlineMs(timeoutMs); // the shutdown's release: briefly, start to end
+        transport_.reset();
+    }
+    bool offersTrial() const override { return offersTrial_; }
+    bool betaUpdates() const override { return folder_ && betaFile().existsAsFile(); }
+    bool setBetaUpdates(bool on) override {
+        if (!folder_) {
+            return !on;
+        }
+        const juce::File f = betaFile();
+        if (!on) {
+            return !f.exists() || f.deleteFile();
+        }
+        // The licence folder is private: make it as FileStorage would if it isn't there yet
+        // (not with std::filesystem, which on Windows reads a std::string in the code page).
+        if (!platform::makeLicenseDirectory(*folder_)) {
+            return false;
+        }
+        return f.existsAsFile() || f.replaceWithText("1\n");
+    }
+    LegacyLicense legacyLicense() override {
+        if (!findLegacy_) {
+            return LegacyLicense::none();
+        }
+        try {
+            return findLegacy_();
+        } catch (...) { // the seller's code: whatever it throws, there is nothing to send
+            return LegacyLicense::none();
+        }
+    }
+    // No licence folder, no licence to keep: nothing to migrate into.
+    bool migrationSettled() const override { return !folder_ || migratedFile().existsAsFile(); }
+    void settleMigration() override {
+        if (folder_ && platform::makeLicenseDirectory(*folder_)) {
+            migratedFile().replaceWithText(
+                "1\n"); // best effort: unsaved, the next start asks again
+        }
+    }
+
+  private:
+    juce::File betaFile() const {
+        return juce::File(juce::String(*folder_)).getChildFile("beta-updates");
+    }
+    juce::File migratedFile() const {
+        return juce::File(juce::String(*folder_)).getChildFile("migration-settled");
+    }
+
+    JuceTransport transport_;
+    bool offersTrial_ = true;
+    std::function<LegacyLicense()> findLegacy_;
+    std::optional<std::string> folder_;
+    std::unique_ptr<Fingerprint> fingerprint_;
+    std::unique_ptr<Clock> clock_;
+    std::unique_ptr<Storage> storage_;
+    std::unique_ptr<Lock> lock_;
+    platform::SystemEntropy entropy_;
+    std::unique_ptr<Licensing> licensing_;
+};
+
+} // namespace
+
+MachinePorts thisMachine(const PluginConfig& config) {
+    MachinePorts m;
+    m.folder = platform::licenseDirectory(config.api.accountId, config.api.productId);
+    m.fingerprint = std::make_unique<platform::PlatformFingerprint>();
+    m.clock = std::make_unique<platform::SystemClock>();
+    return m;
+}
+
+std::unique_ptr<Backend> makeBackend(PluginConfig config, MachinePorts machine) {
+    return std::make_unique<MachineBackend>(std::move(config), std::move(machine));
+}
+
+} // namespace afterglow::juce_adapter

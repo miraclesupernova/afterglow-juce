@@ -23,6 +23,7 @@
 
 #include "DeviceDetails.cpp"
 #include "JuceTransport.cpp"
+#include "MachineBackend.cpp"
 #include "LicenseController.cpp"
 #include "Messages.cpp"
 #include "SkinLookAndFeel.cpp"

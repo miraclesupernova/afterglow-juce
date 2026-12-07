@@ -76,4 +76,14 @@ std::string base64urlEncode(std::string_view bytes) {
     return out;
 }
 
+std::string base64Encode(std::string_view bytes) {
+    // The alphabets differ only in their last two characters.
+    std::string out = base64urlEncode(bytes);
+    for (char& c : out) {
+        c = c == '-' ? '+' : c == '_' ? '/' : c;
+    }
+    out.append((4 - out.size() % 4) % 4, '=');
+    return out;
+}
+
 } // namespace afterglow::detail

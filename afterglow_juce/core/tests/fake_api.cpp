@@ -226,6 +226,9 @@ HttpResponse FakeApi::send(const HttpRequest& http) {
     if (path == "/v1/client/trials") {
         return trial(r);
     }
+    if (path == "/v1/client/migrations") {
+        return migrate(r, doc->stringMember("license").value_or(""));
+    }
     if (path == "/v1/client/device_grants") {
         return startGrant(r);
     }
@@ -255,6 +258,31 @@ HttpResponse FakeApi::send(const HttpRequest& http) {
         return release(r, action == "deactivate");
     }
     return error(404, "NOT_FOUND");
+}
+
+HttpResponse FakeApi::migrate(Request r, const std::string& license) {
+    // Standard base64, padded, as the server's strict decoder takes it.
+    std::string url = license;
+    std::size_t pad = 0;
+    while (!url.empty() && url.back() == '=') {
+        url.pop_back();
+        ++pad;
+    }
+    for (char& c : url) {
+        c = c == '+' ? '-' : c == '/' ? '_' : c == '-' || c == '_' ? '!' : c;
+    }
+    const auto bytes = detail::base64urlDecode(url);
+    if (!bytes || license.size() % 4 != 0 || pad > 2 || bytes->empty() ||
+        bytes->size() > kMaxLegacyLicenseBytes) {
+        return error(422, "LEGACY_LICENSE_ENCODING");
+    }
+    lastLegacyFile = *bytes;
+    const auto it = legacyFiles.find(*bytes);
+    if (it == legacyFiles.end()) {
+        return answer(r, "", "NOT_FOUND", nullptr, 0);
+    }
+    r.serial = it->second;
+    return activate(r);
 }
 
 HttpResponse FakeApi::activate(const Request& r) {

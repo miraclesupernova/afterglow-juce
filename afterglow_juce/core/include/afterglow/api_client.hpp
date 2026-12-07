@@ -21,6 +21,7 @@
 #include "afterglow/token.hpp"
 #include "afterglow/updates.hpp"
 
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <string_view>
@@ -94,6 +95,10 @@ struct GrantAnswer {
     DeviceGrant grant;
 };
 
+/// The largest licence file migrate() sends: real ones are a few KiB, and a wrong path in the
+/// plugin's hook mustn't send more.
+constexpr std::size_t kMaxLegacyLicenseBytes = 16 * 1024;
+
 /// A fresh request nonce: 32 random bytes, base64url. Nothing when entropy fails.
 std::optional<std::string> newNonce(Entropy& entropy);
 
@@ -107,6 +112,10 @@ class ApiClient {
     /// POST /v1/client/activations: take a seat with a serial, as the customer typed it. Sends
     /// the config's DeviceDetails, as validate() does.
     Answer activate(std::string_view serial, std::int64_t nowUnix);
+    /// POST /v1/client/migrations: take a seat with the licence file an earlier version of the
+    /// plugin left on this computer, byte for byte (at most kMaxLegacyLicenseBytes). The
+    /// seller's server decides; the answer reads as activate()'s.
+    Answer migrate(std::string_view license, std::int64_t nowUnix);
     /// POST /v1/client/trials: start or resume this device's trial. email may be empty.
     Answer startTrial(std::string_view email, std::int64_t nowUnix);
     /// POST .../validate: confirm the seat this device holds.

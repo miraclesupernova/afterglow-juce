@@ -32,5 +32,16 @@ afterglow::juce_adapter::PluginConfig afterglow::juce_adapter::pluginConfig() {
         }
     }
     c.apiBase = AFTERGLOW_DEMO_API;
+    // Migration from an "earlier version": the demo's stand-in for another licensing
+    // system's file. Put any file there to try it; with none, nothing is sent.
+    c.findLicenseToMigrate = [] {
+        const auto file = juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)
+                              .getChildFile("Afterglow Demo Legacy/license.key");
+        juce::MemoryBlock bytes; // byte for byte: text loading can drop a byte order mark
+        if (!file.loadFileAsData(bytes)) {
+            return LegacyLicense::none();
+        }
+        return LegacyLicense::file(bytes);
+    };
     return c;
 }

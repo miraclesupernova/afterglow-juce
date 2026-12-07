@@ -52,6 +52,15 @@ struct Backend {
     virtual bool setBetaUpdates(bool on) { return !on; }
     /// PluginConfig::offersTrial: the product has a trial to offer.
     virtual bool offersTrial() const { return true; }
+    /// What an earlier version left on this computer (PluginConfig::findLicenseToMigrate),
+    /// or none. Worker thread.
+    virtual LegacyLicense legacyLicense() { return LegacyLicense::none(); }
+    /// Whether migration is settled on this computer: it had a definite answer, or
+    /// an Afterglow licence was held here. Kept beside the licence file, so every format
+    /// shares it and a deactivation doesn't bring the old licence back. Worker thread.
+    virtual bool migrationSettled() const { return true; }
+    /// Records that migration is settled. Worker thread.
+    virtual void settleMigration() {}
 };
 
 /// The machine a backend runs on: its licence folder, its ID and its clock.
@@ -85,6 +94,7 @@ enum class Action {
     SignIn,
     CancelSignIn,
     BetaUpdates,
+    Migrate, ///< The start's migration of an earlier version's licence.
 };
 
 struct View {
@@ -120,6 +130,8 @@ struct View {
     /// and the server has not answered a trial with NOT_FOUND (none for this product) since
     /// the controller started.
     bool trialOffered = true;
+    /// The start is sending the licence an earlier version left here: busy too.
+    bool migrating = false;
     bool busy = false;         ///< A command is queued or running.
     std::uint32_t notices = 0; ///< As noticeSerial(), when the View was made.
 
@@ -258,6 +270,11 @@ class LicenseController : public juce::ChangeBroadcaster, private juce::Thread {
     void republishWhenDue(Licensing& licensing);
     /// Checks for updates when one is due, and publishes the answer.
     void checkUpdatesWhenDue(Licensing& licensing);
+    /// At the start, sends what an earlier version left here, unless migration is settled.
+    /// loaded: the load's outcome (nothing is sent after a failed load).
+    void migrateIfDue(Licensing& licensing, const Outcome& loaded);
+    /// Settles migration once this computer holds an Afterglow licence or trial.
+    void settleWhenLicensed(const Licensing& licensing);
 
     BackendFactory factory_;
     std::mutex backendMutex_;
@@ -286,6 +303,8 @@ class LicenseController : public juce::ChangeBroadcaster, private juce::Thread {
     std::string borrowingOffFor_;       // worker: the licence a borrow was refused for
     bool betaUpdates_ = false;          // worker: the customer's opt-in
     bool trialOffered_ = true;          // worker: the build has a trial, and the server agrees
+    bool migrationSettled_ = true;      // worker: Backend::migrationSettled(), as of the start
+    bool migrating_ = false;            // worker: migrateIfDue() is sending
 
     JUCE_DECLARE_WEAK_REFERENCEABLE(LicenseController)
 };

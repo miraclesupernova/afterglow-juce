@@ -82,6 +82,12 @@ class FakeApi : public Transport {
     void denyGrant(const std::string& userCode);
     /// Whether the grant showing userCode is over (cancelled, expired or used).
     bool grantEnded(const std::string& userCode) const;
+    /// POST /v1/client/migrations: the seller's server, as an earlier version's
+    /// licence file (its bytes) to the serial it says the file is; a file not here is not
+    /// theirs. The migration then activates as that serial would.
+    std::map<std::string, std::string> legacyFiles;
+    /// The last licence file POST /v1/client/migrations received, decoded.
+    std::string lastLegacyFile;
     /// What POST .../updates answers: its body, as the server would send it.
     std::string updatesBody = R"({"code":"UP_TO_DATE","update":null,"newest":null})";
 
@@ -122,6 +128,7 @@ class FakeApi : public Transport {
     HttpResponse cancelGrant(const Request& r);
 
     HttpResponse activate(const Request& r);
+    HttpResponse migrate(Request r, const std::string& license);
     HttpResponse trial(const Request& r);
     HttpResponse validate(const Request& r);
     HttpResponse lease(const Request& r, bool borrow);

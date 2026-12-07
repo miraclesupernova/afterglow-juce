@@ -45,6 +45,9 @@ juce::String subscriptionLine(const View& v, std::int64_t nowUnix) {
 } // namespace
 
 juce::String headline(const View& v, std::int64_t nowUnix) {
+    if (v.migrating) {
+        return "Looking for your licence from an earlier version...";
+    }
     const auto& c = v.claims;
     switch (v.snapshot.state) {
     case LicenseState::Loading:
@@ -175,6 +178,10 @@ juce::String outcomeMessage(const Outcome& o) {
 }
 
 juce::String resultMessage(const View& v) {
+    // A migration that found no licence says nothing: the screen is as on any first start.
+    if (v.lastAction == Action::Migrate && v.last.kind != Outcome::Kind::Ok) {
+        return {};
+    }
     if (v.last.kind != Outcome::Kind::Ok) {
         if (v.last.code == "BORROWED_SEAT_HELD" && v.borrowHeldUntil > 0) {
             return "This computer holds a borrowed seat until " + dateAndClock(v.borrowHeldUntil) +
@@ -220,6 +227,8 @@ juce::String resultMessage(const View& v) {
     case Action::SignIn:
     case Action::CancelSignIn:
         break; // the headline already says it
+    case Action::Migrate:
+        return "Your licence from the earlier version was carried over.";
     case Action::BetaUpdates:
         return v.betaUpdates ? "You'll be offered beta versions too."
                              : "You'll be offered stable versions only.";

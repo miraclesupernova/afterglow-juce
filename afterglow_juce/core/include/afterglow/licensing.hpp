@@ -57,6 +57,8 @@ constexpr std::string_view kNoEntropy = "NO_ENTROPY";       ///< No random bytes
 constexpr std::string_view kFileInvalid = "LICENSE_FILE_INVALID"; ///< Not a file for this request.
 constexpr std::string_view kNoRequest = "NO_OFFLINE_REQUEST";     ///< No device request to answer.
 constexpr std::string_view kNotSaved = "FILE_NOT_SAVED"; ///< The licence file was not written.
+/// An earlier version's licence file empty or over kMaxLegacyLicenseBytes: not sent.
+constexpr std::string_view kLegacySize = "LEGACY_LICENSE_SIZE";
 /// An approved activation by account whose token did not verify (often this computer's clock):
 /// the server used the grant, so polling again would only say it expired.
 constexpr std::string_view kNotTrusted = "ACTIVATION_NOT_TRUSTED";
@@ -129,6 +131,11 @@ class Licensing {
     Outcome check(std::int64_t nowMs);
     /// Takes a seat with a serial, replacing the licence in hand on success.
     Outcome activate(std::string_view serial, std::int64_t nowMs);
+    /// Takes a seat with the licence file an earlier version left on this computer,
+    /// as activate() does with a serial: the seller's server says whether it is theirs. Failed
+    /// with LEGACY_LICENSE_SIZE, and nothing sent, for an empty file or one over
+    /// kMaxLegacyLicenseBytes.
+    Outcome migrate(std::string_view license, std::int64_t nowMs);
     /// Starts or resumes this device's trial. email may be empty.
     Outcome startTrial(std::string_view email, std::int64_t nowMs);
     /// Takes a floating seat now (after release(), or when the customer asks to retry).

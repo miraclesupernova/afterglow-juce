@@ -163,6 +163,20 @@ Outcome Licensing::activate(std::string_view serial, std::int64_t nowMs) {
     return out;
 }
 
+Outcome Licensing::migrate(std::string_view license, std::int64_t nowMs) {
+    if (license.empty() || license.size() > kMaxLegacyLicenseBytes) {
+        return failed(outcome::kLegacySize);
+    }
+    if (!ensureClient()) {
+        return failed(noClient(config_));
+    }
+    Outcome out;
+    out.transition.next = snapshot_;
+    const auto sent = ports_.clock.nowUnixSeconds();
+    answer(Op::Activate, client_->migrate(license, sent), sent, nowMs, out);
+    return out;
+}
+
 Outcome Licensing::startTrial(std::string_view email, std::int64_t nowMs) {
     if (!ensureClient()) {
         return failed(noClient(config_));

@@ -139,6 +139,14 @@ Answer ApiClient::activate(std::string_view serial, std::int64_t nowUnix) {
                 true, nowUnix);
 }
 
+Answer ApiClient::migrate(std::string_view license, std::int64_t nowUnix) {
+    return call(
+        "/v1/client/migrations",
+        withKeys(withDevice(member("license", detail::base64Encode(license)), config_.device),
+                 config_.keys),
+        {}, true, nowUnix);
+}
+
 Answer ApiClient::startTrial(std::string_view email, std::int64_t nowUnix) {
     // A trial names its computer too, so the merchant's console shows more than a device ID.
     return call(

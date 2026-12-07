@@ -1,104 +1,6 @@
 // LicenseController: Licensing on one worker thread. Included by afterglow_juce.cpp.
 
 namespace afterglow::juce_adapter {
-namespace {
-
-/// Storage when there is no licence folder (no home folder, or IDs that name none): every
-/// read fails, so Licensing reports the file unreadable instead of pretending it is empty.
-class NoStorage final : public Storage {
-  public:
-    StoredBlob read() override { return StoredBlob{StoredBlob::Status::Failed, {}}; }
-    bool write(const std::string&) override { return false; }
-    bool remove() override { return false; }
-};
-
-class NoLock final : public Lock {
-  public:
-    bool acquire(int) override { return false; }
-    void release() override {}
-};
-
-/// The backend on real IO: JuceTransport to the plugin's API, the licence file and its lock
-/// in the machine's folder, and the machine's fingerprint and clock.
-class MachineBackend final : public Backend {
-  public:
-    MachineBackend(PluginConfig config, MachinePorts machine)
-        : transport_(config.apiBase), folder_(std::move(machine.folder)),
-          fingerprint_(std::move(machine.fingerprint)), clock_(std::move(machine.clock)) {
-        if (folder_) {
-            storage_ = std::make_unique<platform::FileStorage>(*folder_);
-            lock_ = std::make_unique<platform::FileLock>(platform::lockFile(*folder_));
-        } else {
-            storage_ = std::make_unique<NoStorage>();
-            lock_ = std::make_unique<NoLock>();
-        }
-        offersTrial_ = config.offersTrial;
-        if (config.sendDeviceDetails) {
-            config.api.device = thisComputer();
-        } else {
-            // A version is not personal, and the update check needs it.
-            config.api.device.pluginVersion = thisComputer().pluginVersion;
-        }
-        licensing_ = std::make_unique<Licensing>(
-            std::move(config.api),
-            LicensingPorts{transport_, *storage_, *lock_, *clock_, *fingerprint_, entropy_});
-    }
-
-    Licensing& licensing() override { return *licensing_; }
-    const Clock& clock() const override { return *clock_; }
-    void cancel() override { transport_.cancel(); }
-    void resume(int timeoutMs) override {
-        transport_.setTimeoutMs(timeoutMs);
-        transport_.setDeadlineMs(timeoutMs); // the shutdown's release: briefly, start to end
-        transport_.reset();
-    }
-    bool offersTrial() const override { return offersTrial_; }
-    bool betaUpdates() const override { return folder_ && betaFile().existsAsFile(); }
-    bool setBetaUpdates(bool on) override {
-        if (!folder_) {
-            return !on;
-        }
-        const juce::File f = betaFile();
-        if (!on) {
-            return !f.exists() || f.deleteFile();
-        }
-        // The licence folder is private: make it as FileStorage would if it isn't there yet
-        // (not with std::filesystem, which on Windows reads a std::string in the code page).
-        if (!platform::makeLicenseDirectory(*folder_)) {
-            return false;
-        }
-        return f.existsAsFile() || f.replaceWithText("1\n");
-    }
-
-  private:
-    juce::File betaFile() const {
-        return juce::File(juce::String(*folder_)).getChildFile("beta-updates");
-    }
-
-    JuceTransport transport_;
-    bool offersTrial_ = true;
-    std::optional<std::string> folder_;
-    std::unique_ptr<Fingerprint> fingerprint_;
-    std::unique_ptr<Clock> clock_;
-    std::unique_ptr<Storage> storage_;
-    std::unique_ptr<Lock> lock_;
-    platform::SystemEntropy entropy_;
-    std::unique_ptr<Licensing> licensing_;
-};
-
-} // namespace
-
-MachinePorts thisMachine(const PluginConfig& config) {
-    MachinePorts m;
-    m.folder = platform::licenseDirectory(config.api.accountId, config.api.productId);
-    m.fingerprint = std::make_unique<platform::PlatformFingerprint>();
-    m.clock = std::make_unique<platform::SystemClock>();
-    return m;
-}
-
-std::unique_ptr<Backend> makeBackend(PluginConfig config, MachinePorts machine) {
-    return std::make_unique<MachineBackend>(std::move(config), std::move(machine));
-}
 
 // A shipped build: this machine, as pluginConfig() describes the seller.
 LicenseController::BackendFactory LicenseController::defaultFactory() {
@@ -260,6 +162,7 @@ void LicenseController::publish(Licensing& l, const Outcome* commandOutcome, Act
     v.update = update_;
     v.betaUpdates = betaUpdates_;
     v.trialOffered = trialOffered_;
+    v.migrating = migrating_;
     v.notices = notices_.load(std::memory_order_acquire);
     v.nowUnix = now;
     viewAt_ = now;
@@ -268,7 +171,8 @@ void LicenseController::publish(Licensing& l, const Outcome* commandOutcome, Act
                                      posted = std::move(v), done = completed_]() mutable {
         if (auto* c = self.get()) {
             c->view_ = std::move(posted);
-            c->view_.busy = done < c->enqueued_; // a command asked for since is still to come
+            // A command asked for since is still to come; a migration is running.
+            c->view_.busy = c->view_.migrating || done < c->enqueued_;
             c->sendChangeMessage();
         }
     });
@@ -306,6 +210,40 @@ void LicenseController::checkUpdatesWhenDue(Licensing& l) {
     }
 }
 
+void LicenseController::migrateIfDue(Licensing& l, const Outcome& loaded) {
+    settleWhenLicensed(l);
+    // A failed load (a bad build, an unreadable file) says nothing about what is held here.
+    if (migrationSettled_ || loaded.kind == Outcome::Kind::Failed) {
+        return;
+    }
+    const LegacyLicense found = backend_->legacyLicense();
+    if (found.kind() == LegacyLicense::Kind::None || threadShouldExit()) {
+        return; // nothing found: asked again next start, as an earlier version may come later
+    }
+    migrating_ = true;
+    publish(l, nullptr);
+    const Outcome out = found.kind() == LegacyLicense::Kind::Key ? l.activate(found.data(), nowMs())
+                                                                 : l.migrate(found.data(), nowMs());
+    migrating_ = false;
+    if (out.transition.showNotice) {
+        notices_.fetch_add(1, std::memory_order_acq_rel);
+    }
+    // A yes or a no settles it; no answer (offline, a timeout) leaves it for the next start.
+    if (out.kind == Outcome::Kind::Ok || out.kind == Outcome::Kind::Denied ||
+        out.kind == Outcome::Kind::Refused || out.code == outcome::kLegacySize) {
+        backend_->settleMigration();
+        migrationSettled_ = true;
+    }
+    publish(l, &out, Action::Migrate);
+}
+
+void LicenseController::settleWhenLicensed(const Licensing& l) {
+    if (!migrationSettled_ && !l.licenseId().empty()) {
+        backend_->settleMigration();
+        migrationSettled_ = true;
+    }
+}
+
 void LicenseController::run() {
     {
         auto made = factory_();
@@ -318,6 +256,7 @@ void LicenseController::run() {
     Licensing& l = backend_->licensing();
     betaUpdates_ = backend_->betaUpdates();
     trialOffered_ = backend_->offersTrial();
+    migrationSettled_ = backend_->migrationSettled();
     const auto noted = [this](const Outcome& out) {
         if (out.transition.showNotice) {
             notices_.fetch_add(1, std::memory_order_acq_rel);
@@ -328,6 +267,7 @@ void LicenseController::run() {
     // A load that failed says why on the screen (BAD_CONFIG, NO_DEVICE_ID, an unreadable
     // file) before anyone acts: the headline alone reads "not activated".
     publish(l, loaded.kind == Outcome::Kind::Failed ? &loaded : nullptr);
+    migrateIfDue(l, loaded);
     while (!threadShouldExit()) {
         for (;;) {
             Queued command;
@@ -356,6 +296,7 @@ void LicenseController::run() {
             publish(l, nullptr);
         }
         ticking_.store(false, std::memory_order_release); // after its answer is published
+        settleWhenLicensed(l);
         checkUpdatesWhenDue(l);
         republishWhenDue(l);
         // In seconds first: both are kNever when nothing is planned.

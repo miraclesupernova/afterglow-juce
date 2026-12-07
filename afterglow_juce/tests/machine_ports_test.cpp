@@ -6,6 +6,7 @@
 #include <afterglow/platform/machine_id.hpp>
 #include <afterglow/platform/paths.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <stdexcept>
 
 using afterglow::juce_adapter::MachinePorts;
 using afterglow::juce_adapter::PluginConfig;
@@ -91,4 +92,46 @@ TEST_CASE("makeBackend carries the build's offersTrial to the screen") {
         }));
         CHECK(controller.view().trialOffered == offered);
     }
+}
+
+// The migration marker lives beside the licence file, so every format shares it; the seller's
+// hook is called through the machine backend, and whatever it throws counts as nothing found.
+TEST_CASE("makeBackend keeps the migration marker and guards the seller's hook") {
+    const juce::TemporaryFile dir;
+    const juce::File folder = dir.getFile();
+    auto config = seller();
+    config.findLicenseToMigrate = [] {
+        return afterglow::juce_adapter::LegacyLicense::key("OLD-1");
+    };
+    MachinePorts m;
+    m.folder = folder.getFullPathName().toStdString();
+    m.fingerprint = std::make_unique<OtherMachine>();
+    m.clock = std::make_unique<FixedClock>();
+    auto backend = afterglow::juce_adapter::makeBackend(config, std::move(m));
+    CHECK(backend->legacyLicense().data() == "OLD-1");
+    CHECK_FALSE(backend->migrationSettled());
+    backend->settleMigration();
+    CHECK(folder.getChildFile("migration-settled").existsAsFile());
+    CHECK(backend->migrationSettled());
+    folder.deleteRecursively();
+
+    config.findLicenseToMigrate = []() -> afterglow::juce_adapter::LegacyLicense {
+        throw std::runtime_error("the old licence's folder is gone");
+    };
+    auto throwing = afterglow::juce_adapter::makeBackend(config, noFolder());
+    CHECK(throwing->legacyLicense().kind() == afterglow::juce_adapter::LegacyLicense::Kind::None);
+    CHECK(throwing->migrationSettled()); // no licence folder: nothing to migrate into
+}
+
+TEST_CASE("LegacyLicense keeps a file byte for byte, and empty is nothing") {
+    using afterglow::juce_adapter::LegacyLicense;
+    const std::string raw("\xef\xbb\xbf"
+                          "a\r\n\0\xff",
+                          8);
+    const auto file = LegacyLicense::file(juce::MemoryBlock(raw.data(), raw.size()));
+    CHECK(file.kind() == LegacyLicense::Kind::File);
+    CHECK(file.data() == raw);
+    CHECK(LegacyLicense::file(juce::MemoryBlock()).kind() == LegacyLicense::Kind::None);
+    CHECK(LegacyLicense::key("  ").kind() == LegacyLicense::Kind::None);
+    CHECK(LegacyLicense::key(" OLD-1 ").data() == "OLD-1");
 }

@@ -17,4 +17,8 @@ std::optional<std::string> base64urlDecode(std::string_view s);
 /// Encodes bytes, unpadded: the one spelling base64urlDecode() accepts.
 std::string base64urlEncode(std::string_view bytes);
 
+/// Encodes bytes in standard base64 (RFC 4648 section 4), padded: what the API takes for a
+/// file (POST /v1/client/migrations).
+std::string base64Encode(std::string_view bytes);
+
 } // namespace afterglow::detail

@@ -5,6 +5,7 @@ juce_add_console_app(afterglow_juce_tests PRODUCT_NAME "afterglow_juce_tests" NE
 target_sources(afterglow_juce_tests PRIVATE
     test_main.cpp
     controller_test.cpp
+    controller_migration_test.cpp
     transport_test.cpp
     gate_test.cpp
     real_api_test.cpp

@@ -58,6 +58,19 @@ class FakeBackend final : public juce_adapter::Backend {
         return true;
     }
 
+    juce_adapter::LegacyLicense legacyLicense() override {
+        ++legacyAsked;
+        return legacy ? legacy() : juce_adapter::LegacyLicense::none();
+    }
+    bool migrationSettled() const override { return settled; }
+    void settleMigration() override { settled = true; }
+
+    /// PluginConfig::findLicenseToMigrate; none when empty.
+    std::function<juce_adapter::LegacyLicense()> legacy;
+    std::atomic<int> legacyAsked{0};
+    /// The migration marker beside the licence file. True by default: tests about migration
+    /// start it false.
+    std::atomic<bool> settled{true};
     std::atomic<bool> beta{false}; ///< The stored opt-in.
     std::atomic<bool> trial{true}; ///< PluginConfig::offersTrial.
     std::atomic<bool> saves{true}; ///< false: saving the opt-in fails.
