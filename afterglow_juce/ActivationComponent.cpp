@@ -14,20 +14,23 @@ bool activated(LicenseState s) {
 } // namespace
 
 ActivationComponent::ActivationComponent(LicenseController& controller) : controller_(controller) {
-    setLookAndFeel(&skin_);
+    setLookAndFeel(skin_.get());
     activate_.setToggleState(true, juce::dontSendNotification); // the one primary: filled
     activate_.setClickingTogglesState(false);
-    notice_.setColour(juce::Label::textColourId, juce::Colour(skin_.palette().warnFg));
-    message_.setColour(juce::Label::textColourId, juce::Colour(skin_.palette().muted));
-    details_.setColour(juce::Label::textColourId, juce::Colour(skin_.palette().muted));
     for (auto* l : {&headline_, &message_, &details_, &notice_}) {
         l->setJustificationType(juce::Justification::centredLeft);
         addAndMakeVisible(*l);
     }
-    headline_.setFont(skin_.font(TextRole::headline));
+    includes_.setJustificationType(juce::Justification::topLeft);
+    addChildComponent(includes_);
+    badgeLink_.onClick = [this] { opener_(kAfterglowSite); };
+    for (auto* c :
+         {static_cast<juce::Component*>(&badgeBefore_), static_cast<juce::Component*>(&badgeLink_),
+          static_cast<juce::Component*>(&badgeAfter_)}) {
+        addAndMakeVisible(*c);
+    }
+    headline_.setFont(skin_->font(TextRole::headline));
     message_.setMinimumHorizontalScale(1.0F);
-    serial_.setTextToShowWhenEmpty("Serial, e.g. AGW-XXXXX-XXXXX-XXXXX-XXXXX", juce::Colours::grey);
-    email_.setTextToShowWhenEmpty("Email for the trial (optional)", juce::Colours::grey);
     serial_.onReturnKey = [this] { activate_.triggerClick(); };
     for (auto* e : {&serial_, &email_}) {
         addAndMakeVisible(*e);
@@ -60,8 +63,7 @@ ActivationComponent::ActivationComponent(LicenseController& controller) : contro
     copyLink_.onClick = [this] {
         if (const auto& in = controller_.view().signIn) {
             juce::SystemClipboard::copyTextToClipboard(juce::String(in->verificationUriComplete));
-            message_.setText("Link copied. Open it in a browser, on this computer or another.",
-                             juce::dontSendNotification);
+            message_.setText(text()(Msg::MessageLinkCopied), juce::dontSendNotification);
         }
     };
     // The portal page for the offered release: the customer signs in and downloads there.
@@ -72,7 +74,6 @@ ActivationComponent::ActivationComponent(LicenseController& controller) : contro
     };
     beta_.onClick = [this] { controller_.setBetaUpdates(beta_.getToggleState()); };
     addChildComponent(beta_);
-    update_.setColour(juce::Label::textColourId, juce::Colour(skin_.palette().muted));
     update_.setJustificationType(juce::Justification::centredLeft);
     addChildComponent(update_);
     addChildComponent(download_);
@@ -80,20 +81,20 @@ ActivationComponent::ActivationComponent(LicenseController& controller) : contro
         startedHere_ = false;
         controller_.cancelAccountSignIn();
     };
-    code_.setFont(skin_.font(TextRole::code));
+    code_.setFont(skin_->font(TextRole::code));
     code_.setJustificationType(juce::Justification::centred);
-    codeHint_.setColour(juce::Label::textColourId, juce::Colour(skin_.palette().muted));
     codeHint_.setJustificationType(juce::Justification::centredLeft);
-    codeHint_.setText("Approve this computer in your browser, signed in with the email you bought "
-                      "with. Check that the page shows this code.",
-                      juce::dontSendNotification);
     for (auto* l : {&code_, &codeHint_}) {
         addChildComponent(*l);
     }
-    for (auto* b : {&activate_, &trial_, &check_, &deactivate_, &release_, &lease_, &borrow_,
-                    &saveRequest_, &loadFile_, &signIn_, &openPage_, &copyLink_, &cancelSignIn_}) {
+    for (auto* b :
+         {&activate_, &trial_, &check_, &deactivate_, &release_, &lease_, &borrow_, &saveRequest_,
+          &loadFile_, &signIn_, &openPage_, &copyLink_, &cancelSignIn_, &diagnostics_}) {
         addAndMakeVisible(*b);
     }
+    diagnostics_.onClick = [this] { copyDiagnostics(); };
+    applyColours();
+    applyText();
     noticesShown_ = controller_.view().notices;
     controller_.addChangeListener(this);
     refresh();
@@ -106,6 +107,9 @@ ActivationComponent::~ActivationComponent() {
 
 void ActivationComponent::paint(juce::Graphics& g) {
     g.fillAll(getLookAndFeel().findColour(juce::ResizableWindow::backgroundColourId));
+    if (branding_.logo && !logoArea_.isEmpty()) {
+        branding_.logo->drawWithin(g, logoArea_, juce::RectanglePlacement::centred, 1.0F);
+    }
 }
 
 void ActivationComponent::changeListenerCallback(juce::ChangeBroadcaster*) {
@@ -114,7 +118,7 @@ void ActivationComponent::changeListenerCallback(juce::ChangeBroadcaster*) {
 
 void ActivationComponent::chooseRequestFile() {
     chooser_ = std::make_unique<juce::FileChooser>(
-        "Save the device request",
+        text()(Msg::ChooserSaveRequest),
         juce::File::getSpecialLocation(juce::File::userDesktopDirectory)
             .getChildFile("afterglow-request.txt"),
         "*.txt");
@@ -129,8 +133,8 @@ void ActivationComponent::chooseRequestFile() {
 
 void ActivationComponent::chooseLicenseFile() {
     chooser_ = std::make_unique<juce::FileChooser>(
-        "Load the licence file", juce::File::getSpecialLocation(juce::File::userDesktopDirectory),
-        "*.agl");
+        text()(Msg::ChooserLoadFile),
+        juce::File::getSpecialLocation(juce::File::userDesktopDirectory), "*.agl");
     chooser_->launchAsync(juce::FileBrowserComponent::openMode |
                               juce::FileBrowserComponent::canSelectFiles,
                           [this](const juce::FileChooser& c) {
@@ -149,6 +153,105 @@ void ActivationComponent::setPageOpener(std::function<void(const juce::String&)>
         open = [](const juce::String& url) { juce::URL(url).launchInDefaultBrowser(); };
     }
     opener_ = std::move(open);
+}
+
+void ActivationComponent::setClipboard(std::function<void(const juce::String&)> copy) {
+    if (!copy) { // empty: the system clipboard, never a call into nothing
+        copy = [](const juce::String& text) { juce::SystemClipboard::copyTextToClipboard(text); };
+    }
+    copier_ = std::move(copy);
+}
+
+void ActivationComponent::setText(std::shared_ptr<const ScreenText> words) {
+    text_ = std::move(words);
+    applyText();
+    refresh();
+}
+
+void ActivationComponent::applyText() {
+    const ScreenText& t = text();
+    const std::pair<juce::Button*, Msg> labels[] = {
+        {&activate_, Msg::ButtonActivate},
+        {&trial_, Msg::ButtonTrial},
+        {&check_, Msg::ButtonCheck},
+        {&release_, Msg::ButtonRelease},
+        {&lease_, Msg::ButtonLease},
+        {&borrow_, Msg::ButtonBorrow},
+        {&saveRequest_, Msg::ButtonSaveRequest},
+        {&loadFile_, Msg::ButtonLoadFile},
+        {&signIn_, Msg::ButtonSignIn},
+        {&openPage_, Msg::ButtonOpenPage},
+        {&copyLink_, Msg::ButtonCopyLink},
+        {&cancelSignIn_, Msg::ButtonCancel},
+        {&diagnostics_, Msg::ButtonCopyDiagnostics},
+        {&beta_, Msg::ButtonBeta},
+    };
+    for (const auto& [button, message] : labels) {
+        button->setButtonText(t(message));
+    }
+    deactivate_.setButtonText(t(confirmingRemove_ ? Msg::ButtonConfirmRemove : Msg::ButtonRemove));
+    serial_.setTextToShowWhenEmpty(t(Msg::FieldSerial), juce::Colours::grey);
+    email_.setTextToShowWhenEmpty(t(Msg::FieldEmail), juce::Colours::grey);
+    codeHint_.setText(t(Msg::MessageSignInHint), juce::dontSendNotification);
+    // "Powered by {afterglow}": a translation may put the name anywhere in the sentence.
+    // ScreenText refuses a translation without the name, so it is always there; were it not,
+    // the whole sentence would go before the link.
+    const juce::String badge = t(Msg::BadgePoweredBy);
+    const juce::String name = "{afterglow}";
+    const int at = badge.indexOf(name);
+    badgeBefore_.setText(at < 0 ? badge : badge.substring(0, at), juce::dontSendNotification);
+    badgeAfter_.setText(at < 0 ? juce::String() : badge.substring(at + name.length()),
+                        juce::dontSendNotification);
+}
+
+void ActivationComponent::setBranding(Branding branding) {
+    branding_ = std::move(branding);
+    // The labels' colours follow the branding either way; the skin draws only when it is the
+    // component's LookAndFeel, not one the plugin set.
+    auto fresh = std::make_unique<SkinLookAndFeel>(brandedPalette(branding_));
+    if (&getLookAndFeel() == skin_.get()) {
+        setLookAndFeel(fresh.get());
+    }
+    skin_ = std::move(fresh);
+    includes_.setText(branding_.trialIncludes.joinIntoString("\n"), juce::dontSendNotification);
+    for (auto* c :
+         {static_cast<juce::Component*>(&badgeBefore_), static_cast<juce::Component*>(&badgeLink_),
+          static_cast<juce::Component*>(&badgeAfter_)}) {
+        c->setVisible(branding_.poweredBy);
+    }
+    applyColours();
+    refresh();
+}
+
+void ActivationComponent::applyColours() {
+    const skin::Palette& p = skin_->palette();
+    notice_.setColour(juce::Label::textColourId, juce::Colour(p.warnFg));
+    for (auto* l : {&message_, &details_, &update_, &codeHint_, &includes_}) {
+        l->setColour(juce::Label::textColourId, juce::Colour(p.muted));
+    }
+    headline_.setFont(skin_->font(TextRole::headline));
+    code_.setFont(skin_->font(TextRole::code));
+    // The Powered by line: the quietest text on the screen, the name a step brighter.
+    for (auto* l : {&badgeBefore_, &badgeAfter_}) {
+        l->setColour(juce::Label::textColourId, juce::Colour(p.subtle));
+        l->setFont(compat::font(PoweredByLink::kTextHeight));
+        l->setBorderSize({});
+    }
+    badgeLink_.setColours(juce::Colour(p.muted), juce::Colour(p.text));
+    repaint();
+}
+
+void ActivationComponent::copyDiagnostics() {
+    copier_(controller_.diagnostics());
+    copied_ = true;
+    refresh();
+    juce::Timer::callAfterDelay(
+        5'000, [self = juce::Component::SafePointer<ActivationComponent>(this), copy = ++copies_] {
+            if (self != nullptr && self->copies_ == copy) {
+                self->copied_ = false;
+                self->refresh();
+            }
+        });
 }
 
 void ActivationComponent::filesDropped(const juce::StringArray& files, int, int) {
@@ -189,47 +292,34 @@ void ActivationComponent::showSignIn(const View& v) {
     }
 }
 
-void ActivationComponent::layOutSignIn(juce::Rectangle<int>& area) {
-    const auto row = [&area](int h) {
-        auto r = area.removeFromTop(h);
-        area.removeFromTop(8);
-        return r;
-    };
-    code_.setBounds(row(40));
-    codeHint_.setBounds(row(40));
-    auto r = row(28);
-    for (auto* b : {&openPage_, &copyLink_, &cancelSignIn_}) {
-        b->setBounds(r.removeFromLeft(b == &openPage_ ? 170 : 110));
-        r.removeFromLeft(8);
-    }
-}
-
 void ActivationComponent::refresh() {
     const View& v = controller_.view();
     // The controller's clock, as of this View: the one the licence logic decides by.
     const std::int64_t now = v.nowUnix;
-    headline_.setText(headline(v, now), juce::dontSendNotification);
-    message_.setText(v.busy ? juce::String("Working...")
-                     : confirmingRemove_
-                         ? juce::String("This forgets the licence on this computer: to use "
-                                        "it here again, you'll need your serial or to "
-                                        "sign in with your account.")
-                         : resultMessage(v),
+    const ScreenText& t = text();
+    headline_.setText(headline(v, now, t), juce::dontSendNotification);
+    message_.setText(v.busy              ? t(Msg::MessageWorking)
+                     : confirmingRemove_ ? t(Msg::MessageConfirmRemove)
+                     : copied_           ? t(Msg::MessageDiagnosticsCopied)
+                                         : resultMessage(v, t),
                      juce::dontSendNotification);
     if (v.notices != noticesShown_) {
         noticesShown_ = v.notices;
-        notice_.setText("Your licence changed: " + headline(v, now) +
-                            ". Plugins already open keep working until they are reloaded.",
+        noticeOn_ = true;
+    }
+    if (noticeOn_) { // written again on each refresh, so a new language reaches it too
+        notice_.setText(t(Msg::NoticeChanged, {{"headline", headline(v, now, t)}}),
                         juce::dontSendNotification);
     }
     const LicenseState s = v.snapshot.state;
     const bool on = activated(s);
     const bool floating = s == LicenseState::FloatingLeased || s == LicenseState::FloatingLeaseLost;
-    details_.setText(on ? detailsLine(v, now) : juce::String(), juce::dontSendNotification);
+    details_.setText(on ? detailsLine(v, now, t) : juce::String(), juce::dontSendNotification);
     serial_.setVisible(!on);
     activate_.setVisible(!on);
     email_.setVisible(!on && v.trialOffered); // a product without a trial offers none
     trial_.setVisible(!on && v.trialOffered);
+    includes_.setVisible(!on && v.trialOffered && !branding_.trialIncludes.isEmpty());
     details_.setVisible(on);
     // A floating seat renews on its own. An expired licence asks again on request: a renewal
     // reaches the plugin at the server's next answer, and a clock set right at a fresh one.
@@ -253,7 +343,7 @@ void ActivationComponent::refresh() {
     beta_.setVisible(on);
     beta_.setEnabled(!v.busy);
     beta_.setToggleState(v.betaUpdates, juce::dontSendNotification);
-    const UpdateLine offer = on ? updateLine(v) : UpdateLine{};
+    const UpdateLine offer = on ? updateLine(v, t) : UpdateLine{};
     update_.setText(offer.text, juce::dontSendNotification);
     download_.setButtonText(offer.button);
     update_.setVisible(offer.text.isNotEmpty());
@@ -267,80 +357,22 @@ void ActivationComponent::refresh() {
 void ActivationComponent::removeClicked() {
     if (confirmingRemove_) {
         confirmingRemove_ = false;
-        deactivate_.setButtonText(kRemoveLabel);
+        deactivate_.setButtonText(text()(Msg::ButtonRemove));
         controller_.deactivate();
         return;
     }
     confirmingRemove_ = true;
-    deactivate_.setButtonText("Click again to remove");
+    deactivate_.setButtonText(text()(Msg::ButtonConfirmRemove));
     refresh();
     juce::Timer::callAfterDelay(
         5'000,
         [self = juce::Component::SafePointer<ActivationComponent>(this), ask = ++removeAsks_] {
             if (self != nullptr && self->confirmingRemove_ && self->removeAsks_ == ask) {
                 self->confirmingRemove_ = false;
-                self->deactivate_.setButtonText(kRemoveLabel);
+                self->deactivate_.setButtonText(self->text()(Msg::ButtonRemove));
                 self->refresh();
             }
         });
-}
-
-void ActivationComponent::resized() {
-    auto area = getLocalBounds().reduced(16);
-    const auto row = [&area](int h) {
-        auto r = area.removeFromTop(h);
-        area.removeFromTop(8);
-        return r;
-    };
-    headline_.setBounds(row(28));
-    if (notice_.getText().isNotEmpty()) {
-        notice_.setBounds(row(36));
-    }
-    if (message_.getText().isNotEmpty()) {
-        message_.setBounds(row(36));
-    }
-    if (code_.isVisible()) {
-        layOutSignIn(area);
-    } else if (serial_.isVisible()) {
-        auto r = row(28);
-        activate_.setBounds(r.removeFromRight(110));
-        r.removeFromRight(8);
-        serial_.setBounds(r);
-        if (trial_.isVisible()) {
-            r = row(28);
-            trial_.setBounds(r.removeFromRight(110));
-            r.removeFromRight(8);
-            email_.setBounds(r);
-        }
-        r = row(28);
-        signIn_.setBounds(r.removeFromLeft(220));
-        if (check_.isVisible()) { // an expired licence: ask the server again
-            r.removeFromLeft(8);
-            check_.setBounds(r.removeFromLeft(130));
-        }
-        r = row(28); // offline: no network on this machine
-        saveRequest_.setBounds(r.removeFromLeft(170));
-        r.removeFromLeft(8);
-        loadFile_.setBounds(r.removeFromLeft(170));
-    } else {
-        details_.setBounds(row(details_.getText().containsChar('\n') ? 40 : 24));
-        auto r = row(28);
-        // The everyday actions first; removing the licence last.
-        for (auto* b : {&check_, &release_, &lease_, &borrow_, &deactivate_}) {
-            if (b->isVisible()) {
-                b->setBounds(r.removeFromLeft(std::max(130, b->getBestWidthForHeight(28))));
-                r.removeFromLeft(8);
-            }
-        }
-        beta_.setBounds(row(24).removeFromLeft(240));
-        if (update_.isVisible()) {
-            auto u = row(28);
-            download_.setBounds(
-                u.removeFromRight(std::max(130, download_.getBestWidthForHeight(28))));
-            u.removeFromRight(8);
-            update_.setBounds(u);
-        }
-    }
 }
 
 } // namespace afterglow::juce_adapter

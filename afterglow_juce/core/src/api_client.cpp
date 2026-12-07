@@ -35,6 +35,20 @@ std::optional<std::string> newNonce(Entropy& entropy) {
         std::string_view(reinterpret_cast<const char*>(bytes), sizeof bytes));
 }
 
+std::optional<std::string> newRequestId(Entropy& entropy) {
+    std::uint8_t bytes[8];
+    if (!entropy.fill(bytes, sizeof bytes)) {
+        return std::nullopt;
+    }
+    static constexpr char kHex[] = "0123456789abcdef";
+    std::string id = "agr_";
+    for (const std::uint8_t b : bytes) {
+        id += kHex[b >> 4];
+        id += kHex[b & 0x0f];
+    }
+    return id;
+}
+
 std::string_view keyMode(std::string_view key) noexcept {
     for (const std::string_view mode : {"live", "test"}) {
         const std::string prefix = "agpk_" + std::string(mode) + "_";
@@ -66,6 +80,9 @@ HttpResponse ApiClient::post(const std::string& path, const std::string& members
     request.headers = {{"Authorization", "Bearer " + config_.publishableKey},
                        {"Content-Type", "application/json"},
                        {"Accept", "application/json"}};
+    if (auto id = newRequestId(entropy_)) {
+        request.headers.emplace(kRequestIdHeader, std::move(*id));
+    }
     return transport_.send(request);
 }
 

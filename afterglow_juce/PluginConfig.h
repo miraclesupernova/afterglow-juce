@@ -72,17 +72,38 @@ struct PluginConfig {
     /// product sold without one: the button is hidden. The screen also hides it, for the rest
     /// of the session, once the server says this product has no trial (NOT_FOUND).
     bool offersTrial = true;
+    /// How long the plugin waits for the licence server to accept a connection, in
+    /// milliseconds. Raise it for customers on slow or filtered networks. Clamped to 1 to 60
+    /// seconds.
+    int connectTimeoutMs = 10'000;
+    /// How long one request may take, start to end, in milliseconds: an answer still coming
+    /// then counts as none, as offline does. It bounds the connection too. Clamped to 1 to 120
+    /// seconds.
+    int requestDeadlineMs = 30'000;
     /// Finds the licence an earlier version of this plugin left on the computer, so
     /// a customer who updates finds it licensed. Called once on the worker thread, on a start
     /// with no Afterglow licence on this computer and none before; never while a host scans
     /// or on the audio or message thread. Return LegacyLicense::none() when there is nothing,
     /// as the default does. An exception counts as none.
     std::function<LegacyLicense()> findLicenseToMigrate;
+    /// Gets a line for each server call and each change of licence state, on the message
+    /// thread, for the plugin's own log: the reason behind the screen's words (the code, the
+    /// HTTP status, the request ID, how long it took). Nothing secret or personal. If it throws,
+    /// it isn't called again until the plugin is loaded again.
+    std::function<void(const juce::String&)> onDiagnostic;
 };
 
 /// This computer as JUCE sees it: its name and OS; the host and the plugin format where the
 /// plugin build has juce_audio_processors (every plugin does); the build's version. Fields
 /// JUCE cannot tell are empty.
+/// The timeouts a build's transport uses: PluginConfig's, clamped. A zero or negative value
+/// would otherwise mean JUCE's default or no limit at all.
+struct TransportTimeouts {
+    int connectMs = 0;
+    int deadlineMs = 0;
+};
+TransportTimeouts transportTimeouts(const PluginConfig& config) noexcept;
+
 DeviceDetails thisComputer();
 
 /// Defined by the plugin. See the file comment.

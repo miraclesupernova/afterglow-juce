@@ -5,6 +5,7 @@
 #include "fake_api.hpp"
 
 #include <afterglow_juce/afterglow_juce.h>
+#include <cstdlib>
 #include <functional>
 
 namespace afterglow::test {
@@ -35,9 +36,10 @@ class FakeBackend final : public juce_adapter::Backend {
     /// With a configuration of the test's own, such as a misconfigured build's.
     FakeBackend(ApiConfig config, Clock& clock, Transport& transport,
                 std::shared_ptr<SharedFile> file)
-        : clock_(clock), storage_(std::move(file)), fingerprint_(kMachineA),
+        : clock_(clock), recording_(transport, clock), storage_(std::move(file)),
+          fingerprint_(kMachineA),
           licensing_(std::move(config),
-                     LicensingPorts{transport, storage_, lock_, clock_, fingerprint_, entropy_}) {}
+                     LicensingPorts{recording_, storage_, lock_, clock_, fingerprint_, entropy_}) {}
 
     Licensing& licensing() override { return licensing_; }
     const Clock& clock() const override { return clock_; }
@@ -63,6 +65,18 @@ class FakeBackend final : public juce_adapter::Backend {
         return legacy ? legacy() : juce_adapter::LegacyLicense::none();
     }
     bool migrationSettled() const override { return settled; }
+    juce_adapter::DiagnosticsFacts diagnosticsFacts() const override {
+        juce_adapter::DiagnosticsFacts f = facts;
+        f.calls = recording_.recent();
+        return f;
+    }
+    std::uint64_t callsMade() const override { return recording_.made(); }
+    std::function<void(const juce::String&)> diagnosticSink() const override { return sink; }
+
+    /// What diagnosticsFacts() reports besides the calls.
+    juce_adapter::DiagnosticsFacts facts;
+    /// PluginConfig::onDiagnostic.
+    std::function<void(const juce::String&)> sink;
     void settleMigration() override { settled = true; }
 
     /// PluginConfig::findLicenseToMigrate; none when empty.
@@ -80,11 +94,26 @@ class FakeBackend final : public juce_adapter::Backend {
 
   private:
     Clock& clock_;
+    juce_adapter::RecordingTransport recording_;
     MemoryStorage storage_;
     FakeLock lock_;
     FakeFingerprint fingerprint_;
     CountingEntropy entropy_;
     Licensing licensing_;
 };
+
+/// With AFTERGLOW_SNAPSHOT_DIR set, writes the component there as a PNG, for a person to look
+/// at.
+inline void snapshot(juce::Component& c, const char* name) {
+    const char* dir = std::getenv("AFTERGLOW_SNAPSHOT_DIR");
+    if (dir == nullptr) {
+        return;
+    }
+    const auto image = c.createComponentSnapshot(c.getLocalBounds(), true, 2.0F);
+    juce::FileOutputStream out(juce::File(dir).getChildFile(juce::String(name) + ".png"));
+    out.setPosition(0);
+    out.truncate();
+    juce::PNGImageFormat().writeImageToStream(image, out);
+}
 
 } // namespace afterglow::test

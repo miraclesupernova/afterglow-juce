@@ -5,7 +5,7 @@
 # and the platform adapters as libraries (no JUCE), their tests, and with AFTERGLOW_BUILD_JUCE,
 # JUCE, the module's tests and the demo plugin.
 cmake_minimum_required(VERSION 3.24)
-project(afterglow_sdk VERSION 0.4.0 LANGUAGES C CXX)
+project(afterglow_sdk VERSION 0.5.0 LANGUAGES C CXX)
 
 # Pulled into a plugin's build (FetchContent, add_subdirectory): there is nothing to build here,
 # only the module folder to add.

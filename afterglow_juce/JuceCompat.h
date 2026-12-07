@@ -26,4 +26,14 @@ namespace afterglow::juce_adapter::compat {
 #endif
 }
 
+/// The width of text in a font. JUCE 8.0.2 moved it to GlyphArrangement and deprecated the
+/// Font member; JUCE 9 removed it.
+[[nodiscard]] inline float textWidth(const juce::Font& font, const juce::String& text) {
+#if JUCE_VERSION >= 0x080002
+    return juce::GlyphArrangement::getStringWidth(font, text);
+#else
+    return font.getStringWidthFloat(text);
+#endif
+}
+
 } // namespace afterglow::juce_adapter::compat

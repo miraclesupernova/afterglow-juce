@@ -1,11 +1,12 @@
 # Shared test vectors
 
 Afterglow's server and this SDK must agree byte for byte on serials, device fingerprints,
-offline files and signed tokens. The server's tests are the source of truth: they generate the
+offline files, signed tokens and the colours derived from a merchant's accent. The server's tests are the source of truth: they generate the
 files here and fail if a file is stale, and the C++ tests read the same files. A change on
 either side that breaks agreement fails a test.
 
-Files are tab-separated, one case per line, `#` lines are comments.
+Files are tab-separated, one case per line. A line starting with `#` and a space is a comment
+(in `palette.tsv`, a colour starts with `#` too).
 
 | File | What | Read by |
 |---|---|---|
@@ -14,6 +15,7 @@ Files are tab-separated, one case per line, `#` lines are comments.
 | `offline.tsv` | offline request and licence files | `offline_file_test.cpp` |
 | `fingerprints.tsv` | device IDs | `fingerprint_test.cpp` |
 | `coverage.tsv` | release coverage (`updates_until`, `max_major`) and version parsing | `coverage_test.cpp` |
+| `palette.tsv` | an accent's button colours on each theme | `branding_test.cpp` |
 
 `tokens.tsv` header lines give the key ID, the public key (base64url), the verification
 time, what the verifying client expects (`expect_sub`, `expect_prd`, `expect_aud`,

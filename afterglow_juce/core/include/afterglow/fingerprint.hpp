@@ -29,6 +29,13 @@ constexpr std::string_view kWindows = "windows"; ///< MachineGuid.
 constexpr std::string_view kLinux = "linux";     ///< /etc/machine-id.
 } // namespace platform
 
+/// This spec's version, as its IDs' "agd1_" prefix says.
+constexpr int kFingerprintSpec = 1;
+
+/// Where a platform's machine ID comes from (IOPlatformUUID, MachineGuid, /etc/machine-id):
+/// a name diagnostics can show, never the value. Empty for a platform spec v1 doesn't know.
+std::string_view machineIdSource(std::string_view platformName) noexcept;
+
 /// The device ID of this machine for an account, or nothing when the machine ID is missing,
 /// malformed or a shared placeholder (the SDK then cannot activate, rather than share an ID
 /// with other machines). accountId is the account's "acc_..." ID. Never throws.

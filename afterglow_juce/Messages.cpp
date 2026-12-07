@@ -3,19 +3,34 @@
 namespace afterglow::juce_adapter {
 namespace {
 
-juce::String daysLeft(std::int64_t untilUnix, std::int64_t nowUnix) {
+using T = ScreenText;
+
+juce::String daysLeft(std::int64_t untilUnix, std::int64_t nowUnix, const T& t) {
     const auto days = std::max<std::int64_t>(0, (untilUnix - nowUnix + 86'399) / 86'400);
-    return days == 1 ? juce::String("1 day left") : juce::String(days) + " days left";
+    return days == 1 ? t(Msg::DaysLeftOne) : t(Msg::DaysLeftOther, {{"days", juce::String(days)}});
 }
 
-juce::String date(std::int64_t unix) {
-    return juce::Time(unix * 1000).toString(true, false);
+juce::String twoDigits(int n) {
+    return juce::String(n).paddedLeft('0', 2);
 }
-juce::String clock(std::int64_t unix) {
-    return juce::Time(unix * 1000).formatted("%H:%M");
+juce::String date(std::int64_t unix, const T& t) {
+    const juce::Time time(unix * 1000);
+    const auto month = static_cast<Msg>(static_cast<int>(Msg::Month1) + time.getMonth());
+    return t(Msg::FormatDate, {{"day", juce::String(time.getDayOfMonth())},
+                               {"month", t(month)},
+                               {"year", juce::String(time.getYear())}});
 }
-juce::String dateAndClock(std::int64_t unix) {
-    return date(unix) + " " + clock(unix);
+juce::String clock(std::int64_t unix, const T& t) {
+    const juce::Time time(unix * 1000);
+    return t(Msg::FormatTime,
+             {{"hour", twoDigits(time.getHours())}, {"minute", twoDigits(time.getMinutes())}});
+}
+juce::String dateAndClock(std::int64_t unix, const T& t) {
+    return t(Msg::FormatDateTime, {{"date", date(unix, t)}, {"time", clock(unix, t)}});
+}
+/// Two sentences, one after the other.
+juce::String then(const juce::String& first, const juce::String& second, const T& t) {
+    return t(Msg::FormatThen, {{"first", first}, {"second", second}});
 }
 /// A lease this long is a borrow: renewals keep it to minutes.
 constexpr std::int64_t kBorrowedSeconds = std::int64_t{24} * 60 * 60;
@@ -25,200 +40,160 @@ bool floating(const View& v) {
 }
 
 /// What a subscription's licence adds to the details: what was paid, or that it is owned.
-juce::String subscriptionLine(const View& v, std::int64_t nowUnix) {
+juce::String subscriptionLine(const View& v, std::int64_t nowUnix, const T& t) {
     if (!v.isSubscription()) {
         return {};
     }
     if (v.ownedOutright()) {
-        return "Yours for good: every payment is made.";
+        return t(Msg::SubscriptionOwned);
     }
     if (v.paidThroughUnix() > nowUnix) {
-        return "Subscription paid until " + date(v.paidThroughUnix()) + ".";
+        return t(Msg::SubscriptionPaidUntil, {{"date", date(v.paidThroughUnix(), t)}});
     }
     // The licence's own end, not the token's exp: exp is at most the offline grace away, and
     // a longer grace would show a date that moves on at every check.
     return v.graceUntilUnix() > 0
-               ? "Subscription payment due: works until " + date(v.graceUntilUnix()) + "."
-               : juce::String("Subscription payment due: renew to keep using it.");
+               ? t(Msg::SubscriptionDueUntil, {{"date", date(v.graceUntilUnix(), t)}})
+               : t(Msg::SubscriptionDue);
+}
+
+/// A server's or the SDK's code, and the message for it.
+struct CodeText {
+    std::string_view code;
+    Msg message;
+};
+constexpr CodeText kCodes[] = {
+    {"ACCESS_DENIED", Msg::OutcomeAccessDenied},
+    {outcome::kNotTrusted, Msg::OutcomeNotTrusted},
+    {"GRANT_EXPIRED", Msg::OutcomeGrantExpired},
+    {outcome::kFileInvalid, Msg::OutcomeFileInvalid},
+    {outcome::kNoRequest, Msg::OutcomeNoRequest},
+    {LicenseController::kPreferenceNotSaved, Msg::OutcomePreferenceNotSaved},
+    {LicenseController::kRequestNotWritten, Msg::OutcomeRequestNotWritten},
+    {LicenseController::kFileNotRead, Msg::OutcomeFileNotRead},
+    {"NOT_FOUND", Msg::OutcomeNotFound},
+    {"TOO_MANY_ACTIVATIONS", Msg::OutcomeTooManyActivations},
+    {"NO_SEATS_AVAILABLE", Msg::OutcomeNoSeats},
+    {"TRIAL_USED", Msg::OutcomeTrialUsed},
+    {"EXPIRED", Msg::OutcomeExpired},
+    {"SUSPENDED", Msg::OutcomeRevoked},
+    {"REVOKED", Msg::OutcomeRevoked},
+    {"NOT_ACTIVATED", Msg::OutcomeNotActivated},
+    {"BORROWED_SEAT_HELD", Msg::OutcomeBorrowedSeatHeld},
+    {"OFFLINE_FILE_HOLDS_SEAT", Msg::OutcomeOfflineFileHoldsSeat},
+    {"BORROWING_NOT_ALLOWED", Msg::OutcomeBorrowingNotAllowed},
+    {"RATE_LIMITED", Msg::OutcomeRateLimited},
+    {outcome::kNoDeviceId, Msg::OutcomeNoDeviceId},
+    {outcome::kBadConfig, Msg::OutcomeBadConfig},
+    {outcome::kUnreadable, Msg::OutcomeUnreadable},
+    {outcome::kNoLicense, Msg::OutcomeNoLicense},
+};
+
+juce::String expiredHeadline(const View& v, const T& t) {
+    const auto& c = v.claims;
+    return v.clockBehind        ? t(Msg::HeadlineClockBehind)
+           : c && c->trial      ? t(Msg::HeadlineTrialEnded)
+           : v.isSubscription() ? t(Msg::HeadlineSubscriptionLapsed)
+                                : t(Msg::HeadlineExpired);
 }
 
 } // namespace
 
-juce::String headline(const View& v, std::int64_t nowUnix) {
+juce::String headline(const View& v, std::int64_t nowUnix, const T& t) {
     if (v.migrating) {
-        return "Looking for your licence from an earlier version...";
+        return t(Msg::HeadlineMigrating);
     }
     const auto& c = v.claims;
     switch (v.snapshot.state) {
     case LicenseState::Loading:
-        return "Checking your licence...";
+        return t(Msg::HeadlineLoading);
     case LicenseState::Unlicensed:
-        return "Not activated on this computer";
+        return t(Msg::HeadlineUnlicensed);
     case LicenseState::Trial:
-        return c ? "Trial: " + daysLeft(c->exp, nowUnix) : juce::String("Trial");
+        return c ? t(Msg::HeadlineTrialDays, {{"days_left", daysLeft(c->exp, nowUnix, t)}})
+                 : t(Msg::HeadlineTrial);
     case LicenseState::Licensed:
-        return "Licensed";
+        return t(Msg::HeadlineLicensed);
     case LicenseState::GracePeriod:
-        return c ? "Offline: keeps working until " + date(c->exp)
-                 : juce::String("Offline: working from the saved licence");
+        return c ? t(Msg::HeadlineGraceUntil, {{"date", date(c->exp, t)}}) : t(Msg::HeadlineGrace);
     case LicenseState::Expired:
-        return v.clockBehind   ? "This computer's clock is behind: set it right, or connect once"
-               : c && c->trial ? "Your trial has ended"
-               : v.isSubscription() ? "Your subscription has lapsed"
-                                    : juce::String("Your licence has expired");
+        return expiredHeadline(v, t);
     case LicenseState::Revoked:
-        return "This licence is suspended or revoked: please contact the seller";
+        return t(Msg::HeadlineRevoked);
     case LicenseState::FloatingLeased:
-        return "Licensed: using a shared seat";
+        return t(Msg::HeadlineFloating);
     case LicenseState::FloatingLeaseLost:
-        return v.seatGivenBack ? "Seat given back: the plugin is silent"
-                               : "No shared seat free right now";
+        return v.seatGivenBack ? t(Msg::HeadlineSeatGivenBack) : t(Msg::HeadlineNoSeat);
     }
     return {};
 }
 
-juce::String outcomeMessage(const Outcome& o) {
+juce::String outcomeMessage(const Outcome& o, const T& t) {
     using K = Outcome::Kind;
     if (o.kind == K::Idle) {
         return {};
     }
     if (o.kind == K::Unreachable) {
-        return "Couldn't reach the licence server. Check your connection and try again.";
+        return t(Msg::OutcomeUnreachable);
     }
     const std::string& c = o.code;
     if (c == outcome::kNotSaved) {
-        return "Activated, but the licence file couldn't be saved yet. It will be retried.";
+        return t(Msg::OutcomeNotSaved);
     }
     if (c == LicenseController::kRequestSaved) {
-        return "Request saved. On a computer that's online, open the seller's activation page "
-               "with your serial and this file, then load the licence file you get here.";
+        return t(Msg::OutcomeRequestSaved);
     }
     if (o.kind == K::Ok || o.kind == K::Waiting) {
         return {};
     }
-    if (c == "ACCESS_DENIED") {
-        return "The request was denied in the browser. Nothing changed.";
+    for (const auto& known : kCodes) {
+        if (c == known.code) {
+            return t(known.message);
+        }
     }
-    if (c == outcome::kNotTrusted) {
-        return "The licence server's answer couldn't be verified. Check this computer's date and "
-               "time, then sign in with your account again.";
-    }
-    if (c == "GRANT_EXPIRED") {
-        return "The code expired before it was approved. Choose Sign in with your account to get "
-               "a new one.";
-    }
-    if (c == outcome::kFileInvalid) {
-        return "That licence file doesn't answer this computer's latest request. Make a new "
-               "request file and try again.";
-    }
-    if (c == outcome::kNoRequest) {
-        return "Save a request file first: the licence file must answer it.";
-    }
-    if (c == LicenseController::kPreferenceNotSaved) {
-        return "That setting couldn't be saved on this computer. Check the folder's permissions.";
-    }
-    if (c == LicenseController::kRequestNotWritten) {
-        return "The request file couldn't be saved there. Choose another folder.";
-    }
-    if (c == LicenseController::kFileNotRead) {
-        return "That file couldn't be read as a licence file.";
-    }
-    if (c == "NOT_FOUND") {
-        return "That serial wasn't found. Check it and try again.";
-    }
-    if (c == "TOO_MANY_ACTIVATIONS") {
-        return "This licence is active on its maximum number of computers. Deactivate one, "
-               "then try again.";
-    }
-    if (c == "NO_SEATS_AVAILABLE") {
-        return "Every seat of this licence is in use. Try again when one is free.";
-    }
-    if (c == "TRIAL_USED") {
-        return "The trial on this computer has already been used.";
-    }
-    if (c == "EXPIRED") {
-        return "This licence has expired.";
-    }
-    if (c == "SUSPENDED" || c == "REVOKED") {
-        return "This licence is suspended or revoked. Please contact the seller.";
-    }
-    if (c == "NOT_ACTIVATED") {
-        return "This computer is no longer activated. Enter your serial again.";
-    }
-    if (c == "BORROWED_SEAT_HELD") {
-        return "This computer holds a borrowed seat until the borrow ends; the seller can free "
-               "it sooner.";
-    }
-    if (c == "OFFLINE_FILE_HOLDS_SEAT") {
-        return "This computer was activated with an offline licence file; only the seller can "
-               "free its seat before the file ends.";
-    }
-    if (c == "BORROWING_NOT_ALLOWED") {
-        return "This licence doesn't allow borrowing a seat to use offline.";
-    }
-    if (c == "RATE_LIMITED") {
-        return "Too many attempts. Wait a minute, then try again.";
-    }
-    if (c == outcome::kNoDeviceId) {
-        return "This computer's ID can't be read, so it can't be activated. Please contact the "
-               "seller.";
-    }
-    if (c == outcome::kBadConfig) {
-        return "This build of the plugin is misconfigured (BAD_CONFIG). Please contact the "
-               "seller.";
-    }
-    if (c == outcome::kUnreadable) {
-        return "The saved licence couldn't be read. Activate again to replace it.";
-    }
-    if (c == outcome::kNoLicense) {
-        return "There is no licence on this computer to do that with.";
-    }
-    return "Something went wrong (" + juce::String(c.empty() ? "no code" : c) +
-           "). Please try again, or contact the seller.";
+    return t(Msg::OutcomeOther, {{"code", c.empty() ? t(Msg::OutcomeNoCode) : juce::String(c)}});
 }
 
-juce::String resultMessage(const View& v) {
+juce::String resultMessage(const View& v, const T& t) {
     // A migration that found no licence says nothing: the screen is as on any first start.
     if (v.lastAction == Action::Migrate && v.last.kind != Outcome::Kind::Ok) {
         return {};
     }
     if (v.last.kind != Outcome::Kind::Ok) {
         if (v.last.code == "BORROWED_SEAT_HELD" && v.borrowHeldUntil > 0) {
-            return "This computer holds a borrowed seat until " + dateAndClock(v.borrowHeldUntil) +
-                   "; the seller can free it sooner.";
+            return t(Msg::ResultBorrowedSeatHeldUntil,
+                     {{"date_time", dateAndClock(v.borrowHeldUntil, t)}});
         }
         // The server's answer to a trial when it finds no trial policy for the product in the
         // key's mode: a product without a trial, but also a product ID not in the account, or a
         // test key with a live product. The words hold for all three.
         if (v.last.code == "NOT_FOUND" && v.lastAction == Action::Trial) {
-            return "No trial is available for this plugin.";
+            return t(Msg::ResultNoTrial);
         }
         if (v.last.code == "EXPIRED" && v.lastAction == Action::Check &&
             !(v.claims && v.claims->trial)) {
-            return "Checked with the licence server at " + clock(v.lastAtUnix) +
-                   ": it has still expired. After renewing, check again.";
+            return t(Msg::ResultStillExpired, {{"time", clock(v.lastAtUnix, t)}});
         }
-        return outcomeMessage(v.last);
+        return outcomeMessage(v.last, t);
     }
     switch (v.lastAction) {
     case Action::Check:
-        return "Checked with the licence server at " + clock(v.lastAtUnix) +
-               (floating(v) ? ": your seat is renewed." : ": your licence is active.");
+        return t(floating(v) ? Msg::ResultCheckedSeat : Msg::ResultChecked,
+                 {{"time", clock(v.lastAtUnix, t)}});
     case Action::Lease:
-        return "You have a seat. It goes back to the pool when you close the plugin.";
+        return t(Msg::ResultLeased);
     case Action::Release: // the headline says it was given back
         // A borrow given back early still counts on the server until its end.
-        return v.last.seatFreesAtUnix > 0 ? "Given back early: others can use the seat from " +
-                                                dateAndClock(v.last.seatFreesAtUnix) +
-                                                ", when the borrow would have ended."
-                                          : juce::String("Others can use the seat now.");
+        return v.last.seatFreesAtUnix > 0
+                   ? t(Msg::ResultReleasedEarly,
+                       {{"date_time", dateAndClock(v.last.seatFreesAtUnix, t)}})
+                   : t(Msg::ResultReleased);
     case Action::Borrow:
-        return v.claims ? "Borrowed until " + dateAndClock(v.claims->leaseUntil) +
-                              ": the seat stays on this computer, even offline."
-                        : juce::String("Borrowed.");
+        return v.claims ? t(Msg::ResultBorrowedUntil,
+                            {{"date_time", dateAndClock(v.claims->leaseUntil, t)}})
+                        : t(Msg::ResultBorrowed);
     case Action::Deactivate:
-        return "Removed from this computer. To use it here again, enter your serial or sign in "
-               "with your account.";
+        return t(Msg::ResultRemoved);
     case Action::None:
     case Action::Activate:
     case Action::Trial:
@@ -228,46 +203,53 @@ juce::String resultMessage(const View& v) {
     case Action::CancelSignIn:
         break; // the headline already says it
     case Action::Migrate:
-        return "Your licence from the earlier version was carried over.";
+        return t(Msg::ResultMigrated);
     case Action::BetaUpdates:
-        return v.betaUpdates ? "You'll be offered beta versions too."
-                             : "You'll be offered stable versions only.";
+        return t(v.betaUpdates ? Msg::ResultBetaOn : Msg::ResultBetaOff);
     }
-    return outcomeMessage(v.last);
+    return outcomeMessage(v.last, t);
 }
 
-juce::String detailsLine(const View& v, std::int64_t nowUnix) {
+namespace {
+
+juce::String floatingDetails(const View& v, std::int64_t nowUnix, const T& t) {
+    const auto& c = v.claims;
+    if (v.snapshot.state == LicenseState::FloatingLeaseLost) {
+        return !v.seatGivenBack ? t(Msg::DetailsRetrying)
+               : v.borrowHeldUntil > nowUnix
+                   ? t(Msg::DetailsGivenBackUntil,
+                       {{"date_time", dateAndClock(v.borrowHeldUntil, t)}})
+                   : t(Msg::DetailsStaysSetUp);
+    }
+    juce::String line =
+        c && c->leaseUntil - nowUnix > kBorrowedSeconds
+            ? t(Msg::DetailsBorrowedUntil, {{"date_time", dateAndClock(c->leaseUntil, t)}})
+            : t(Msg::DetailsSeatRenews);
+    if (v.borrowHeldUntil > nowUnix) {
+        line = then(line, t(Msg::DetailsBorrowHeld), t);
+    }
+    if (const auto sub = subscriptionLine(v, nowUnix, t); sub.isNotEmpty()) {
+        line = then(sub, line, t);
+    }
+    return line;
+}
+
+} // namespace
+
+juce::String detailsLine(const View& v, std::int64_t nowUnix, const T& t) {
     juce::String line;
     const auto& c = v.claims;
     switch (v.snapshot.state) {
     case LicenseState::FloatingLeased:
-        line = c && c->leaseUntil - nowUnix > kBorrowedSeconds
-                   ? "Borrowed until " + dateAndClock(c->leaseUntil) + ": works offline until then."
-                   : juce::String("Your seat renews while the plugin is open, and goes back to "
-                                  "the pool when you close it.");
-        if (v.borrowHeldUntil > nowUnix) {
-            line += " Until the borrow ends, only the seller can remove it from this computer.";
-        }
-        if (const auto sub = subscriptionLine(v, nowUnix); sub.isNotEmpty()) {
-            line = sub + " " + line;
-        }
-        break;
     case LicenseState::FloatingLeaseLost:
-        line =
-            !v.seatGivenBack ? juce::String("Retrying on its own; choose Take a seat to try now.")
-            : v.borrowHeldUntil > nowUnix
-                ? "Given back early: others can use the seat from " +
-                      dateAndClock(v.borrowHeldUntil) +
-                      ". Until then only the seller can remove it from this computer; choose "
-                      "Take a seat to use it here again."
-                : juce::String("This computer stays set up: choose Take a seat to use it again.");
+        line = floatingDetails(v, nowUnix, t);
         break;
     case LicenseState::Licensed:
-        line = c && c->offline ? "Activated by licence file: works until " + date(c->exp) + "."
-               : c             ? "Last checked " + dateAndClock(c->validatedAt) + "."
-                               : juce::String();
-        if (const auto sub = subscriptionLine(v, nowUnix); sub.isNotEmpty()) {
-            line = sub + " " + line;
+        line = c && c->offline ? t(Msg::DetailsOfflineFile, {{"date", date(c->exp, t)}})
+               : c ? t(Msg::DetailsLastChecked, {{"date_time", dateAndClock(c->validatedAt, t)}})
+                   : juce::String();
+        if (const auto sub = subscriptionLine(v, nowUnix, t); sub.isNotEmpty()) {
+            line = line.isEmpty() ? sub : then(sub, line, t);
         }
         break;
     case LicenseState::Loading:
@@ -279,16 +261,17 @@ juce::String detailsLine(const View& v, std::int64_t nowUnix) {
         break; // the headline says it all
     }
     if (!v.licenseId.empty()) {
-        line += (line.isEmpty() ? "" : "\n") + juce::String("Licence ") + v.licenseId;
+        line += (line.isEmpty() ? "" : "\n") +
+                t(Msg::DetailsLicence, {{"id", juce::String(v.licenseId)}});
     }
     return line;
 }
 
 std::int64_t nextScreenChange(const View& v, std::int64_t nowUnix) {
     std::int64_t at = kNever;
-    const auto after = [&at, nowUnix](std::int64_t t) {
-        if (t > nowUnix) {
-            at = std::min(at, t);
+    const auto after = [&at, nowUnix](std::int64_t when) {
+        if (when > nowUnix) {
+            at = std::min(at, when);
         }
     };
     after(v.borrowHeldUntil); // Remove comes back; the details line drops the borrow
@@ -308,19 +291,19 @@ std::int64_t nextScreenChange(const View& v, std::int64_t nowUnix) {
     return at;
 }
 
-UpdateLine updateLine(const View& v) {
+UpdateLine updateLine(const View& v, const T& t) {
     if (!v.update) {
         return {};
     }
     const UpdateCheck& u = *v.update;
     if (u.kind == UpdateCheck::Kind::Available && u.update) {
-        return {"Version " + juce::String(u.update->version) + " is available.",
-                "Download " + juce::String(u.update->version)};
+        const juce::String version(u.update->version);
+        return {t(Msg::UpdateAvailable, {{"version", version}}),
+                t(Msg::UpdateDownload, {{"version", version}})};
     }
     if (u.kind == UpdateCheck::Kind::NotCovered && u.newest) {
-        return {"Version " + juce::String(u.newest->version) +
-                    " is out; your licence's updates ended before it.",
-                "See upgrade"};
+        return {t(Msg::UpdateNotCovered, {{"version", juce::String(u.newest->version)}}),
+                t(Msg::UpdateSeeUpgrade)};
     }
     return {};
 }

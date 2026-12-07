@@ -32,6 +32,8 @@ add_executable(afterglow_core_tests
     licensing_renewal_test.cpp
     updates_test.cpp
     coverage_test.cpp
+    request_id_test.cpp
+    device_identity_test.cpp
 )
 # The fake API and ports, shared with the afterglow_juce tests.
 add_library(afterglow_test_fakes STATIC fake_api.cpp fake_api_grants.cpp fake_api_seats.cpp)
@@ -47,7 +49,9 @@ target_include_directories(afterglow_core_tests PRIVATE ${CMAKE_CURRENT_SOURCE_D
 target_link_libraries(afterglow_core_tests PRIVATE afterglow::core afterglow::monocypher afterglow::warnings
     Catch2::Catch2WithMain)
 target_compile_definitions(afterglow_core_tests PRIVATE
-    AFTERGLOW_VECTORS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../../../vectors")
+    AFTERGLOW_VECTORS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../../../vectors"
+    AFTERGLOW_MODULE_HEADER="${CMAKE_CURRENT_SOURCE_DIR}/../../afterglow_juce.h"
+    AFTERGLOW_ROOT_CMAKE="${CMAKE_CURRENT_SOURCE_DIR}/../../../CMakeLists.txt")
 
 list(APPEND CMAKE_MODULE_PATH ${catch2_SOURCE_DIR}/extras)
 include(Catch)

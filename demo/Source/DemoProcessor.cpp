@@ -48,3 +48,11 @@ void DemoProcessor::setStateInformation(const void* data, int size) {
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() {
     return new DemoProcessor();
 }
+
+void DemoProcessor::showLicenceWindow() {
+    if (licenceWindow_ == nullptr) {
+        licenceWindow_ = std::make_unique<afterglow::juce_adapter::ActivationWindow>(
+            license(), "Afterglow Demo licence");
+    }
+    licenceWindow_->open();
+}

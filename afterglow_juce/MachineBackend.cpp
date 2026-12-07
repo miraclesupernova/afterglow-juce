@@ -35,6 +35,16 @@ class MachineBackend final : public Backend {
         }
         offersTrial_ = config.offersTrial;
         findLegacy_ = std::move(config.findLicenseToMigrate);
+        sink_ = std::move(config.onDiagnostic);
+        build_ = thisComputer();
+        build_.name.clear(); // the computer's name is personal: diagnostics never show it
+        if (config.apiBase != juce::String(kProductionApiBase.data(), kProductionApiBase.size())) {
+            apiBase_ = config.apiBase.toStdString();
+        }
+        const TransportTimeouts timeouts = transportTimeouts(config);
+        transport_.setTimeoutMs(timeouts.connectMs);
+        transport_.setDeadlineMs(timeouts.deadlineMs);
+        recording_ = std::make_unique<RecordingTransport>(transport_, *clock_);
         if (config.sendDeviceDetails) {
             config.api.device = thisComputer();
         } else {
@@ -43,7 +53,7 @@ class MachineBackend final : public Backend {
         }
         licensing_ = std::make_unique<Licensing>(
             std::move(config.api),
-            LicensingPorts{transport_, *storage_, *lock_, *clock_, *fingerprint_, entropy_});
+            LicensingPorts{*recording_, *storage_, *lock_, *clock_, *fingerprint_, entropy_});
     }
 
     Licensing& licensing() override { return *licensing_; }
@@ -55,6 +65,22 @@ class MachineBackend final : public Backend {
         transport_.reset();
     }
     bool offersTrial() const override { return offersTrial_; }
+    DiagnosticsFacts diagnosticsFacts() const override {
+        DiagnosticsFacts f;
+        f.build = build_;
+        f.apiBase = apiBase_;
+        f.calls = recording_->recent();
+        if (folder_) {
+            // The account's home, as the licence folder was found: a sandboxed host's $HOME
+            // points into its container, and would leave the user name in the path.
+            f.folder = withoutHome(*folder_, platform::realHome().value_or(std::string()));
+            f.folderExists = juce::File(juce::String(*folder_)).isDirectory();
+            f.fileExists = juce::File(juce::String(platform::licenseFile(*folder_))).existsAsFile();
+        }
+        return f;
+    }
+    std::uint64_t callsMade() const override { return recording_->made(); }
+    std::function<void(const juce::String&)> diagnosticSink() const override { return sink_; }
     bool betaUpdates() const override { return folder_ && betaFile().existsAsFile(); }
     bool setBetaUpdates(bool on) override {
         if (!folder_) {
@@ -99,6 +125,10 @@ class MachineBackend final : public Backend {
     }
 
     JuceTransport transport_;
+    std::unique_ptr<RecordingTransport> recording_;
+    DeviceDetails build_;
+    std::string apiBase_;
+    std::function<void(const juce::String&)> sink_;
     bool offersTrial_ = true;
     std::function<LegacyLicense()> findLegacy_;
     std::optional<std::string> folder_;
@@ -111,6 +141,13 @@ class MachineBackend final : public Backend {
 };
 
 } // namespace
+
+TransportTimeouts transportTimeouts(const PluginConfig& config) noexcept {
+    TransportTimeouts t;
+    t.connectMs = std::clamp(config.connectTimeoutMs, 1'000, 60'000);
+    t.deadlineMs = std::clamp(config.requestDeadlineMs, 1'000, 120'000);
+    return t;
+}
 
 MachinePorts thisMachine(const PluginConfig& config) {
     MachinePorts m;

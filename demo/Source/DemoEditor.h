@@ -14,6 +14,7 @@ class DemoEditor final : public juce::AudioProcessorEditor {
     afterglow::juce_adapter::ActivationComponent activation_;
     juce::Slider gain_{juce::Slider::LinearHorizontal, juce::Slider::TextBoxRight};
     juce::SliderParameterAttachment attachment_;
+    juce::TextButton window_{"Licence window..."};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(DemoEditor)
 };

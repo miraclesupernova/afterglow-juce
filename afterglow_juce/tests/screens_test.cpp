@@ -16,25 +16,21 @@ using namespace afterglow::test;
 
 namespace {
 
-void snapshot(juce::Component& c, const char* name) {
-    const char* dir = std::getenv("AFTERGLOW_SNAPSHOT_DIR");
-    if (dir == nullptr) {
-        return;
-    }
-    const auto image = c.createComponentSnapshot(c.getLocalBounds(), true, 2.0F);
-    juce::FileOutputStream out(juce::File(dir).getChildFile(juce::String(name) + ".png"));
-    out.setPosition(0);
-    out.truncate();
-    juce::PNGImageFormat().writeImageToStream(image, out);
-}
-
 /// The component refreshes on the controller's change message, which comes after the view
 /// has changed: a check right after waitFor() on the view can see the old screen (seen on a
 /// loaded Windows VM), so checks wait for the buttons too.
+/// "Copy diagnostics" is on every screen; the counts and sets below are of the licence's own
+/// actions, which change with its state.
+bool licenceAction(juce::Component* child) {
+    auto* b = dynamic_cast<juce::TextButton*>(child);
+    return b != nullptr && b->isVisible() &&
+           b->getButtonText() != afterglow::juce_adapter::kCopyDiagnosticsLabel;
+}
+
 int visibleButtons(juce::Component& c) {
     int n = 0;
     for (auto* child : c.getChildren()) {
-        n += dynamic_cast<juce::TextButton*>(child) != nullptr && child->isVisible() ? 1 : 0;
+        n += licenceAction(child) ? 1 : 0;
     }
     return n;
 }
@@ -162,8 +158,8 @@ namespace {
 std::set<juce::String> visibleButtonTexts(juce::Component& c) {
     std::set<juce::String> out;
     for (auto* child : c.getChildren()) {
-        if (auto* b = dynamic_cast<juce::TextButton*>(child); b != nullptr && b->isVisible()) {
-            out.insert(b->getButtonText());
+        if (licenceAction(child)) {
+            out.insert(dynamic_cast<juce::TextButton*>(child)->getButtonText());
         }
     }
     return out;
@@ -479,4 +475,31 @@ TEST_CASE("screens: an ended trial offers no Check now", "[screens]") {
     REQUIRE(waitFor([&] { return controller.view().snapshot.state == LicenseState::Expired; }));
     REQUIRE(waitFor([&] { return shows(screens, "Your trial has ended"); }));
     CHECK(visibleButtonTexts(screens).count("Check now") == 0);
+}
+
+// A "Licence..." menu item's window: hidden until opened, hidden again by its close button
+// (not destroyed, so it opens where it was left), and the same screens inside.
+TEST_CASE("screens: the activation window opens, hides and opens again", "[screens]") {
+    FakeClock server{1'795'780'800};
+    FakeClock machine{1'795'780'800};
+    FakeApi api{server};
+    LicenseController controller([&] { return std::make_unique<FakeBackend>(api, machine, api); });
+    afterglow::juce_adapter::ActivationWindow window(controller, "Demo licence");
+    CHECK_FALSE(window.isVisible());
+    CHECK(window.getName() == "Demo licence");
+    window.open();
+    CHECK(window.isVisible());
+    CHECK(window.getContentComponent() == &window.screens());
+    CHECK(window.screens().getWidth() == afterglow::juce_adapter::ActivationWindow::kWidth);
+    controller.start();
+    REQUIRE(waitFor([&] { return controller.view().snapshot.state == LicenseState::Unlicensed; }));
+    CHECK(visibleButtonTexts(window.screens()).count("Activate") == 1);
+    // Moved by the customer (the system may adjust the spot): reopened there, not centred.
+    window.setTopLeftPosition(window.getX() + 40, window.getY() + 30);
+    const auto left = window.getPosition();
+    window.closeButtonPressed();
+    CHECK_FALSE(window.isVisible());
+    window.open();
+    CHECK(window.isVisible());
+    CHECK(window.getPosition() == left);
 }

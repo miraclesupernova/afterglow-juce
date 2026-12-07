@@ -1,0 +1,379 @@
+// Branding: the accent's colours agree with the server's, and the screens wear the plugin's
+// accent, theme, logo, trial lines and words.
+#include "juce_harness.hpp"
+
+#include <catch2/catch_test_macros.hpp>
+#include <fstream>
+#include <sstream>
+
+using afterglow::LicenseState;
+using afterglow::juce_adapter::ActivationComponent;
+using afterglow::juce_adapter::Branding;
+using afterglow::juce_adapter::LicenseController;
+using afterglow::juce_adapter::ScreenText;
+using namespace afterglow::test;
+
+namespace {
+constexpr std::int64_t kNow = 1'795'780'800;
+
+std::uint32_t hexColour(const std::string& s) {
+    return 0xFF000000U | static_cast<std::uint32_t>(std::stoul(s.substr(1), nullptr, 16));
+}
+
+const juce::TextButton* buttonWith(juce::Component& c, const juce::String& text) {
+    for (auto* child : c.getChildren()) {
+        if (auto* b = dynamic_cast<juce::TextButton*>(child); b && b->getButtonText() == text) {
+            return b;
+        }
+    }
+    return nullptr;
+}
+
+/// A screen on an unlicensed controller.
+struct Screen {
+    FakeClock server{kNow};
+    FakeClock machine{kNow};
+    FakeApi api{server};
+    bool trial = true;
+    LicenseController controller{[this] {
+        auto b = std::make_unique<FakeBackend>(api, machine, api);
+        b->trial = trial;
+        return b;
+    }};
+    ActivationComponent screens{controller};
+
+    explicit Screen(bool offersTrial = true) : trial(offersTrial) {
+        screens.setSize(620, 360);
+        controller.start();
+        REQUIRE(
+            waitFor([&] { return controller.view().snapshot.state == LicenseState::Unlicensed; }));
+        REQUIRE(waitFor([&] { return buttonWith(screens, "Activate") != nullptr; }));
+    }
+};
+} // namespace
+
+// Shared with the server's tests, which write the file: the same accent gives the same
+// buttons in the plugin as on the seller's checkout.
+TEST_CASE("branding: an accent's colours match the server's", "[branding]") {
+    std::ifstream in(std::string(AFTERGLOW_VECTORS_DIR) + "/palette.tsv");
+    REQUIRE(in);
+    int cases = 0;
+    for (std::string line; std::getline(in, line);) {
+        if (line.empty() || line.rfind("# ", 0) == 0) { // a comment; colours start with #
+            continue;
+        }
+        std::istringstream f(line);
+        std::string accent, theme, primary, hover, active, on, adjusted;
+        std::getline(f, accent, '\t');
+        std::getline(f, theme, '\t');
+        std::getline(f, primary, '\t');
+        std::getline(f, hover, '\t');
+        std::getline(f, active, '\t');
+        std::getline(f, on, '\t');
+        std::getline(f, adjusted, '\t');
+        INFO(line);
+        const auto got = afterglow::juce_adapter::deriveAccent(
+            juce::Colour(hexColour(accent)),
+            theme == "light" ? Branding::Appearance::light : Branding::Appearance::dark);
+        CHECK(got.primary == hexColour(primary));
+        CHECK(got.primaryHover == hexColour(hover));
+        CHECK(got.primaryActive == hexColour(active));
+        CHECK(got.onPrimary == hexColour(on));
+        CHECK(got.adjusted == (adjusted == "true"));
+        ++cases;
+    }
+    CHECK(cases >= 100);
+}
+
+TEST_CASE("branding: without an accent, Afterglow's own palette", "[branding]") {
+    using afterglow::juce_adapter::brandedPalette;
+    namespace skin = afterglow::juce_adapter::skin;
+    Branding b;
+    CHECK(brandedPalette(b).primary == skin::kDark.primary);
+    CHECK(brandedPalette(b).onPrimary == skin::kDark.onPrimary);
+    b.appearance = Branding::Appearance::light;
+    CHECK(brandedPalette(b).bg == skin::kLight.bg);
+    CHECK(brandedPalette(b).primary == skin::kLight.primary);
+    b.accent = juce::Colour(0xFF3B82F6);
+    const auto derived = afterglow::juce_adapter::deriveAccent(*b.accent, b.appearance);
+    CHECK(brandedPalette(b).primary == derived.primary);
+    CHECK(brandedPalette(b).focus == derived.primary);
+    CHECK(brandedPalette(b).bg == skin::kLight.bg);
+}
+
+TEST_CASE("branding: the screens in the plugin's colours, theme and logo", "[branding][screens]") {
+    Screen s;
+    Branding b;
+    b.accent = juce::Colour(0xFF3B82F6);
+    b.appearance = Branding::Appearance::light;
+    auto logo = std::make_unique<juce::DrawablePath>();
+    juce::Path square;
+    square.addRectangle(0.0F, 0.0F, 20.0F, 10.0F);
+    logo->setPath(square);
+    logo->setFill(juce::Colour(0xFFFF0000));
+    b.logo = std::move(logo);
+    s.screens.setBranding(b);
+    const auto expected = afterglow::juce_adapter::deriveAccent(*b.accent, b.appearance);
+    CHECK(s.screens.getLookAndFeel().findColour(juce::TextButton::buttonOnColourId) ==
+          juce::Colour(expected.primary));
+    CHECK(s.screens.getLookAndFeel().findColour(juce::ResizableWindow::backgroundColourId) ==
+          juce::Colour(afterglow::juce_adapter::skin::kLight.bg));
+    // The logo: a red 2:1 shape left of the headline, the headline moved over for it.
+    const auto image = s.screens.createComponentSnapshot(s.screens.getLocalBounds(), true, 1.0F);
+    CHECK(image.getPixelAt(16 + 20, 16 + 14) == juce::Colour(0xFFFF0000));
+    CHECK(image.getPixelAt(16 + 60, 16 + 14) != juce::Colour(0xFFFF0000));
+    for (auto* child : s.screens.getChildren()) {
+        if (auto* l = dynamic_cast<juce::Label*>(child);
+            l && l->getText() == "Not activated on this computer") {
+            CHECK(l->getX() >= 16 + 56 + 10); // the logo's 56 pixels and a gap
+        }
+    }
+    snapshot(s.screens, "branded-light");
+}
+
+// A LookAndFeel the plugin set is the plugin's: branding doesn't replace it.
+TEST_CASE("branding: the plugin's own LookAndFeel stays", "[branding][screens]") {
+    Screen s;
+    juce::LookAndFeel_V4 own;
+    s.screens.setLookAndFeel(&own);
+    Branding b;
+    b.accent = juce::Colour(0xFF10B981);
+    s.screens.setBranding(b);
+    CHECK(&s.screens.getLookAndFeel() == &own);
+    s.screens.setLookAndFeel(nullptr);
+}
+
+// The theme's text colours reach the labels whoever draws the buttons.
+TEST_CASE("branding: the theme colours the labels under the plugin's LookAndFeel",
+          "[branding][screens]") {
+    Screen s;
+    juce::LookAndFeel_V4 own;
+    s.screens.setLookAndFeel(&own);
+    Branding b;
+    b.appearance = Branding::Appearance::light;
+    b.trialIncludes = {"Every effect"};
+    s.screens.setBranding(b);
+    bool found = false;
+    for (auto* child : s.screens.getChildren()) {
+        if (auto* l = dynamic_cast<juce::Label*>(child); l && l->getText() == "Every effect") {
+            found = true;
+            CHECK(l->findColour(juce::Label::textColourId) ==
+                  juce::Colour(afterglow::juce_adapter::skin::kLight.muted));
+        }
+    }
+    CHECK(found);
+    s.screens.setLookAndFeel(nullptr);
+}
+
+TEST_CASE("branding: what the trial includes, while a trial is offered", "[branding][screens]") {
+    const auto includes = [](juce::Component& c) -> juce::Label* {
+        for (auto* child : c.getChildren()) {
+            if (auto* l = dynamic_cast<juce::Label*>(child);
+                l && l->getText().contains("Every effect")) {
+                return l;
+            }
+        }
+        return nullptr;
+    };
+    Branding b;
+    b.trialIncludes = {"Every effect and preset", "14 days, no card"};
+    {
+        Screen s;
+        s.screens.setBranding(b);
+        auto* l = includes(s.screens);
+        REQUIRE(l != nullptr);
+        CHECK(l->isVisible());
+        CHECK_FALSE(l->getBounds().isEmpty());
+        snapshot(s.screens, "trial-includes");
+    }
+    {
+        Screen s(false);
+        s.screens.setBranding(b);
+        auto* l = includes(s.screens);
+        REQUIRE(l != nullptr);
+        CHECK_FALSE(l->isVisible());
+    }
+}
+
+TEST_CASE("branding: the screens in the plugin's words", "[branding][screens]") {
+    Screen s;
+    s.screens.setText(std::make_shared<const ScreenText>(ScreenText::Overrides{
+        {"button.activate", "Aktivieren"},
+        {"button.sign_in", "Mit Ihrem Konto anmelden und diesen Computer freigeben"},
+        {"headline.unlicensed", "Auf diesem Computer nicht aktiviert"}}));
+    const auto* activate = buttonWith(s.screens, "Aktivieren");
+    REQUIRE(activate != nullptr);
+    CHECK(buttonWith(s.screens, "Activate") == nullptr);
+    // A longer label gets a wider button: its words are never cut.
+    const auto* signIn =
+        buttonWith(s.screens, "Mit Ihrem Konto anmelden und diesen Computer freigeben");
+    REQUIRE(signIn != nullptr);
+    CHECK(signIn->getWidth() >= const_cast<juce::TextButton*>(signIn)->getBestWidthForHeight(28));
+    snapshot(s.screens, "german");
+    s.screens.setText(nullptr);
+    CHECK(buttonWith(s.screens, "Activate") != nullptr);
+}
+
+TEST_CASE("branding: the fields' hints and a notice in the plugin's words", "[branding][screens]") {
+    FakeClock server{kNow};
+    FakeClock machine{kNow};
+    FakeApi api{server};
+    auto& lic = api.addLicense("SERIAL-1");
+    LicenseController controller([&] { return std::make_unique<FakeBackend>(api, machine, api); });
+    ActivationComponent screens(controller);
+    screens.setSize(620, 360);
+    screens.setText(std::make_shared<const ScreenText>(ScreenText::Overrides{
+        {"field.serial", "Seriennummer"},
+        {"notice.changed", juce::String::fromUTF8("Ihre Lizenz hat sich geändert: {headline}.")}}));
+    const auto field = [&](const juce::String& hint) {
+        for (auto* child : screens.getChildren()) {
+            if (auto* e = dynamic_cast<juce::TextEditor*>(child);
+                e && e->getTextToShowWhenEmpty() == hint) {
+                return true;
+            }
+        }
+        return false;
+    };
+    CHECK(field("Seriennummer"));
+    controller.start();
+    controller.activate("SERIAL-1");
+    REQUIRE(waitFor([&] { return controller.view().snapshot.state == LicenseState::Licensed; }));
+    lic.code = "REVOKED";
+    controller.checkNow();
+    const auto notice = [&]() -> juce::String {
+        for (auto* child : screens.getChildren()) {
+            if (auto* l = dynamic_cast<juce::Label*>(child);
+                l &&
+                (l->getText().contains("Lizenz") || l->getText().contains("licence changed"))) {
+                return l->getText();
+            }
+        }
+        return {};
+    };
+    REQUIRE(waitFor([&] { return notice().isNotEmpty(); }));
+    CHECK(notice().startsWith(juce::String::fromUTF8("Ihre Lizenz hat sich geändert: ")));
+    // A new language reaches the notice already on screen.
+    screens.setText(nullptr);
+    CHECK(notice().startsWith("Your licence changed: "));
+}
+
+// The beta toggle is as wide as its words from the first layout on.
+TEST_CASE("branding: a long toggle label fits at the first layout", "[branding][screens]") {
+    FakeClock server{kNow};
+    FakeClock machine{kNow};
+    FakeApi api{server};
+    api.addLicense("SERIAL-1");
+    LicenseController controller([&] { return std::make_unique<FakeBackend>(api, machine, api); });
+    controller.start();
+    controller.activate("SERIAL-1");
+    REQUIRE(waitFor([&] { return controller.view().snapshot.state == LicenseState::Licensed; }));
+    REQUIRE(waitFor([&] { return !controller.view().busy; }));
+    const juce::String label =
+        "Mir auch Vorabversionen zum Ausprobieren anbieten, sobald welche erscheinen";
+    ActivationComponent screens(controller);
+    screens.setText(
+        std::make_shared<const ScreenText>(ScreenText::Overrides{{"button.beta", label}}));
+    screens.setSize(620, 360);
+    for (auto* child : screens.getChildren()) {
+        if (auto* t = dynamic_cast<juce::ToggleButton*>(child)) {
+            CHECK(t->getButtonText() == label);
+            CHECK(t->getWidth() > 400);
+        }
+    }
+}
+
+namespace {
+/// The Powered by line's parts, in reading order: the words before, the link, the words after.
+struct Badge {
+    juce::Label* before = nullptr;
+    afterglow::juce_adapter::PoweredByLink* link = nullptr;
+    juce::Label* after = nullptr;
+};
+Badge badge(juce::Component& screens) {
+    Badge b;
+    const auto children = screens.getChildren();
+    for (int i = 0; i < children.size(); ++i) {
+        if (auto* link = dynamic_cast<afterglow::juce_adapter::PoweredByLink*>(children[i])) {
+            b.link = link;
+            b.before = dynamic_cast<juce::Label*>(children[i - 1]);
+            b.after = dynamic_cast<juce::Label*>(children[i + 1]);
+        }
+    }
+    return b;
+}
+} // namespace
+
+// At the foot, opposite Copy diagnostics, quiet; "Afterglow" opens the website through the
+// screens' page opener.
+TEST_CASE("branding: Powered by Afterglow, linked, on unless switched off", "[branding][screens]") {
+    Screen s;
+    juce::String opened;
+    s.screens.setPageOpener([&](const juce::String& url) { opened = url; });
+    const Badge b = badge(s.screens);
+    REQUIRE(b.link != nullptr);
+    REQUIRE(b.before != nullptr);
+    REQUIRE(b.after != nullptr);
+    CHECK(b.before->getText() == "Powered by ");
+    CHECK(b.link->getButtonText() == "Afterglow");
+    CHECK(b.after->getText().isEmpty());
+    CHECK(b.link->isVisible());
+    // One line at the foot: the link ends at the right margin, beside the words, clear of
+    // Copy diagnostics.
+    const auto* copy = buttonWith(s.screens, "Copy diagnostics");
+    REQUIRE(copy != nullptr);
+    CHECK(b.link->getY() == copy->getY());
+    CHECK(b.link->getRight() == s.screens.getWidth() - 16);
+    CHECK(b.before->getRight() == b.link->getX());
+    CHECK(b.before->getX() > copy->getRight());
+    CHECK(b.before->getWidth() > 0);
+    // Quieter than the screen's words, the name a step brighter than its sentence.
+    namespace skin = afterglow::juce_adapter::skin;
+    CHECK(b.before->findColour(juce::Label::textColourId) == juce::Colour(skin::kDark.subtle));
+    CHECK(b.link->findColour(juce::HyperlinkButton::textColourId) ==
+          juce::Colour(skin::kDark.muted));
+    snapshot(s.screens, "powered-by");
+    // Under the pointer: the screen's text colour, underlined, on the dark theme too.
+    const auto ink = [&](bool over) {
+        juce::Image image(juce::Image::ARGB, b.link->getWidth(), b.link->getHeight(), true);
+        juce::Graphics g(image);
+        b.link->paintButton(g, over, false);
+        juce::Colour brightest;
+        for (int y = 0; y < image.getHeight(); ++y) {
+            for (int x = 0; x < image.getWidth(); ++x) {
+                const auto c = image.getPixelAt(x, y);
+                if (c.getAlpha() == 255 && c.getBrightness() > brightest.getBrightness()) {
+                    brightest = c;
+                }
+            }
+        }
+        return brightest;
+    };
+    CHECK(ink(false) == juce::Colour(skin::kDark.muted));
+    CHECK(ink(true) == juce::Colour(skin::kDark.text));
+    b.link->triggerClick();
+    REQUIRE(waitFor([&] { return opened.isNotEmpty(); }));
+    CHECK(opened == "https://afterglow.audio");
+
+    Branding off;
+    off.poweredBy = false;
+    s.screens.setBranding(off);
+    CHECK_FALSE(b.link->isVisible());
+    CHECK_FALSE(b.before->isVisible());
+}
+
+// A translation may put the name anywhere in its sentence; the name itself stays.
+TEST_CASE("branding: Powered by in another word order", "[branding][screens]") {
+    Screen s;
+    s.screens.setText(std::make_shared<const ScreenText>(
+        ScreenText::Overrides{{"badge.powered_by", "Licensed with {afterglow} inside"}}));
+    const Badge b = badge(s.screens);
+    REQUIRE(b.link != nullptr);
+    CHECK(b.before->getText() == "Licensed with ");
+    CHECK(b.link->getButtonText() == "Afterglow");
+    CHECK(b.after->getText() == " inside");
+    CHECK(b.after->getRight() == s.screens.getWidth() - 16);
+    CHECK(b.link->getRight() == b.after->getX());
+    CHECK(b.before->getRight() == b.link->getX());
+    // Without the name, it isn't the line: refused, and English shows.
+    CHECK_FALSE(ScreenText({{"badge.powered_by", "Lizenziert"}}).problems().isEmpty());
+}

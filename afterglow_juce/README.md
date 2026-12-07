@@ -5,10 +5,15 @@ The JUCE module, and the whole SDK: a plugin adds this folder and nothing else. 
 and this system's adapters in `platform/`, in one unit), and `afterglow_juce_monocypher.cpp` and
 `afterglow_juce_ed25519.cpp` (Monocypher, in `third_party/`, as upstream ships it). The adapter:
 
-- `LicenseController`: headless, one per binary, `Licensing` on one worker thread. The state goes to the audio thread through lock-free atomics.
+- `LicenseController`: headless, one per binary, `Licensing` on one worker thread. The state goes to the audio thread through lock-free atomics. `MachineBackend.cpp` is its backend on this computer's real IO.
+- `Diagnostics.h`: the report "Copy diagnostics" copies, and the lines `PluginConfig::onDiagnostic` gets; `CallLog.h` records the server calls they show. Never a secret or a personal value.
 - `PluginSession`: one per plugin instance, the latched audio permission.
 - `LicenseGate`: a time-based, click-free gain ramp.
-- `ActivationComponent`: the screens. Their words are in `Messages.h`. Sign in with your account opens the approval page in the system browser; a host that opens links its own way passes `setPageOpener`.
+- `ActivationWindow`: the screens in a window of their own, for a "Licence..." menu item.
+- `ActivationComponent`: the screens.
+- `ScreenText` (`ScreenTextCatalogue.h`): the screens' words and their translation, by message ID.
+- `Branding`: the plugin's accent, theme, logo, what the trial includes and the Powered by line
+  (`PoweredByLink`). Their words are in `Messages.h`. Sign in with your account opens the approval page in the system browser; a host that opens links its own way passes `setPageOpener`.
 - `JuceTransport`: the client API. On Apple an `NSURLSession` of its own (`JuceTransportApple.mm`); elsewhere `juce::WebInputStream` (`JuceTransportWeb.cpp`). `afterglow_juce.mm` is the unity source JUCE compiles on Apple instead of `afterglow_juce.cpp`.
 
 **Use:** add the folder with `juce_add_module` and link `afterglow_juce`, or add it in Projucer with "Add a module from a specified folder"; then define `afterglow::juce_adapter::pluginConfig()` (`PluginConfig.h`). `../demo` is the worked example. On Linux the plugin needs `NEEDS_CURL TRUE` in `juce_add_plugin`: JUCE has no HTTPS there without curl, and `CurlCheck.h` stops the build without it.

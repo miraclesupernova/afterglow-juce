@@ -23,9 +23,16 @@
 
 #include "DeviceDetails.cpp"
 #include "JuceTransport.cpp"
+#include "CallLog.cpp"
 #include "MachineBackend.cpp"
 #include "LicenseController.cpp"
+#include "ScreenText.cpp"
+#include "Branding.cpp"
 #include "Messages.cpp"
+#include "Diagnostics.cpp"
 #include "SkinLookAndFeel.cpp"
+#include "PoweredByLink.cpp"
 #include "ActivationComponent.cpp"
+#include "ActivationLayout.cpp"
+#include "ActivationWindow.cpp"
 // clang-format on

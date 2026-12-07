@@ -1,0 +1,120 @@
+// Where ActivationComponent puts each part. Each button is at least as wide as its words, which
+// a translation makes longer. Included by afterglow_juce.cpp.
+
+namespace afterglow::juce_adapter {
+namespace {
+
+/// A button's width: at least min, and enough for its text.
+int widthFor(juce::TextButton& b, int min) {
+    return std::max(min, b.getBestWidthForHeight(28));
+}
+
+} // namespace
+
+void ActivationComponent::layOutSignIn(juce::Rectangle<int>& area) {
+    const auto row = [&area](int h) {
+        auto r = area.removeFromTop(h);
+        area.removeFromTop(8);
+        return r;
+    };
+    code_.setBounds(row(40));
+    codeHint_.setBounds(row(40));
+    auto r = row(28);
+    for (auto* b : {&openPage_, &copyLink_, &cancelSignIn_}) {
+        b->setBounds(r.removeFromLeft(widthFor(*b, b == &openPage_ ? 170 : 110)));
+        r.removeFromLeft(8);
+    }
+}
+
+/// "Powered by Afterglow", right-aligned in the foot row: the words before the link, the
+/// link, the words after.
+void ActivationComponent::layOutBadge(juce::Rectangle<int> foot) {
+    const auto width = [](juce::Label& l) {
+        return l.getText().isEmpty()
+                   ? 0
+                   : juce::roundToInt(std::ceil(compat::textWidth(l.getFont(), l.getText())));
+    };
+    badgeAfter_.setBounds(foot.removeFromRight(width(badgeAfter_)));
+    badgeLink_.setBounds(foot.removeFromRight(badgeLink_.textWidth()));
+    badgeBefore_.setBounds(foot.removeFromRight(width(badgeBefore_)));
+}
+
+void ActivationComponent::resized() {
+    auto area = getLocalBounds().reduced(16);
+    // For support, in every state: at the foot, out of the way of the licence's own actions.
+    auto foot = area.removeFromBottom(24);
+    diagnostics_.setBounds(
+        foot.removeFromLeft(std::max(140, diagnostics_.getBestWidthForHeight(24))));
+    layOutBadge(foot);
+    area.removeFromBottom(8);
+    const auto row = [&area](int h) {
+        auto r = area.removeFromTop(h);
+        area.removeFromTop(8);
+        return r;
+    };
+    auto top = row(28);
+    logoArea_ = {};
+    if (branding_.logo) { // left of the headline, at its height, its own shape kept
+        const auto shape = branding_.logo->getDrawableBounds();
+        const int width = shape.getHeight() > 0.0F
+                              ? juce::roundToInt(28.0F * shape.getWidth() / shape.getHeight())
+                              : 28;
+        logoArea_ = top.removeFromLeft(std::clamp(width, 1, 160)).toFloat();
+        top.removeFromLeft(10);
+    }
+    headline_.setBounds(top);
+    if (notice_.getText().isNotEmpty()) {
+        notice_.setBounds(row(36));
+    }
+    if (message_.getText().isNotEmpty()) {
+        message_.setBounds(row(36));
+    }
+    if (code_.isVisible()) {
+        layOutSignIn(area);
+    } else if (serial_.isVisible()) {
+        auto r = row(28);
+        activate_.setBounds(r.removeFromRight(widthFor(activate_, 110)));
+        r.removeFromRight(8);
+        serial_.setBounds(r);
+        if (trial_.isVisible()) {
+            r = row(28);
+            trial_.setBounds(r.removeFromRight(widthFor(trial_, 110)));
+            r.removeFromRight(8);
+            email_.setBounds(r);
+            if (includes_.isVisible()) {
+                includes_.setBounds(row(18 * std::min(4, branding_.trialIncludes.size())));
+            }
+        }
+        r = row(28);
+        signIn_.setBounds(r.removeFromLeft(widthFor(signIn_, 220)));
+        if (check_.isVisible()) { // an expired licence: ask the server again
+            r.removeFromLeft(8);
+            check_.setBounds(r.removeFromLeft(widthFor(check_, 130)));
+        }
+        r = row(28); // offline: no network on this machine
+        saveRequest_.setBounds(r.removeFromLeft(widthFor(saveRequest_, 170)));
+        r.removeFromLeft(8);
+        loadFile_.setBounds(r.removeFromLeft(widthFor(loadFile_, 170)));
+    } else {
+        details_.setBounds(row(details_.getText().containsChar('\n') ? 40 : 24));
+        auto r = row(28);
+        // The everyday actions first; removing the licence last.
+        for (auto* b : {&check_, &release_, &lease_, &borrow_, &deactivate_}) {
+            if (b->isVisible()) {
+                b->setBounds(r.removeFromLeft(widthFor(*b, 130)));
+                r.removeFromLeft(8);
+            }
+        }
+        beta_.setSize(beta_.getWidth(), 24); // measured at the height it gets
+        beta_.changeWidthToFitText();
+        beta_.setBounds(row(24).removeFromLeft(std::max(240, beta_.getWidth())));
+        if (update_.isVisible()) {
+            auto u = row(28);
+            download_.setBounds(u.removeFromRight(widthFor(download_, 130)));
+            u.removeFromRight(8);
+            update_.setBounds(u);
+        }
+    }
+}
+
+} // namespace afterglow::juce_adapter

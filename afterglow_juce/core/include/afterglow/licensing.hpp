@@ -64,6 +64,22 @@ constexpr std::string_view kLegacySize = "LEGACY_LICENSE_SIZE";
 constexpr std::string_view kNotTrusted = "ACTIVATION_NOT_TRUSTED";
 } // namespace outcome
 
+/// How this computer is identified (fingerprint spec v1): what diagnostics show of it, never
+/// the machine ID itself.
+struct DeviceIdentity {
+    enum class Problem {
+        None,        ///< deviceId is set.
+        NoMachineId, ///< The platform gave none.
+        Unusable,    ///< Malformed, or a placeholder many machines share.
+        BadConfig,   ///< The build's configuration is invalid (BAD_CONFIG): no ID to derive.
+    };
+    std::string deviceId;    ///< "agd1_...", or empty with a problem.
+    std::string platform;    ///< "macos", "windows", "linux".
+    std::string_view source; ///< machineIdSource(platform).
+    int spec = 0;            ///< kFingerprintSpec.
+    Problem problem = Problem::None;
+};
+
 /// The ports a Licensing object uses. Each must outlive it.
 struct LicensingPorts {
     Transport& transport;
@@ -184,6 +200,14 @@ class Licensing {
     UpdateCheck checkForUpdates(std::string_view channel = {});
 
     const Snapshot& snapshot() const noexcept { return snapshot_; }
+    /// The configuration it was built with: what diagnostics show of the build.
+    const ApiConfig& config() const noexcept { return config_; }
+    /// How this computer is identified. Reads the machine ID (the Fingerprint port), so call
+    /// it on the worker.
+    DeviceIdentity describeDevice() const;
+    /// The seat in hand isn't in the licence file yet (its lock was busy): a later tick()
+    /// writes it.
+    bool unsaved() const noexcept { return unsaved_; }
     /// The verified token in hand: what the UI shows (trial end, entitlements, coverage).
     const std::optional<Claims>& claims() const noexcept { return claims_; }
     const std::string& licenseId() const noexcept { return licenseId_; }

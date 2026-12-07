@@ -1,7 +1,8 @@
 /// @file Messages.h
 /// The words the activation screens show: a headline for the licence's state, and a sentence
 /// for a command's outcome. Kept apart from the component so a plugin can reuse or replace
-/// them, and so they are tested without a UI.
+/// them, and so they are tested without a UI. Each takes the words to use, English unless
+/// given a translation (ScreenText.h).
 #pragma once
 
 namespace afterglow::juce_adapter {
@@ -9,21 +10,23 @@ namespace afterglow::juce_adapter {
 struct View;
 
 /// One line for where the licence stands, e.g. "Trial: 9 days left". nowUnix dates it.
-juce::String headline(const View& view, std::int64_t nowUnix);
+juce::String headline(const View& view, std::int64_t nowUnix,
+                      const ScreenText& text = ScreenText::english());
 
 /// What the customer should know about a command's outcome; empty when there is nothing to
 /// say (Idle, or a success the headline already shows).
-juce::String outcomeMessage(const Outcome& outcome);
+juce::String outcomeMessage(const Outcome& outcome, const ScreenText& text = ScreenText::english());
 
 /// How the customer's last action went, kept on screen until the next one: a success says
 /// what it did ("Checked with the licence server at 14:32: ..."), anything else is
 /// outcomeMessage(). Empty before the first action.
-juce::String resultMessage(const View& view);
+juce::String resultMessage(const View& view, const ScreenText& text = ScreenText::english());
 
 /// What the licence means on this computer right now, under the headline: how a floating
 /// seat behaves, a borrow's end, what a subscription paid for (or that it is owned), when it
 /// was last checked; then the licence ID, for support.
-juce::String detailsLine(const View& view, std::int64_t nowUnix);
+juce::String detailsLine(const View& view, std::int64_t nowUnix,
+                         const ScreenText& text = ScreenText::english());
 
 /// The first second after nowUnix at which the screens' words or buttons for this view change
 /// with time alone (a trial's day left, a borrow's end, a borrow read as a renewing seat in
@@ -39,9 +42,9 @@ struct UpdateLine {
     juce::String text;
     juce::String button;
 };
-UpdateLine updateLine(const View& view);
+UpdateLine updateLine(const View& view, const ScreenText& text = ScreenText::english());
 
-/// The label of the button that removes the licence from this computer.
+/// The label of the button that removes the licence from this computer, in English.
 inline const char* const kRemoveLabel = "Remove from this computer";
 
 } // namespace afterglow::juce_adapter

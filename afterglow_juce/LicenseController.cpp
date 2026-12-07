@@ -165,6 +165,8 @@ void LicenseController::publish(Licensing& l, const Outcome* commandOutcome, Act
     v.migrating = migrating_;
     v.notices = notices_.load(std::memory_order_acquire);
     v.nowUnix = now;
+    v.diagnostics = diagnose(l);
+    emitDiagnostics(v);
     viewAt_ = now;
     viewDueAt_ = nextScreenChange(v, now);
     juce::MessageManager::callAsync([self = juce::WeakReference<LicenseController>(this),
@@ -225,9 +227,7 @@ void LicenseController::migrateIfDue(Licensing& l, const Outcome& loaded) {
     const Outcome out = found.kind() == LegacyLicense::Kind::Key ? l.activate(found.data(), nowMs())
                                                                  : l.migrate(found.data(), nowMs());
     migrating_ = false;
-    if (out.transition.showNotice) {
-        notices_.fetch_add(1, std::memory_order_acq_rel);
-    }
+    note(out);
     // A yes or a no settles it; no answer (offline, a timeout) leaves it for the next start.
     if (out.kind == Outcome::Kind::Ok || out.kind == Outcome::Kind::Denied ||
         out.kind == Outcome::Kind::Refused || out.code == outcome::kLegacySize) {
@@ -244,6 +244,71 @@ void LicenseController::settleWhenLicensed(const Licensing& l) {
     }
 }
 
+void LicenseController::note(const Outcome& out) {
+    if (out.transition.showNotice) {
+        notices_.fetch_add(1, std::memory_order_acq_rel);
+    }
+    if (out.code == outcome::kUnreadable || out.code == outcome::kNotSaved) {
+        storageFailure_ = out.code;
+        storageFailureAt_ = backend_->clock().nowUnixSeconds();
+    }
+}
+
+Diagnostics LicenseController::diagnose(const Licensing& l) {
+    Diagnostics d;
+    callsShown_ = backend_->callsMade(); // before the facts: a call between is shown next time
+    d.facts = backend_->diagnosticsFacts();
+    d.device = device_;
+    d.config = l.config();
+    d.migrationSettled = migrationSettled_;
+    d.unsaved = l.unsaved();
+    d.storageFailure = storageFailure_;
+    d.storageFailureAtUnix = storageFailureAt_;
+    d.utcOffsetSeconds = juce::Time::getCurrentTime().getUTCOffsetSeconds();
+    return d;
+}
+
+void LicenseController::emitDiagnostics(const View& v) {
+    if (!hasSink_) {
+        return;
+    }
+    juce::StringArray fresh;
+    const auto& calls = v.diagnostics.facts.calls; // newest first
+    for (auto it = calls.rbegin(); it != calls.rend(); ++it) {
+        if (it->seq > callsLogged_) {
+            fresh.add(callLine(*it));
+            callsLogged_ = it->seq;
+        }
+    }
+    if (stateLogged_ != v.snapshot.state) {
+        fresh.add(stateLine(v.nowUnix, stateLogged_, v.snapshot.state,
+                            v.claims ? v.claims->code : std::string()));
+        stateLogged_ = v.snapshot.state;
+    }
+    if (fresh.isEmpty()) {
+        return;
+    }
+    juce::MessageManager::callAsync(
+        [self = juce::WeakReference<LicenseController>(this), lines = std::move(fresh)] {
+            auto* c = self.get();
+            for (const auto& line : lines) {
+                if (c == nullptr || !c->sink_) {
+                    return;
+                }
+                try {
+                    c->sink_(line);
+                } catch (...) { // the seller's logger: a throw turns the sink off for this run
+                    c->sink_ = nullptr;
+                }
+            }
+        });
+}
+
+juce::String LicenseController::diagnostics() const {
+    JUCE_ASSERT_MESSAGE_THREAD
+    return diagnosticsReport(view_, juce::Time::currentTimeMillis() / 1000);
+}
+
 void LicenseController::run() {
     {
         auto made = factory_();
@@ -257,13 +322,18 @@ void LicenseController::run() {
     betaUpdates_ = backend_->betaUpdates();
     trialOffered_ = backend_->offersTrial();
     migrationSettled_ = backend_->migrationSettled();
-    const auto noted = [this](const Outcome& out) {
-        if (out.transition.showNotice) {
-            notices_.fetch_add(1, std::memory_order_acq_rel);
-        }
-    };
+    device_ = l.describeDevice();
+    if (auto given = backend_->diagnosticSink()) {
+        hasSink_ = true;
+        juce::MessageManager::callAsync([self = juce::WeakReference<LicenseController>(this),
+                                         sink = std::move(given)]() mutable {
+            if (auto* c = self.get()) {
+                c->sink_ = std::move(sink);
+            }
+        });
+    }
     Outcome loaded = l.load(nowMs());
-    noted(loaded);
+    note(loaded);
     // A load that failed says why on the screen (BAD_CONFIG, NO_DEVICE_ID, an unreadable
     // file) before anyone acts: the headline alone reads "not activated".
     publish(l, loaded.kind == Outcome::Kind::Failed ? &loaded : nullptr);
@@ -281,7 +351,7 @@ void LicenseController::run() {
             }
             const Outcome out = command.run(l, nowMs());
             ++completed_;
-            noted(out);
+            note(out);
             publish(l, &out, command.action);
             if (threadShouldExit()) {
                 break;
@@ -289,7 +359,7 @@ void LicenseController::run() {
         }
         ticking_.store(true, std::memory_order_release);
         const Outcome ticked = l.tick(nowMs());
-        noted(ticked);
+        note(ticked);
         if (ticked.accountSignIn) {
             publish(l, &ticked, Action::SignIn); // approved, denied or expired in the browser
         } else if (ticked.transition.changed || ticked.kind != Outcome::Kind::Idle) {
@@ -298,6 +368,9 @@ void LicenseController::run() {
         ticking_.store(false, std::memory_order_release); // after its answer is published
         settleWhenLicensed(l);
         checkUpdatesWhenDue(l);
+        if (backend_->callsMade() != callsShown_) {
+            publish(l, nullptr); // a call no View showed yet, such as an unanswered update check
+        }
         republishWhenDue(l);
         // In seconds first: both are kNever when nothing is planned.
         const std::int64_t untilDue = std::clamp<std::int64_t>(

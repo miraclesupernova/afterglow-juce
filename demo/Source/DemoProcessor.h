@@ -34,11 +34,17 @@ class DemoProcessor final : public juce::AudioProcessor {
 
     afterglow::juce_adapter::LicenseController& license() { return session_.controller(); }
     juce::AudioParameterFloat& gain() { return *gain_; }
+    /// Opens the licence screens in a window of their own, as a "Licence..." menu item would.
+    /// Message thread.
+    void showLicenceWindow();
 
   private:
     afterglow::juce_adapter::PluginSession session_;
     afterglow::juce_adapter::LicenseGate gate_;
     juce::AudioParameterFloat* gain_;
+    // After session_: destroyed first, so the window never outlives the controller, and it
+    // closes with the processor instead of staying open after the host closes the plugin.
+    std::unique_ptr<afterglow::juce_adapter::ActivationWindow> licenceWindow_;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(DemoProcessor)
 };

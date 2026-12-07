@@ -86,6 +86,31 @@ bool Licensing::ensureClient() {
     return true;
 }
 
+DeviceIdentity Licensing::describeDevice() const {
+    DeviceIdentity d;
+    d.platform = std::string(ports_.fingerprint.platformName());
+    d.source = machineIdSource(d.platform);
+    d.spec = kFingerprintSpec;
+    // The ID is derived from the account: a build without a valid one has none, whatever the
+    // machine, and support must look at the build, not the computer.
+    if (!validConfig(config_)) {
+        d.problem = DeviceIdentity::Problem::BadConfig;
+        return d;
+    }
+    const auto machine = ports_.fingerprint.machineId();
+    if (!machine) {
+        d.problem = DeviceIdentity::Problem::NoMachineId;
+        return d;
+    }
+    auto id = deviceId(config_.accountId, d.platform, *machine);
+    if (!id) {
+        d.problem = DeviceIdentity::Problem::Unusable;
+        return d;
+    }
+    d.deviceId = std::move(*id);
+    return d;
+}
+
 void Licensing::apply(const Event& event, Outcome& out) {
     const Transition t = afterglow::apply(snapshot_, event);
     snapshot_ = t.next;

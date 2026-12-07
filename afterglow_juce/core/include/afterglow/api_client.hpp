@@ -102,6 +102,14 @@ constexpr std::size_t kMaxLegacyLicenseBytes = 16 * 1024;
 /// A fresh request nonce: 32 random bytes, base64url. Nothing when entropy fails.
 std::optional<std::string> newNonce(Entropy& entropy);
 
+/// The header that carries a request's ID. The server keeps a safe one and logs under it, so
+/// a call in the plugin's diagnostics matches the server's side of it.
+constexpr std::string_view kRequestIdHeader = "Request-Id";
+
+/// A fresh request ID: "agr_" and 16 lowercase hex characters (8 random bytes). Nothing when
+/// entropy fails; the request then goes without one.
+std::optional<std::string> newRequestId(Entropy& entropy);
+
 /// The client API, for one product on one device.
 class ApiClient {
   public:

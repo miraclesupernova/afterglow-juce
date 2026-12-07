@@ -61,6 +61,25 @@ struct Backend {
     virtual bool migrationSettled() const { return true; }
     /// Records that migration is settled. Worker thread.
     virtual void settleMigration() {}
+    /// The build, the licence folder and the recent calls, for diagnostics. May read
+    /// the folder; writes nothing. Worker thread.
+    virtual DiagnosticsFacts diagnosticsFacts() const { return {}; }
+    /// How many server calls this run made: a new one means the diagnostics are out of date.
+    virtual std::uint64_t callsMade() const { return 0; }
+    /// PluginConfig::onDiagnostic, or empty.
+    virtual std::function<void(const juce::String&)> diagnosticSink() const { return {}; }
+};
+
+/// What diagnostics show, gathered by the worker for each View.
+struct Diagnostics {
+    DiagnosticsFacts facts;
+    DeviceIdentity device;         ///< Licensing::describeDevice(), at the start.
+    ApiConfig config;              ///< The seller's IDs, the key's mode and the trusted key IDs.
+    bool migrationSettled = false; ///< Backend::migrationSettled().
+    bool unsaved = false;          ///< Licensing::unsaved().
+    std::string storageFailure;    ///< The last FILE_UNREADABLE or FILE_NOT_SAVED; empty if none.
+    std::int64_t storageFailureAtUnix = 0;
+    int utcOffsetSeconds = 0; ///< This computer's time zone when the View was made.
 };
 
 /// The machine a backend runs on: its licence folder, its ID and its clock.
@@ -133,6 +152,7 @@ struct View {
     /// The start is sending the licence an earlier version left here: busy too.
     bool migrating = false;
     bool busy = false;         ///< A command is queued or running.
+    Diagnostics diagnostics;   ///< For diagnosticsReport() and "Copy diagnostics".
     std::uint32_t notices = 0; ///< As noticeSerial(), when the View was made.
 
     /// The licence is sold by subscription (the token's subscription claim): paid as it goes,
@@ -218,6 +238,10 @@ class LicenseController : public juce::ChangeBroadcaster, private juce::Thread {
     /// connection takes Windows about two seconds.
     bool ticking() const noexcept { return ticking_.load(std::memory_order_acquire); }
 
+    /// The diagnostics report (diagnosticsReport()) of the latest View, to paste into a
+    /// message to support. Message thread only.
+    juce::String diagnostics() const;
+
     /// The latest View. Message thread only.
     const View& view() const noexcept {
         JUCE_ASSERT_MESSAGE_THREAD
@@ -275,6 +299,12 @@ class LicenseController : public juce::ChangeBroadcaster, private juce::Thread {
     void migrateIfDue(Licensing& licensing, const Outcome& loaded);
     /// Settles migration once this computer holds an Afterglow licence or trial.
     void settleWhenLicensed(const Licensing& licensing);
+    /// Counts a notice, and keeps a storage failure for diagnostics.
+    void note(const Outcome& out);
+    /// The View's diagnostics.
+    Diagnostics diagnose(const Licensing& licensing);
+    /// Gives the diagnostic sink this View's new lines, on the message thread.
+    void emitDiagnostics(const View& view);
 
     BackendFactory factory_;
     std::mutex backendMutex_;
@@ -305,6 +335,14 @@ class LicenseController : public juce::ChangeBroadcaster, private juce::Thread {
     bool trialOffered_ = true;          // worker: the build has a trial, and the server agrees
     bool migrationSettled_ = true;      // worker: Backend::migrationSettled(), as of the start
     bool migrating_ = false;            // worker: migrateIfDue() is sending
+    DeviceIdentity device_;             // worker: describeDevice(), at the start
+    std::string storageFailure_;        // worker: the last storage failure's code
+    std::int64_t storageFailureAt_ = 0; // worker
+    std::uint64_t callsShown_ = 0;      // worker: the calls the last View carried
+    std::uint64_t callsLogged_ = 0;     // worker: the calls given to the sink
+    std::optional<LicenseState> stateLogged_;       // worker: the state given to the sink
+    bool hasSink_ = false;                          // worker: the build has an onDiagnostic
+    std::function<void(const juce::String&)> sink_; // message thread; empty once it threw
 
     JUCE_DECLARE_WEAK_REFERENCEABLE(LicenseController)
 };

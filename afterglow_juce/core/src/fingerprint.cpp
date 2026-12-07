@@ -102,4 +102,17 @@ std::optional<std::string> deviceId(std::string_view accountId, std::string_view
     }
 }
 
+std::string_view machineIdSource(std::string_view platformName) noexcept {
+    if (platformName == platform::kMacOS) {
+        return "IOPlatformUUID";
+    }
+    if (platformName == platform::kWindows) {
+        return "MachineGuid";
+    }
+    if (platformName == platform::kLinux) {
+        return "/etc/machine-id";
+    }
+    return {};
+}
+
 } // namespace afterglow

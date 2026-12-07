@@ -18,8 +18,9 @@
 /// - A notice (license_state.hpp's showNotice) appears when the controller's noticeSerial()
 ///   passes the last one shown, so ChangeBroadcaster's coalescing cannot drop one.
 ///
-/// Message thread only. It draws with SkinLookAndFeel (the Accretion design) unless given
-/// another LookAndFeel; the words are in Messages.h.
+/// Message thread only. It draws with SkinLookAndFeel (the Accretion design), in the plugin's
+/// colours with setBranding(), unless given another LookAndFeel. The words are in Messages.h,
+/// in English unless setText() gives a translation.
 #pragma once
 
 namespace afterglow::juce_adapter {
@@ -43,6 +44,15 @@ class ActivationComponent : public juce::Component,
     /// that opens links its own way, and for tests, which must open none. Empty restores
     /// the default.
     void setPageOpener(std::function<void(const juce::String& url)> open);
+    /// Where "Copy diagnostics" puts the report; the default is the system clipboard. For
+    /// tests, which must not touch it. Empty restores the default.
+    void setClipboard(std::function<void(const juce::String& text)> copy);
+    /// The words to show: a translation (ScreenText.h). Null restores English. One text can be
+    /// shared by every screen of the plugin.
+    void setText(std::shared_ptr<const ScreenText> text);
+    /// The plugin's accent, theme, logo and what the trial includes. A LookAndFeel the plugin
+    /// set on this component stays: the accent and theme apply to the SDK's own skin.
+    void setBranding(Branding branding);
 
   private:
     void changeListenerCallback(juce::ChangeBroadcaster*) override;
@@ -51,27 +61,45 @@ class ActivationComponent : public juce::Component,
     void chooseLicenseFile();
     void showSignIn(const View& v);
     void layOutSignIn(juce::Rectangle<int>& area);
+    void layOutBadge(juce::Rectangle<int> foot);
     void removeClicked();
+    /// Copies the diagnostics report, and says so for five seconds.
+    void copyDiagnostics();
+    const ScreenText& text() const { return text_ ? *text_ : ScreenText::english(); }
+    /// Puts the words on the buttons, fields and hints.
+    void applyText();
+    /// Gives the labels the skin's colours.
+    void applyColours();
 
     LicenseController& controller_;
-    SkinLookAndFeel skin_;
+    std::unique_ptr<SkinLookAndFeel> skin_ = std::make_unique<SkinLookAndFeel>();
+    std::shared_ptr<const ScreenText> text_;
+    Branding branding_;
+    juce::Rectangle<float> logoArea_; ///< Where paint() draws branding_.logo.
+    juce::Label includes_;            ///< What the trial includes.
+    /// "Powered by Afterglow": the words around the link, and the link itself.
+    juce::Label badgeBefore_, badgeAfter_;
+    PoweredByLink badgeLink_;
     std::uint32_t noticesShown_ = 0;
+    bool noticeOn_ = false; ///< A notice was shown: it stays until the screen closes.
     juce::Label headline_, message_, details_, notice_, code_, codeHint_, update_;
     /// Opt in to beta updates (the controller remembers it for this computer).
-    juce::ToggleButton beta_{"Offer me beta versions"};
+    juce::ToggleButton beta_;
     juce::TextEditor serial_, email_;
-    juce::TextButton activate_{"Activate"}, trial_{"Start trial"}, check_{"Check now"},
-        deactivate_{kRemoveLabel}, release_{"Give seat back"}, lease_{"Take a seat"},
-        borrow_{"Borrow for 7 days"}, saveRequest_{"Save request file..."},
-        loadFile_{"Load licence file..."}, signIn_{"Sign in with your account"},
-        openPage_{"Open the page again"}, copyLink_{"Copy link"}, cancelSignIn_{"Cancel"},
-        download_{"Download"};
+    juce::TextButton activate_, trial_, check_, deactivate_, release_, lease_, borrow_,
+        saveRequest_, loadFile_, signIn_, openPage_, copyLink_, cancelSignIn_, download_,
+        diagnostics_;
     bool startedHere_ = false;      ///< This window asked for the code: it opens the browser.
     std::string openedCode_;        ///< The code whose page this window opened.
     bool confirmingRemove_ = false; ///< "Remove from this computer" clicked once.
+    bool copied_ = false;           ///< The report was just copied: the screen says so.
+    std::uint32_t copies_ = 0;      ///< Which copy the message's timeout belongs to.
     std::uint32_t removeAsks_ = 0;  ///< Which click the confirmation's timeout belongs to.
     std::function<void(const juce::String&)> opener_ = [](const juce::String& url) {
         juce::URL(url).launchInDefaultBrowser();
+    };
+    std::function<void(const juce::String&)> copier_ = [](const juce::String& text) {
+        juce::SystemClipboard::copyTextToClipboard(text);
     };
     std::unique_ptr<juce::FileChooser> chooser_;
 

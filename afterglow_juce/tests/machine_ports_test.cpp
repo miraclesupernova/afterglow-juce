@@ -5,8 +5,11 @@
 #include <afterglow/fingerprint.hpp>
 #include <afterglow/platform/machine_id.hpp>
 #include <afterglow/platform/paths.hpp>
+#include <array>
 #include <catch2/catch_test_macros.hpp>
+#include <cstdlib>
 #include <stdexcept>
+#include <vector>
 
 using afterglow::juce_adapter::MachinePorts;
 using afterglow::juce_adapter::PluginConfig;
@@ -135,3 +138,107 @@ TEST_CASE("LegacyLicense keeps a file byte for byte, and empty is nothing") {
     CHECK(LegacyLicense::key("  ").kind() == LegacyLicense::Kind::None);
     CHECK(LegacyLicense::key(" OLD-1 ").data() == "OLD-1");
 }
+
+// What the machine backend tells diagnostics: the folder with the home folder as "~", never the
+// computer's name, the API only when it isn't production, and the seller's log.
+TEST_CASE("makeBackend's diagnostics facts") {
+    const auto real = afterglow::platform::realHome();
+    REQUIRE(real);
+    const juce::File home{juce::String(*real)};
+    const juce::File folder = home.getChildFile(".afterglow-diagnostics-test-never-made");
+    // A sandboxed host's home points into its container: "~" stands for the account's home.
+    // JUCE reads $HOME on Linux, so there a wrong lookup fails here; macOS asks the system.
+#if !JUCE_WINDOWS
+    const juce::String savedHome = juce::SystemStats::getEnvironmentVariable("HOME", {});
+    ::setenv("HOME", "/private/tmp/afterglow-sandbox-home", 1);
+#endif
+    REQUIRE_FALSE(folder.exists());
+    auto config = seller();
+    int logged = 0;
+    config.onDiagnostic = [&logged](const juce::String&) { ++logged; };
+    MachinePorts m = noFolder();
+    m.folder = folder.getFullPathName().toStdString();
+    auto backend = afterglow::juce_adapter::makeBackend(config, std::move(m));
+    const auto f = backend->diagnosticsFacts();
+#if !JUCE_WINDOWS
+    ::setenv("HOME", savedHome.toRawUTF8(), 1);
+#endif
+    CHECK(f.folder ==
+          "~" + folder.getFullPathName().substring(home.getFullPathName().length()).toStdString());
+    CHECK_FALSE(f.folderExists);
+    CHECK_FALSE(f.fileExists);
+    CHECK(f.build.name.empty());
+    CHECK(f.apiBase == "http://127.0.0.1:9");
+    CHECK(f.calls.empty());
+    CHECK(backend->callsMade() == 0);
+    auto sink = backend->diagnosticSink();
+    REQUIRE(sink);
+    sink("line");
+    CHECK(logged == 1);
+    CHECK_FALSE(folder.exists()); // reading the facts made nothing
+
+    config.apiBase =
+        juce::String(afterglow::kProductionApiBase.data(), afterglow::kProductionApiBase.size());
+    CHECK(afterglow::juce_adapter::makeBackend(config, noFolder())
+              ->diagnosticsFacts()
+              .apiBase.empty());
+}
+
+TEST_CASE("transportTimeouts clamps the build's timeouts") {
+    using afterglow::juce_adapter::transportTimeouts;
+    PluginConfig c;
+    CHECK(transportTimeouts(c).connectMs == 10'000);
+    CHECK(transportTimeouts(c).deadlineMs == 30'000);
+    for (const auto& [connect, deadline, wantConnect, wantDeadline] :
+         std::vector<std::array<int, 4>>{{0, 0, 1'000, 1'000},
+                                         {-1, -1, 1'000, 1'000},
+                                         {90'000, 500'000, 60'000, 120'000},
+                                         {20'000, 5'000, 20'000, 5'000},
+                                         {2'500, 7'000, 2'500, 7'000}}) {
+        INFO(connect << " " << deadline);
+        c.connectTimeoutMs = connect;
+        c.requestDeadlineMs = deadline;
+        CHECK(transportTimeouts(c).connectMs == wantConnect);
+        CHECK(transportTimeouts(c).deadlineMs == wantDeadline);
+    }
+}
+
+// The build's deadline reaches the machine backend's transport: a server that takes the
+// connection and never answers gives up at it, not at the 30 second default.
+TEST_CASE("makeBackend uses the build's request deadline") {
+    juce::StreamingSocket silent; // listens; the system accepts connections, nobody answers
+    REQUIRE(silent.createListener(0, "127.0.0.1"));
+    afterglow::test::FakeClock clock{1'800'000'000};
+    afterglow::test::FakeApi api{clock};
+    PluginConfig c;
+    c.api = api.config();
+    c.apiBase = "http://127.0.0.1:" + juce::String(silent.getBoundPort());
+    c.requestDeadlineMs = 1'000;
+    auto backend = afterglow::juce_adapter::makeBackend(c, noFolder());
+    const auto t0 = juce::Time::getMillisecondCounter();
+    const auto out = backend->licensing().activate("SERIAL-1", 0);
+    CHECK(juce::Time::getMillisecondCounter() - t0 < 5'000);
+    CHECK(out.kind == afterglow::Outcome::Kind::Unreachable);
+}
+
+#if JUCE_MAC || JUCE_IOS
+// On Apple the connection timeout is NSURLSession's idle timeout: a server that takes the
+// connection and sends nothing ends the request at it, well before the deadline. (Elsewhere
+// it bounds the connect alone, which this server completes.)
+TEST_CASE("makeBackend uses the build's connection timeout") {
+    juce::StreamingSocket silent;
+    REQUIRE(silent.createListener(0, "127.0.0.1"));
+    afterglow::test::FakeClock clock{1'800'000'000};
+    afterglow::test::FakeApi api{clock};
+    PluginConfig c;
+    c.api = api.config();
+    c.apiBase = "http://127.0.0.1:" + juce::String(silent.getBoundPort());
+    c.connectTimeoutMs = 1'000;
+    c.requestDeadlineMs = 60'000;
+    auto backend = afterglow::juce_adapter::makeBackend(c, noFolder());
+    const auto t0 = juce::Time::getMillisecondCounter();
+    CHECK(backend->licensing().activate("SERIAL-1", 0).kind ==
+          afterglow::Outcome::Kind::Unreachable);
+    CHECK(juce::Time::getMillisecondCounter() - t0 < 5'000);
+}
+#endif

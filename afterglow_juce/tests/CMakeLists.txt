@@ -6,13 +6,17 @@ target_sources(afterglow_juce_tests PRIVATE
     test_main.cpp
     controller_test.cpp
     controller_migration_test.cpp
+    diagnostics_test.cpp
+    branding_test.cpp
+    screen_text_test.cpp
     transport_test.cpp
     gate_test.cpp
     real_api_test.cpp
     machine_ports_test.cpp
     screens_test.cpp)
 target_compile_definitions(afterglow_juce_tests PRIVATE
-    JUCE_WEB_BROWSER=0 JUCE_MODAL_LOOPS_PERMITTED=1 JUCE_STANDALONE_APPLICATION=1)
+    JUCE_WEB_BROWSER=0 JUCE_MODAL_LOOPS_PERMITTED=1 JUCE_STANDALONE_APPLICATION=1
+    AFTERGLOW_VECTORS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../../vectors")
 target_link_libraries(afterglow_juce_tests PRIVATE
     afterglow_juce afterglow_test_fakes juce::juce_gui_basics Catch2::Catch2
     juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
