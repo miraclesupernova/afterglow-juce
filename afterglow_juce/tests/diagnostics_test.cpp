@@ -212,7 +212,18 @@ TEST_CASE("diagnostics: Copy diagnostics, on every screen", "[diagnostics][scree
         CHECK_FALSE(b->getBounds().isEmpty());
         copied.clear();
         b->onClick();
-        CHECK(copied == r.controller.diagnostics());
+        // The same report, but for when it was made: "Copied:" may be a second later.
+        const auto withoutCopied = [](const juce::String& report) {
+            auto lines = juce::StringArray::fromLines(report);
+            for (int i = lines.size() - 1; i >= 0; --i) {
+                if (lines[i].startsWith("Copied: ")) {
+                    lines.remove(i);
+                }
+            }
+            return lines.joinIntoString("\n");
+        };
+        CHECK(copied.contains("\nCopied: "));
+        CHECK(withoutCopied(copied) == withoutCopied(r.controller.diagnostics()));
         CHECK(copied.startsWith("Afterglow JUCE SDK"));
         bool said = false;
         for (auto* child : screen.getChildren()) {

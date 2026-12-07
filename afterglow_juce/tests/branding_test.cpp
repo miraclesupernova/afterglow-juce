@@ -339,8 +339,9 @@ TEST_CASE("branding: Powered by Afterglow, linked, on unless switched off", "[br
     // only a covered pixel shows the colour itself rather than a blend with transparency.
     const auto ink = [&](bool over) {
         constexpr int scale = 4;
+        // In software: on Windows a default image is Direct2D's, which draws text its own way.
         juce::Image image(juce::Image::ARGB, b.link->getWidth() * scale,
-                          b.link->getHeight() * scale, true);
+                          b.link->getHeight() * scale, true, juce::SoftwareImageType());
         juce::Graphics g(image);
         g.addTransform(juce::AffineTransform::scale(static_cast<float>(scale)));
         b.link->paintButton(g, over, false);
