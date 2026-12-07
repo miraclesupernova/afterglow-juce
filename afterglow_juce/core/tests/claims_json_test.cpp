@@ -49,6 +49,11 @@ TEST_CASE("claims: a subscription's, paid through a date or owned", "[claims]") 
     REQUIRE(grace);
     CHECK(grace->graceUntil == 9);
     CHECK_FALSE(parseClaims(object(R"(,"grace_until":"9")")));
+    const auto trial = parseClaims(object(R"(,"trial":true,"trial_until":11)"));
+    REQUIRE(trial);
+    CHECK(trial->trialUntil == 11);
+    CHECK(trial->owned == false); // its own field, not its neighbour's
+    CHECK_FALSE(parseClaims(object(R"(,"trial_until":"11")")));
     CHECK_FALSE(parseClaims(object(R"(,"owned":"true")")));
     CHECK_FALSE(parseClaims(object(R"(,"paid_through":true)")));
 }

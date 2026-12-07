@@ -113,14 +113,21 @@ void seller(juce::String& out, const Diagnostics& d) {
 
 void device(juce::String& out, const DeviceIdentity& d) {
     out << "\nDevice\n";
+    const bool sellerRefused =
+        d.basis == DeviceIdentity::Basis::Seller && d.problem == DeviceIdentity::Problem::Unusable;
     line(out, "Device ID",
-         !d.deviceId.empty() ? juce::String(d.deviceId)
-         : d.problem == DeviceIdentity::Problem::None
-             ? juce::String("not read yet")
+         !d.deviceId.empty()                          ? juce::String(d.deviceId)
+         : d.problem == DeviceIdentity::Problem::None ? juce::String("not read yet")
+         : sellerRefused
+             ? juce::String("none, the plugin's own machine ID was refused (its resolver threw, "
+                            "or the ID isn't 16 to 256 printable ASCII characters, not all one)")
              : juce::String("none, ") + problemText(d.problem));
+    juce::String by = juce::String(std::string(d.source.empty() ? "unknown" : d.source));
+    if (d.basis == DeviceIdentity::Basis::ComputerName) {
+        by << ", as " << problemText(d.platformProblem);
+    }
     line(out, "Identified by",
-         juce::String(std::string(d.source.empty() ? "unknown" : d.source)) + " (" + d.platform +
-             ", fingerprint spec v" + juce::String(d.spec) + ")");
+         by + " (" + d.platform + ", fingerprint spec v" + juce::String(d.spec) + ")");
 }
 
 void licence(juce::String& out, const View& v) {
@@ -147,6 +154,7 @@ void licence(juce::String& out, const View& v) {
         line(out, "Lease until", c->leaseUntil > 0 ? isoTime(c->leaseUntil) : juce::String());
         line(out, "Paid through", c->paidThrough > 0 ? isoTime(c->paidThrough) : juce::String());
         line(out, "Grace until", c->graceUntil > 0 ? isoTime(c->graceUntil) : juce::String());
+        line(out, "Trial until", c->trialUntil > 0 ? isoTime(c->trialUntil) : juce::String());
     }
     line(out, "Clock behind", v.clockBehind ? juce::String("yes") : juce::String());
     if (v.lastAction != Action::None || v.last.kind != Outcome::Kind::Idle) {
@@ -231,6 +239,11 @@ juce::String diagnosticsReport(const View& v, std::int64_t nowUnix) {
     line(out, "Beta updates", v.betaUpdates ? juce::String("on") : juce::String("off"));
     line(out, "Migration settled", yesNo(d.migrationSettled));
     line(out, "Trial offered", yesNo(v.trialOffered));
+    // The seller's link, not the customer's: safe to show, and why Buy is missing if it is.
+    line(out, "Buy link",
+         v.buyUrl.empty()      ? juce::String("none")
+         : v.buyLink().empty() ? "refused, not an https link: " + juce::String(v.buyUrl)
+                               : juce::String(v.buyUrl));
     return out;
 }
 

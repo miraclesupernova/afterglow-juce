@@ -12,8 +12,10 @@
 namespace vectors {
 
 inline std::string unescape(std::string s) {
-    for (const auto& [from, to] :
-         {std::pair<std::string, std::string>{"<TAB>", "\t"}, {"<LF>", "\n"}, {"<CR>", "\r"}}) {
+    for (const auto& [from, to] : {std::pair<std::string, std::string>{"<TAB>", "\t"},
+                                   {"<LF>", "\n"},
+                                   {"<CR>", "\r"},
+                                   {"<SOH>", "\x01"}}) {
         for (auto at = s.find(from); at != std::string::npos; at = s.find(from, at + to.size())) {
             s.replace(at, from.size(), to);
         }

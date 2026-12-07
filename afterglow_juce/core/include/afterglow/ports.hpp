@@ -82,6 +82,14 @@ class Fingerprint {
     /// The raw machine ID (IOPlatformUUID, MachineGuid or /etc/machine-id), or nothing when
     /// it cannot be read. Must not throw.
     virtual std::optional<std::string> machineId() const = 0;
+    /// The seller's own machine ID, which then identifies the computer instead of the
+    /// platform's (sellerDeviceId). Nothing, as by default, for the platform's. Must not
+    /// throw.
+    virtual std::optional<std::string> sellerId() const { return std::nullopt; }
+    /// The computer's name, when the seller allows it to identify a computer whose platform
+    /// gives no usable machine ID (nameDeviceId). Nothing, as by default, when not allowed.
+    /// Must not throw.
+    virtual std::optional<std::string> computerName() const { return std::nullopt; }
 };
 
 /// Supplies the random bytes of request nonces, which make a captured answer useless to

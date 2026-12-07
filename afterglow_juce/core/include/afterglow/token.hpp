@@ -87,6 +87,9 @@ struct Claims {
     /// absent.
     std::int64_t graceUntil = 0;
     bool owned = false; ///< Rent-to-own made the subscription's licence the buyer's for good.
+    /// A trial's own end, Unix seconds; 0 when absent. exp is at most the offline grace away,
+    /// so for a longer trial only this says how many days are left.
+    std::int64_t trialUntil = 0;
 };
 
 /// What a client knows the token must be about.

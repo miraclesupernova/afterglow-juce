@@ -11,6 +11,7 @@
 #include "afterglow/api_client.hpp"
 #include "fakes.hpp"
 
+#include <atomic>
 #include <deque>
 #include <functional>
 #include <map>
@@ -56,8 +57,8 @@ class FakeApi : public Transport {
     /// The licence with this ID.
     FakeLicense& license(const std::string& id);
 
-    bool down = false;        ///< Every request fails with status 0.
-    bool trialOffered = true; ///< The product offers a trial.
+    std::atomic<bool> down{false}; ///< Every request fails with status 0. Any thread.
+    bool trialOffered = true;      ///< The product offers a trial.
     std::int64_t trialSeconds = std::int64_t{14} * 24 * 60 * 60;
     /// Called with every answer's body before it is sent, to forge or garble it.
     std::function<void(std::string& body)> tamper;

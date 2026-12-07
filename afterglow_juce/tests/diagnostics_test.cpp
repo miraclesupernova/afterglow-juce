@@ -113,6 +113,31 @@ TEST_CASE("diagnostics: before the first read, the device is not read yet", "[di
     CHECK_FALSE(report.contains("Device ID: none"));
 }
 
+// The seller's own ID or the computer's name: the report says which, and why the name.
+TEST_CASE("diagnostics: what identified the computer, and why", "[diagnostics]") {
+    using afterglow::DeviceIdentity;
+    afterglow::juce_adapter::View v;
+    v.nowUnix = kNow;
+    v.diagnostics.device.platform = "linux";
+    v.diagnostics.device.spec = 1;
+    v.diagnostics.device.basis = DeviceIdentity::Basis::ComputerName;
+    v.diagnostics.device.source = "the computer's name";
+    v.diagnostics.device.platformProblem = DeviceIdentity::Problem::NoMachineId;
+    v.diagnostics.device.deviceId = "agn1_7bd89ce6b6d56d9a8fd8d900d6611fd0";
+    juce::String report = afterglow::juce_adapter::diagnosticsReport(v, kNow);
+    CHECK(report.contains("Device ID: agn1_7bd89ce6b6d56d9a8fd8d900d6611fd0"));
+    CHECK(report.contains("Identified by: the computer's name, as the system gave no machine ID "
+                          "(linux, fingerprint spec v1)"));
+    v.diagnostics.device.basis = DeviceIdentity::Basis::Seller;
+    v.diagnostics.device.source = "the plugin's own machine ID";
+    v.diagnostics.device.platformProblem = DeviceIdentity::Problem::None;
+    v.diagnostics.device.problem = DeviceIdentity::Problem::Unusable;
+    v.diagnostics.device.deviceId.clear();
+    report = afterglow::juce_adapter::diagnosticsReport(v, kNow);
+    CHECK(report.contains("Device ID: none, the plugin's own machine ID was refused"));
+    CHECK(report.contains("Identified by: the plugin's own machine ID (linux"));
+}
+
 // The View may be older than the moment of copying; both times are given.
 TEST_CASE("diagnostics: the report gives when it was copied", "[diagnostics]") {
     afterglow::juce_adapter::View v;

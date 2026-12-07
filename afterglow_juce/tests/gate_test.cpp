@@ -59,6 +59,17 @@ TEST_CASE("words: every state has a headline, every outcome code a sentence", "[
     v.snapshot.state = LicenseState::Expired; // a trial whose end the clock guard brought
     v.claims->trial = true;
     CHECK(afterglow::juce_adapter::headline(v, 0) == "Your trial has ended");
+    // A valid token that ran out offline before the trial's own end: it needs a connection.
+    // Not a denial, and not without the server's trial_until (both mean it ended).
+    v.claims->trialUntil = 20 * 86'400;
+    CHECK(afterglow::juce_adapter::headline(v, 0) == "Your trial has ended"); // a denial
+    v.claims->valid = true;
+    CHECK(afterglow::juce_adapter::headline(v, 0).startsWith("Your trial needs a connection"));
+    CHECK(afterglow::juce_adapter::nextScreenChange(v, 0) == 20 * 86'400);
+    CHECK(afterglow::juce_adapter::headline(v, 20 * 86'400) == "Your trial has ended");
+    v.claims->trialUntil = 0;
+    CHECK(afterglow::juce_adapter::headline(v, 0) == "Your trial has ended"); // an older server
+    v.claims->valid = false;
     v.clockBehind = true;
     CHECK(afterglow::juce_adapter::headline(v, 0) ==
           "This computer's clock is behind: set it right, or connect once");

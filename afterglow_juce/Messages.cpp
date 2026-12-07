@@ -89,12 +89,15 @@ constexpr CodeText kCodes[] = {
     {outcome::kNoLicense, Msg::OutcomeNoLicense},
 };
 
-juce::String expiredHeadline(const View& v, const T& t) {
+juce::String expiredHeadline(const View& v, std::int64_t nowUnix, const T& t) {
     const auto& c = v.claims;
-    return v.clockBehind        ? t(Msg::HeadlineClockBehind)
-           : c && c->trial      ? t(Msg::HeadlineTrialEnded)
-           : v.isSubscription() ? t(Msg::HeadlineSubscriptionLapsed)
-                                : t(Msg::HeadlineExpired);
+    // A trial whose token ran out offline (it lasts the offline grace) before the trial did:
+    // it needs a connection, not a purchase.
+    return v.clockBehind                      ? t(Msg::HeadlineClockBehind)
+           : v.trialAwaitsConnection(nowUnix) ? t(Msg::HeadlineTrialOffline)
+           : c && c->trial                    ? t(Msg::HeadlineTrialEnded)
+           : v.isSubscription()               ? t(Msg::HeadlineSubscriptionLapsed)
+                                              : t(Msg::HeadlineExpired);
 }
 
 } // namespace
@@ -110,14 +113,15 @@ juce::String headline(const View& v, std::int64_t nowUnix, const T& t) {
     case LicenseState::Unlicensed:
         return t(Msg::HeadlineUnlicensed);
     case LicenseState::Trial:
-        return c ? t(Msg::HeadlineTrialDays, {{"days_left", daysLeft(c->exp, nowUnix, t)}})
+        return c ? t(Msg::HeadlineTrialDays,
+                     {{"days_left", daysLeft(v.trialEndUnix(), nowUnix, t)}})
                  : t(Msg::HeadlineTrial);
     case LicenseState::Licensed:
         return t(Msg::HeadlineLicensed);
     case LicenseState::GracePeriod:
         return c ? t(Msg::HeadlineGraceUntil, {{"date", date(c->exp, t)}}) : t(Msg::HeadlineGrace);
     case LicenseState::Expired:
-        return expiredHeadline(v, t);
+        return expiredHeadline(v, nowUnix, t);
     case LicenseState::Revoked:
         return t(Msg::HeadlineRevoked);
     case LicenseState::FloatingLeased:
@@ -252,9 +256,11 @@ juce::String detailsLine(const View& v, std::int64_t nowUnix, const T& t) {
             line = line.isEmpty() ? sub : then(sub, line, t);
         }
         break;
+    case LicenseState::Trial:
+        line = c ? t(Msg::DetailsTrialEnds, {{"date", date(v.trialEndUnix(), t)}}) : juce::String();
+        break;
     case LicenseState::Loading:
     case LicenseState::Unlicensed:
-    case LicenseState::Trial:
     case LicenseState::GracePeriod:
     case LicenseState::Expired:
     case LicenseState::Revoked:
@@ -277,8 +283,12 @@ std::int64_t nextScreenChange(const View& v, std::int64_t nowUnix) {
     after(v.borrowHeldUntil); // Remove comes back; the details line drops the borrow
     if (const auto& c = v.claims) {
         // daysLeft() is ceil((exp - now) / day): it drops when exp - now reaches a whole day.
-        if (v.snapshot.state == LicenseState::Trial && c->exp > nowUnix) {
-            after(c->exp - (c->exp - nowUnix - 1) / 86'400 * 86'400);
+        if (const std::int64_t end = v.trialEndUnix();
+            v.snapshot.state == LicenseState::Trial && end > nowUnix) {
+            after(end - (end - nowUnix - 1) / 86'400 * 86'400);
+        }
+        if (v.trialAwaitsConnection(nowUnix)) {
+            after(c->trialUntil); // "needs a connection" becomes "has ended"
         }
         if (floating(v)) {
             after(c->leaseUntil - kBorrowedSeconds); // the details line stops saying borrowed

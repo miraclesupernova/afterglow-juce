@@ -1,6 +1,7 @@
 // Branding: the accent's colours agree with the server's, and the screens wear the plugin's
 // accent, theme, logo, trial lines and words.
 #include "juce_harness.hpp"
+#include "screen_probe.hpp"
 
 #include <algorithm>
 #include <catch2/catch_test_macros.hpp>
@@ -130,7 +131,7 @@ TEST_CASE("branding: the screens in the plugin's colours, theme and logo", "[bra
             CHECK(l->getX() >= 16 + 56 + 10); // the logo's 56 pixels and a gap
         }
     }
-    snapshot(s.screens, "branded-light");
+    fitsAndSnapshot(s.screens, "branded-light");
 }
 
 // A LookAndFeel the plugin set is the plugin's: branding doesn't replace it.
@@ -186,7 +187,7 @@ TEST_CASE("branding: what the trial includes, while a trial is offered", "[brand
         REQUIRE(l != nullptr);
         CHECK(l->isVisible());
         CHECK_FALSE(l->getBounds().isEmpty());
-        snapshot(s.screens, "trial-includes");
+        fitsAndSnapshot(s.screens, "trial-includes");
     }
     {
         Screen s(false);
@@ -211,7 +212,7 @@ TEST_CASE("branding: the screens in the plugin's words", "[branding][screens]") 
         buttonWith(s.screens, "Mit Ihrem Konto anmelden und diesen Computer freigeben");
     REQUIRE(signIn != nullptr);
     CHECK(signIn->getWidth() >= const_cast<juce::TextButton*>(signIn)->getBestWidthForHeight(28));
-    snapshot(s.screens, "german");
+    fitsAndSnapshot(s.screens, "german");
     s.screens.setText(nullptr);
     CHECK(buttonWith(s.screens, "Activate") != nullptr);
 }
@@ -333,7 +334,7 @@ TEST_CASE("branding: Powered by Afterglow, linked, on unless switched off", "[br
     CHECK(b.before->findColour(juce::Label::textColourId) == juce::Colour(skin::kDark.subtle));
     CHECK(b.link->findColour(juce::HyperlinkButton::textColourId) ==
           juce::Colour(skin::kDark.muted));
-    snapshot(s.screens, "powered-by");
+    fitsAndSnapshot(s.screens, "powered-by");
     // Under the pointer: the screen's text colour, underlined, on the dark theme too.
     // Drawn four times over: at 13 px a stroke may cover no whole pixel (Windows, Linux), and
     // only a covered pixel shows the colour itself rather than a blend with transparency.

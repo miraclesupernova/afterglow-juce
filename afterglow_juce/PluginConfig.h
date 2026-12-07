@@ -72,6 +72,11 @@ struct PluginConfig {
     /// product sold without one: the button is hidden. The screen also hides it, for the rest
     /// of the session, once the server says this product has no trial (NOT_FOUND).
     bool offersTrial = true;
+    /// Where a customer buys the plugin: an https link to your store or product page. The
+    /// screens show "Buy" while the plugin isn't licensed and during a trial, and "Renew" once
+    /// a licence or subscription has expired; each opens this page in the browser. Empty, or
+    /// not an https link: no button (Copy diagnostics says which).
+    juce::String buyUrl;
     /// How long the plugin waits for the licence server to accept a connection, in
     /// milliseconds. Raise it for customers on slow or filtered networks. Clamped to 1 to 60
     /// seconds.
@@ -91,11 +96,27 @@ struct PluginConfig {
     /// HTTP status, the request ID, how long it took). Nothing secret or personal. If it throws,
     /// it isn't called again until the plugin is loaded again.
     std::function<void(const juce::String&)> onDiagnostic;
+    /// The plugin's own machine ID, to identify computers by instead of the platform's: one
+    /// your earlier licensing used, for example, so a computer stays the same device. Called
+    /// on the worker thread when licensing starts, and again only until it answers well; the
+    /// first good answer is kept until the plugin is loaded again. Licensing waits for it, so
+    /// make it quick: no network, no dialogs. It must give the same text on a computer every
+    /// time, 16 to 256 printable ASCII characters (not all one).
+    /// Return an empty string to use the platform's ID, as the default does. Text that breaks
+    /// the rules, or an exception, leaves the computer without an ID for the session (it
+    /// can't activate, and Copy diagnostics says why) rather than identifying it another way:
+    /// a computer whose ID changes is a new device, and takes another seat.
+    std::function<juce::String()> machineId;
+    /// When the platform gives no usable machine ID (some virtual machines, containers and
+    /// cloned systems), identify the computer by its name instead of refusing to activate.
+    /// Off by default: two computers with one name are then one device, sharing a seat, and
+    /// renaming a computer makes it a new one (containers often get a new name on each start).
+    /// Its device IDs start "agn1_", so the console shows which ones they are. Never used while
+    /// the platform's ID works. A name is easy to guess, so anyone with the account ID can test
+    /// names against such an ID: leave this off if sendDeviceDetails is off for privacy.
+    bool allowNameFallback = false;
 };
 
-/// This computer as JUCE sees it: its name and OS; the host and the plugin format where the
-/// plugin build has juce_audio_processors (every plugin does); the build's version. Fields
-/// JUCE cannot tell are empty.
 /// The timeouts a build's transport uses: PluginConfig's, clamped. A zero or negative value
 /// would otherwise mean JUCE's default or no limit at all.
 struct TransportTimeouts {
@@ -104,6 +125,9 @@ struct TransportTimeouts {
 };
 TransportTimeouts transportTimeouts(const PluginConfig& config) noexcept;
 
+/// This computer as JUCE sees it: its name and OS; the host and the plugin format where the
+/// plugin build has juce_audio_processors (every plugin does); the build's version. Fields
+/// JUCE cannot tell are empty.
 DeviceDetails thisComputer();
 
 /// Defined by the plugin. See the file comment.

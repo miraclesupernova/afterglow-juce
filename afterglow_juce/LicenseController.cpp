@@ -162,6 +162,7 @@ void LicenseController::publish(Licensing& l, const Outcome* commandOutcome, Act
     v.update = update_;
     v.betaUpdates = betaUpdates_;
     v.trialOffered = trialOffered_;
+    v.buyUrl = buyUrl_;
     v.migrating = migrating_;
     v.notices = notices_.load(std::memory_order_acquire);
     v.nowUnix = now;
@@ -321,6 +322,7 @@ void LicenseController::run() {
     Licensing& l = backend_->licensing();
     betaUpdates_ = backend_->betaUpdates();
     trialOffered_ = backend_->offersTrial();
+    buyUrl_ = backend_->buyUrl();
     migrationSettled_ = backend_->migrationSettled();
     device_ = l.describeDevice();
     if (auto given = backend_->diagnosticSink()) {

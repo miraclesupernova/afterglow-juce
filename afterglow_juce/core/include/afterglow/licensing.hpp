@@ -64,20 +64,29 @@ constexpr std::string_view kLegacySize = "LEGACY_LICENSE_SIZE";
 constexpr std::string_view kNotTrusted = "ACTIVATION_NOT_TRUSTED";
 } // namespace outcome
 
-/// How this computer is identified (fingerprint spec v1): what diagnostics show of it, never
-/// the machine ID itself.
+/// How this computer is identified (fingerprint.hpp): what diagnostics show of it, never the
+/// machine ID, the seller's ID or the computer's name.
 struct DeviceIdentity {
+    /// What the device ID is derived from.
+    enum class Basis {
+        Platform,     ///< The platform's machine ID ("agd1_").
+        Seller,       ///< The seller's own ID, from Fingerprint::sellerId ("agp1_").
+        ComputerName, ///< The computer's name, the seller's fallback ("agn1_").
+    };
     enum class Problem {
         None,        ///< deviceId is set.
         NoMachineId, ///< The platform gave none.
         Unusable,    ///< Malformed, or a placeholder many machines share.
         BadConfig,   ///< The build's configuration is invalid (BAD_CONFIG): no ID to derive.
     };
-    std::string deviceId;    ///< "agd1_...", or empty with a problem.
+    std::string deviceId;    ///< "agd1_..." (or agp1_, agn1_), or empty with a problem.
     std::string platform;    ///< "macos", "windows", "linux".
-    std::string_view source; ///< machineIdSource(platform).
+    std::string_view source; ///< machineIdSource(platform), or what basis names.
     int spec = 0;            ///< kFingerprintSpec.
-    Problem problem = Problem::None;
+    Basis basis = Basis::Platform;
+    Problem problem = Problem::None; ///< About basis: why it gave no ID.
+    /// With Basis::ComputerName: why the platform's machine ID wasn't used.
+    Problem platformProblem = Problem::None;
 };
 
 /// The ports a Licensing object uses. Each must outlive it.
@@ -203,7 +212,9 @@ class Licensing {
     /// The configuration it was built with: what diagnostics show of the build.
     const ApiConfig& config() const noexcept { return config_; }
     /// How this computer is identified. Reads the machine ID (the Fingerprint port), so call
-    /// it on the worker.
+    /// it on the worker. The first identity with a device ID is kept for this object's life:
+    /// the ID requests carry and the one diagnostics show are then always the same, and the
+    /// seller's resolver isn't asked again.
     DeviceIdentity describeDevice() const;
     /// The seat in hand isn't in the licence file yet (its lock was busy): a later tick()
     /// writes it.
@@ -272,6 +283,8 @@ class Licensing {
     ApiConfig config_;
     LicensingPorts ports_;
     std::optional<ApiClient> client_;
+    mutable std::optional<DeviceIdentity> identity_; // describeDevice()'s first with an ID
+    DeviceIdentity identify() const;                 // describeDevice(), uncached
     Snapshot snapshot_;
     std::string licenseId_;
     std::string credential_;

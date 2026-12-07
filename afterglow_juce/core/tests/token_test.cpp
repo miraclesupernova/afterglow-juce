@@ -92,6 +92,8 @@ std::string serverJson(const Claims& c) {
         s += "," + num("grace_until", c.graceUntil);
     if (c.owned)
         s += "," + flag("owned", true);
+    if (c.trialUntil != 0)
+        s += "," + num("trial_until", c.trialUntil);
     return s + "}";
 }
 
@@ -143,7 +145,7 @@ TEST_CASE("tokens.tsv: accepted tokens give the server's claims, the rest are re
             ++accepted;
         }
     }
-    CHECK(accepted == 18);
+    CHECK(accepted == 19);
 }
 
 TEST_CASE("a stored token is checked without a nonce, never without its licence", "[token]") {

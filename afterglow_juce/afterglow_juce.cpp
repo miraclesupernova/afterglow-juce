@@ -26,6 +26,7 @@
 #include "CallLog.cpp"
 #include "MachineBackend.cpp"
 #include "LicenseController.cpp"
+#include "View.cpp"
 #include "ScreenText.cpp"
 #include "Branding.cpp"
 #include "Messages.cpp"
@@ -34,5 +35,6 @@
 #include "PoweredByLink.cpp"
 #include "ActivationComponent.cpp"
 #include "ActivationLayout.cpp"
+#include "ActivationFiles.cpp"
 #include "ActivationWindow.cpp"
 // clang-format on

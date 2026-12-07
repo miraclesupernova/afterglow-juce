@@ -13,7 +13,8 @@ Files are tab-separated, one case per line. A line starting with `#` and a space
 | `serials.tsv` | serial parsing | `serial_test.cpp` |
 | `tokens.tsv` | signed tokens | `token_test.cpp` (Monocypher's SHA-512 Ed25519) |
 | `offline.tsv` | offline request and licence files | `offline_file_test.cpp` |
-| `fingerprints.tsv` | device IDs | `fingerprint_test.cpp` |
+| `fingerprints.tsv` | device IDs from the system's machine ID | `fingerprint_test.cpp` |
+| `device_ids.tsv` | device IDs from the seller's own ID and from the computer's name | `device_ids_test.cpp` |
 | `coverage.tsv` | release coverage (`updates_until`, `max_major`) and version parsing | `coverage_test.cpp` |
 | `palette.tsv` | an accent's button colours on each theme | `branding_test.cpp` |
 
@@ -29,10 +30,11 @@ every case the way the server's verifier does:
   an offline file's token with `offline: true` and an expiry years out, a token
   with `ent` (entitlement codes, sorted and space-separated, as OAuth's `scope`),
   `updates_until` and `max_major`, a subscription's `subscription`, `paid_through`,
-  `grace_until` and `owned`, a token issued at the skew limit, and a
+  `grace_until` and `owned`, a trial's `trial_until`, a token issued at the skew limit, and a
   payload with spaces between its JSON tokens or before the object (JSON allows them; only
-  after the object are they refused). Those ten (`lease_until`, `trial`, `offline`, `ent`,
-  `updates_until`, `max_major`, `subscription`, `paid_through`, `grace_until`, `owned`) are
+  after the object are they refused). Those eleven (`lease_until`, `trial`, `offline`, `ent`,
+  `updates_until`, `max_major`, `subscription`, `paid_through`, `grace_until`, `owned`,
+  `trial_until`) are
   the only optional claims.
 - **Ignore** a claim you don't know, whatever its JSON value (nested at most 8 deep), unless
   the token's `crit` names it; a near-miss spelling (`Trial`, `DEV`) is such a claim, not the

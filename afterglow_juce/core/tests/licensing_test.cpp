@@ -277,6 +277,34 @@ TEST_CASE("licensing: without a machine ID nothing activates, and it says why", 
     CHECK(w.api.requests().empty());
 }
 
+TEST_CASE("licensing: the seller's own ID, or the computer's name, is what the server gets",
+          "[licensing]") {
+    World w;
+    w.api.addLicense("SERIAL-1");
+    auto& m = w.machine("");
+    MemoryStorage storage(m.file);
+    CountingEntropy entropy;
+    for (const bool seller : {true, false}) {
+        INFO("seller " << seller);
+        FakeFingerprint fingerprint(std::nullopt); // no platform machine ID either way
+        if (seller) {
+            fingerprint.seller = "studio-license-7f3a9c21";
+        } else {
+            fingerprint.name = "studio";
+        }
+        afterglow::Licensing l(
+            w.api.config(),
+            afterglow::LicensingPorts{w.api, storage, m.lock, m.clock, fingerprint, entropy});
+        l.load(w.ms);
+        REQUIRE(l.activate("SERIAL-1", w.ms).kind == Outcome::Kind::Ok);
+        const std::string& body = w.api.requests().back().body;
+        CHECK(body.find(seller ? "\"device_id\":\"agp1_" : "\"device_id\":\"agn1_") !=
+              std::string::npos);
+        CHECK(body.find("studio") == std::string::npos);     // derived, never sent as it is
+        CHECK(l.deactivate(w.ms).kind == Outcome::Kind::Ok); // frees the seat for the next
+    }
+}
+
 TEST_CASE("licensing: a busy lock does not lose an activation", "[licensing]") {
     World w;
     w.api.addLicense("SERIAL-1");

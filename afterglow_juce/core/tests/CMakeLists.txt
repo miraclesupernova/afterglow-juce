@@ -17,6 +17,7 @@ add_executable(afterglow_core_tests
     base64url_test.cpp
     claims_json_test.cpp
     fingerprint_test.cpp
+    device_ids_test.cpp
     offline_file_test.cpp
     license_cache_test.cpp
     json_test.cpp

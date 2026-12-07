@@ -160,6 +160,9 @@ std::string FakeApi::token(const Request& r, const std::string& sub, const std::
     }
     if (l != nullptr && l->trial) {
         p += ",\"trial\":true";
+        if (l->expiresAt != 0) { // the trial's own end, which exp may not reach
+            p += ",\"trial_until\":" + std::to_string(l->expiresAt);
+        }
     }
     if (valid && offlineUntil != 0) {
         p += ",\"offline\":true";

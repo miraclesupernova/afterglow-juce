@@ -34,6 +34,7 @@
     X(HeadlineGrace, "headline.grace", "Offline: working from the saved licence") \
     X(HeadlineClockBehind, "headline.clock_behind", "This computer's clock is behind: set it right, or connect once") \
     X(HeadlineTrialEnded, "headline.trial_ended", "Your trial has ended") \
+    X(HeadlineTrialOffline, "headline.trial_offline", "Your trial needs a connection: connect, then check again") \
     X(HeadlineSubscriptionLapsed, "headline.subscription_lapsed", "Your subscription has lapsed") \
     X(HeadlineExpired, "headline.expired", "Your licence has expired") \
     X(HeadlineRevoked, "headline.revoked", "This licence is suspended or revoked: please contact the seller") \
@@ -94,6 +95,7 @@
     X(DetailsStaysSetUp, "details.stays_set_up", "This computer stays set up: choose Take a seat to use it again.") \
     X(DetailsOfflineFile, "details.offline_file", "Activated by licence file: works until {date}.") \
     X(DetailsLastChecked, "details.last_checked", "Last checked {date_time}.") \
+    X(DetailsTrialEnds, "details.trial_ends", "Your trial ends on {date}.") \
     X(DetailsLicence, "details.licence", "Licence {id}") \
     X(UpdateAvailable, "update.available", "Version {version} is available.") \
     X(UpdateDownload, "update.download", "Download {version}") \
@@ -101,6 +103,8 @@
     X(UpdateSeeUpgrade, "update.see_upgrade", "See upgrade") \
     X(ButtonActivate, "button.activate", "Activate") \
     X(ButtonTrial, "button.trial", "Start trial") \
+    X(ButtonBuy, "button.buy", "Buy") \
+    X(ButtonRenew, "button.renew", "Renew") \
     X(ButtonCheck, "button.check", "Check now") \
     X(ButtonRemove, "button.remove", "Remove from this computer") \
     X(ButtonConfirmRemove, "button.confirm_remove", "Click again to remove") \
@@ -123,6 +127,7 @@
     X(MessageConfirmRemove, "message.confirm_remove", "This forgets the licence on this computer: to use it here again, you'll need your serial or to sign in with your account.") \
     X(MessageLinkCopied, "message.link_copied", "Link copied. Open it in a browser, on this computer or another.") \
     X(MessageDiagnosticsCopied, "message.diagnostics_copied", "Copied. Paste it into your message to support.") \
+    X(MessageDropFile, "message.drop_file", "Drop the licence file to load it.") \
     X(MessageSignInHint, "message.sign_in_hint", "Approve this computer in your browser, signed in with the email you bought with. Check that the page shows this code.") \
     X(BadgePoweredBy, "badge.powered_by", "Powered by {afterglow}") \
     X(NoticeChanged, "notice.changed", "Your licence changed: {headline}. Plugins already open keep working until they are reloaded.")

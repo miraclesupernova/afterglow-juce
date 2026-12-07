@@ -50,6 +50,7 @@ constexpr Field kFields[] = {
     {"paid_through", Kind::Integer, false},
     {"grace_until", Kind::Integer, false},
     {"owned", Kind::Bool, false},
+    {"trial_until", Kind::Integer, false},
 };
 constexpr std::size_t kFieldCount = sizeof kFields / sizeof kFields[0];
 
@@ -133,8 +134,11 @@ void assign(Claims& c, std::size_t field, const Value& v) {
     case 20:
         c.graceUntil = v.number;
         break;
-    default:
+    case 21:
         c.owned = v.flag;
+        break;
+    default:
+        c.trialUntil = v.number;
         break;
     }
 }

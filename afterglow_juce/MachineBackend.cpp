@@ -19,13 +19,49 @@ class NoLock final : public Lock {
     void release() override {}
 };
 
+/// The machine's fingerprint, with what the plugin's configuration adds: its own machine ID
+/// (PluginConfig::machineId) and the computer's name as a fallback (allowNameFallback).
+class ConfiguredFingerprint final : public Fingerprint {
+  public:
+    ConfiguredFingerprint(std::unique_ptr<Fingerprint> platform,
+                          std::function<juce::String()> seller, bool byName)
+        : platform_(std::move(platform)), seller_(std::move(seller)), byName_(byName) {}
+
+    std::string_view platformName() const override { return platform_->platformName(); }
+    std::optional<std::string> machineId() const override { return platform_->machineId(); }
+    std::optional<std::string> sellerId() const override {
+        if (!seller_) {
+            return std::nullopt;
+        }
+        try {
+            const juce::String id = seller_();
+            return id.isEmpty() ? std::nullopt : std::optional<std::string>(id.toStdString());
+        } catch (...) {
+            return std::string(); // the seller's code failed: refused, not swapped (see machineId)
+        }
+    }
+    std::optional<std::string> computerName() const override {
+        if (!byName_) {
+            return std::nullopt;
+        }
+        return juce::SystemStats::getComputerName().toStdString();
+    }
+
+  private:
+    std::unique_ptr<Fingerprint> platform_;
+    std::function<juce::String()> seller_;
+    bool byName_ = false;
+};
+
 /// The backend on real IO: JuceTransport to the plugin's API, the licence file and its lock
 /// in the machine's folder, and the machine's fingerprint and clock.
 class MachineBackend final : public Backend {
   public:
     MachineBackend(PluginConfig config, MachinePorts machine)
         : transport_(config.apiBase), folder_(std::move(machine.folder)),
-          fingerprint_(std::move(machine.fingerprint)), clock_(std::move(machine.clock)) {
+          fingerprint_(std::make_unique<ConfiguredFingerprint>(
+              std::move(machine.fingerprint), config.machineId, config.allowNameFallback)),
+          clock_(std::move(machine.clock)) {
         if (folder_) {
             storage_ = std::make_unique<platform::FileStorage>(*folder_);
             lock_ = std::make_unique<platform::FileLock>(platform::lockFile(*folder_));
@@ -34,6 +70,7 @@ class MachineBackend final : public Backend {
             lock_ = std::make_unique<NoLock>();
         }
         offersTrial_ = config.offersTrial;
+        buyUrl_ = config.buyUrl.trim().toStdString();
         findLegacy_ = std::move(config.findLicenseToMigrate);
         sink_ = std::move(config.onDiagnostic);
         build_ = thisComputer();
@@ -65,6 +102,7 @@ class MachineBackend final : public Backend {
         transport_.reset();
     }
     bool offersTrial() const override { return offersTrial_; }
+    std::string buyUrl() const override { return buyUrl_; }
     DiagnosticsFacts diagnosticsFacts() const override {
         DiagnosticsFacts f;
         f.build = build_;
@@ -130,6 +168,7 @@ class MachineBackend final : public Backend {
     std::string apiBase_;
     std::function<void(const juce::String&)> sink_;
     bool offersTrial_ = true;
+    std::string buyUrl_;
     std::function<LegacyLicense()> findLegacy_;
     std::optional<std::string> folder_;
     std::unique_ptr<Fingerprint> fingerprint_;

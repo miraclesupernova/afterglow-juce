@@ -1,6 +1,7 @@
 // The activation screens: each state draws, with the actions it should offer. With
 // AFTERGLOW_SNAPSHOT_DIR set, each is also written there as a PNG for a person to look at.
 #include "juce_harness.hpp"
+#include "screen_probe.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 #include <cstdlib>
@@ -13,29 +14,6 @@ using afterglow::juce_adapter::ActivationComponent;
 using afterglow::juce_adapter::LicenseController;
 using afterglow::juce_adapter::resultMessage;
 using namespace afterglow::test;
-
-namespace {
-
-/// The component refreshes on the controller's change message, which comes after the view
-/// has changed: a check right after waitFor() on the view can see the old screen (seen on a
-/// loaded Windows VM), so checks wait for the buttons too.
-/// "Copy diagnostics" is on every screen; the counts and sets below are of the licence's own
-/// actions, which change with its state.
-bool licenceAction(juce::Component* child) {
-    auto* b = dynamic_cast<juce::TextButton*>(child);
-    return b != nullptr && b->isVisible() &&
-           b->getButtonText() != afterglow::juce_adapter::kCopyDiagnosticsLabel;
-}
-
-int visibleButtons(juce::Component& c) {
-    int n = 0;
-    for (auto* child : c.getChildren()) {
-        n += licenceAction(child) ? 1 : 0;
-    }
-    return n;
-}
-
-} // namespace
 
 TEST_CASE("screens: not activated, then licensed", "[screens]") {
     FakeClock server{1'795'780'800};
@@ -58,16 +36,16 @@ TEST_CASE("screens: not activated, then licensed", "[screens]") {
         }
     }
     CHECK(agwHint);
-    snapshot(screens, "unlicensed");
+    fitsAndSnapshot(screens, "unlicensed");
 
     controller.activate("NOPE");
     REQUIRE(waitFor([&] { return !controller.view().busy; }));
-    snapshot(screens, "wrong-serial");
+    fitsAndSnapshot(screens, "wrong-serial");
 
     controller.activate("SERIAL-1");
     REQUIRE(waitFor([&] { return controller.view().snapshot.state == LicenseState::Licensed; }));
     CHECK(waitFor([&] { return visibleButtons(screens) == 2; })); // check now, deactivate
-    snapshot(screens, "licensed");
+    fitsAndSnapshot(screens, "licensed");
 }
 
 TEST_CASE("screens: signing in with an account shows the code, then the licence", "[screens]") {
@@ -85,7 +63,7 @@ TEST_CASE("screens: signing in with an account shows the code, then the licence"
     const std::string code = controller.view().signIn->userCode;
     // Open the page again, copy link, cancel.
     CHECK(waitFor([&] { return visibleButtons(screens) == 3; }));
-    snapshot(screens, "signing-in");
+    fitsAndSnapshot(screens, "signing-in");
 
     api.approveGrant(code, "SERIAL-1");
     server.advance(5);
@@ -95,20 +73,6 @@ TEST_CASE("screens: signing in with an account shows the code, then the licence"
     CHECK_FALSE(controller.view().signIn.has_value());
     CHECK(waitFor([&] { return visibleButtons(screens) == 2; }));
 }
-
-namespace {
-/// The window's button with text, to click as a person would.
-juce::Button& button(juce::Component& c, const juce::String& text) {
-    for (auto* child : c.getChildren()) {
-        if (auto* b = dynamic_cast<juce::TextButton*>(child);
-            b != nullptr && b->getButtonText() == text) {
-            return *b;
-        }
-    }
-    FAIL("no button " << text);
-    throw std::logic_error("unreachable");
-}
-} // namespace
 
 // Two windows on one plugin (two editors open): only the window that asked opens the page,
 // once per code; once that sign-in is over, the other window's next code is not its to open.
@@ -153,19 +117,6 @@ TEST_CASE("screens: the page opens once, only from the window that asked", "[scr
     CHECK(openedB.size() == 2);
 }
 
-namespace {
-/// The texts of the visible buttons, in no order.
-std::set<juce::String> visibleButtonTexts(juce::Component& c) {
-    std::set<juce::String> out;
-    for (auto* child : c.getChildren()) {
-        if (licenceAction(child)) {
-            out.insert(dynamic_cast<juce::TextButton*>(child)->getButtonText());
-        }
-    }
-    return out;
-}
-} // namespace
-
 // A floating licence: its seat renews on its own (no Check now); giving it back says so and
 // keeps the computer set up; removing the licence takes two clicks.
 TEST_CASE("screens: a floating seat, given back, taken again, then removed", "[screens]") {
@@ -185,7 +136,7 @@ TEST_CASE("screens: a floating seat, given back, taken again, then removed", "[s
     CHECK(visibleButtonTexts(screens) == std::set<juce::String>{"Give seat back",
                                                                 "Borrow for 7 days",
                                                                 "Remove from this computer"});
-    snapshot(screens, "floating");
+    fitsAndSnapshot(screens, "floating");
 
     button(screens, "Give seat back").onClick();
     REQUIRE(waitFor([&] { return controller.view().seatGivenBack && !controller.view().busy; }));
@@ -193,7 +144,7 @@ TEST_CASE("screens: a floating seat, given back, taken again, then removed", "[s
     CHECK(controller.view().snapshot.state == LicenseState::FloatingLeaseLost);
     CHECK(visibleButtonTexts(screens) ==
           std::set<juce::String>{"Take a seat", "Remove from this computer"});
-    snapshot(screens, "floating-given-back");
+    fitsAndSnapshot(screens, "floating-given-back");
 
     button(screens, "Take a seat").onClick();
     REQUIRE(
@@ -207,18 +158,6 @@ TEST_CASE("screens: a floating seat, given back, taken again, then removed", "[s
 }
 
 namespace {
-/// Whether a visible label's text starts with prefix.
-bool shows(juce::Component& c, const juce::String& prefix) {
-    for (auto* child : c.getChildren()) {
-        if (auto* l = dynamic_cast<juce::Label*>(child); l != nullptr && l->isVisible()) {
-            if (l->getText().startsWith(prefix)) {
-                return true;
-            }
-        }
-    }
-    return false;
-}
-
 /// Borrows a seat on machines whose clocks start at start, gives it back early, and lets the
 /// borrow end: Remove shows only from its end, which the screen learns with no command.
 void borrowUntilItsEnd(std::int64_t start) {
@@ -363,7 +302,7 @@ TEST_CASE("screens: an update offered opens the portal page", "[screens]") {
     REQUIRE(waitFor([&] { return controller.view().update.has_value(); }));
     waitFor([] { return false; }, 50);
     CHECK(visibleButtonTexts(screens).count("Download 1.4.0") == 1);
-    snapshot(screens, "update-available");
+    fitsAndSnapshot(screens, "update-available");
     button(screens, "Download 1.4.0").onClick();
     CHECK(opened == std::vector<juce::String>{"https://portal.example.com/downloads?license=x"});
 }
@@ -414,7 +353,7 @@ TEST_CASE("screens: a product without a trial offers none", "[screens]") {
     REQUIRE(waitFor([&] { return controller.view().snapshot.state == LicenseState::Unlicensed; }));
     CHECK(waitFor([&] { return visibleButtons(screens) == 4; })); // activate, sign in, 2 files
     CHECK(visibleButtonTexts(screens).count("Start trial") == 0);
-    snapshot(screens, "no-trial");
+    fitsAndSnapshot(screens, "no-trial");
 }
 
 // An expired licence offers Check now: a renewal works at the server's next answer, without
@@ -440,7 +379,7 @@ TEST_CASE("screens: an expired licence checks again, and a renewal lifts it", "[
     REQUIRE(waitFor([&] { return controller.view().snapshot.state == LicenseState::Expired; }));
     CHECK(waitFor([&] { return visibleButtonTexts(screens).count("Check now") == 1; }));
     CHECK(shows(screens, "Your subscription has lapsed"));
-    snapshot(screens, "expired-check-now");
+    fitsAndSnapshot(screens, "expired-check-now");
     server.advance(60);
     machine.advance(60);
     button(screens, "Check now").onClick(); // not renewed yet
@@ -475,6 +414,8 @@ TEST_CASE("screens: an ended trial offers no Check now", "[screens]") {
     REQUIRE(waitFor([&] { return controller.view().snapshot.state == LicenseState::Expired; }));
     REQUIRE(waitFor([&] { return shows(screens, "Your trial has ended"); }));
     CHECK(visibleButtonTexts(screens).count("Check now") == 0);
+    // Nor another trial: the server would refuse it (TRIAL_USED).
+    CHECK(visibleButtonTexts(screens).count("Start trial") == 0);
 }
 
 // A "Licence..." menu item's window: hidden until opened, hidden again by its close button

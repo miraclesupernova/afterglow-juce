@@ -86,10 +86,18 @@ void ActivationComponent::resized() {
             }
         }
         r = row(28);
+        if (buy_.isVisible()) { // under Activate and Start trial: the other way to a licence
+            buy_.setBounds(r.removeFromRight(widthFor(buy_, 110)));
+            r.removeFromRight(8);
+        }
         signIn_.setBounds(r.removeFromLeft(widthFor(signIn_, 220)));
         if (check_.isVisible()) { // an expired licence: ask the server again
+            const int w = widthFor(check_, 130);
             r.removeFromLeft(8);
-            check_.setBounds(r.removeFromLeft(widthFor(check_, 130)));
+            if (w > r.getWidth()) { // beside Buy it may not fit: a row of its own then
+                r = row(28);
+            }
+            check_.setBounds(r.removeFromLeft(w));
         }
         r = row(28); // offline: no network on this machine
         saveRequest_.setBounds(r.removeFromLeft(widthFor(saveRequest_, 170)));
@@ -97,12 +105,23 @@ void ActivationComponent::resized() {
         loadFile_.setBounds(r.removeFromLeft(widthFor(loadFile_, 170)));
     } else {
         details_.setBounds(row(details_.getText().containsChar('\n') ? 40 : 24));
+        if (includes_.isVisible()) { // a trial: what it includes
+            includes_.setBounds(row(18 * std::min(4, branding_.trialIncludes.size())));
+        }
         auto r = row(28);
-        // The everyday actions first; removing the licence last.
-        for (auto* b : {&check_, &release_, &lease_, &borrow_, &deactivate_}) {
+        // Buy first in a trial; then the everyday actions; removing the licence last. A button
+        // that doesn't fit the row starts the next, rather than being cut short (a narrow
+        // window, a translation's longer words).
+        bool rowUsed = false;
+        for (auto* b : {&buy_, &check_, &release_, &lease_, &borrow_, &deactivate_}) {
             if (b->isVisible()) {
-                b->setBounds(r.removeFromLeft(widthFor(*b, 130)));
+                const int w = widthFor(*b, 130);
+                if (rowUsed && w > r.getWidth()) {
+                    r = row(28);
+                }
+                b->setBounds(r.removeFromLeft(w));
                 r.removeFromLeft(8);
+                rowUsed = true;
             }
         }
         beta_.setSize(beta_.getWidth(), 24); // measured at the height it gets

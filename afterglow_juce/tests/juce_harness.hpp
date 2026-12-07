@@ -52,6 +52,7 @@ class FakeBackend final : public juce_adapter::Backend {
     void resume(int timeoutMs) override { resumedWith = timeoutMs; }
     bool betaUpdates() const override { return beta; }
     bool offersTrial() const override { return trial; }
+    std::string buyUrl() const override { return buy; }
     bool setBetaUpdates(bool on) override {
         if (!saves) {
             return false;
@@ -87,6 +88,7 @@ class FakeBackend final : public juce_adapter::Backend {
     std::atomic<bool> settled{true};
     std::atomic<bool> beta{false}; ///< The stored opt-in.
     std::atomic<bool> trial{true}; ///< PluginConfig::offersTrial.
+    std::string buy;               ///< PluginConfig::buyUrl; set before the controller starts.
     std::atomic<bool> saves{true}; ///< false: saving the opt-in fails.
     std::atomic<int> cancels{0};
     std::atomic<int> resumedWith{0};

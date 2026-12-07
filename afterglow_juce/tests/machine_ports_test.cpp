@@ -242,3 +242,66 @@ TEST_CASE("makeBackend uses the build's connection timeout") {
     CHECK(juce::Time::getMillisecondCounter() - t0 < 5'000);
 }
 #endif
+
+// PluginConfig::machineId and allowNameFallback reach the device ID through the machine
+// backend: the seller's ID replaces the platform's, a failing resolver leaves no ID, and the
+// computer's name stands in only when allowed and the platform has no usable ID.
+TEST_CASE("makeBackend identifies the computer as the build says") {
+    afterglow::test::FakeClock clock{1'800'000'000};
+    const afterglow::test::FakeApi api{clock};
+    const auto device = [&api](std::function<juce::String()> resolver, bool byName,
+                               std::unique_ptr<afterglow::Fingerprint> platform) {
+        PluginConfig c = seller();
+        c.api = api.config(); // valid: a build that isn't has no device ID at all
+        c.machineId = std::move(resolver);
+        c.allowNameFallback = byName;
+        MachinePorts m;
+        m.fingerprint = std::move(platform);
+        m.clock = std::make_unique<FixedClock>();
+        return afterglow::juce_adapter::makeBackend(c, std::move(m))->licensing().describeDevice();
+    };
+    const std::string account = api.config().accountId;
+    using Basis = afterglow::DeviceIdentity::Basis;
+
+    // The default: the platform's.
+    auto d = device({}, false, std::make_unique<OtherMachine>());
+    CHECK(d.basis == Basis::Platform);
+    CHECK(d.deviceId ==
+          afterglow::deviceId(account, "macos", "AAAAAAAA-2AA0-55E6-B075-826AA025D533"));
+    // An empty answer: the platform's, as documented.
+    d = device([] { return juce::String(); }, false, std::make_unique<OtherMachine>());
+    CHECK(d.basis == Basis::Platform);
+    // The seller's own.
+    d = device([] { return juce::String("studio-license-7f3a9c21"); }, false,
+               std::make_unique<OtherMachine>());
+    CHECK(d.basis == Basis::Seller);
+    CHECK(d.deviceId == afterglow::sellerDeviceId(account, "macos", "studio-license-7f3a9c21"));
+    // A resolver that throws: no ID, rather than the platform's.
+    d = device([]() -> juce::String { throw std::runtime_error("keychain locked"); }, false,
+               std::make_unique<OtherMachine>());
+    CHECK(d.basis == Basis::Seller);
+    CHECK(d.deviceId.empty());
+    CHECK(d.problem == afterglow::DeviceIdentity::Problem::Unusable);
+
+    // No platform ID: refused unless the name is allowed.
+    class NoMachine final : public afterglow::Fingerprint {
+      public:
+        std::string_view platformName() const override { return afterglow::platform::kMacOS; }
+        std::optional<std::string> machineId() const override { return std::nullopt; }
+    };
+    d = device({}, false, std::make_unique<NoMachine>());
+    CHECK(d.deviceId.empty());
+    CHECK(d.problem == afterglow::DeviceIdentity::Problem::NoMachineId);
+    d = device({}, true, std::make_unique<NoMachine>());
+    const auto byName = afterglow::nameDeviceId(account, "macos",
+                                                juce::SystemStats::getComputerName().toStdString());
+    if (byName) { // a computer named localhost (some CI runners) has no name to go by
+        CHECK(d.basis == Basis::ComputerName);
+        CHECK(d.deviceId == *byName);
+    } else {
+        CHECK(d.deviceId.empty());
+    }
+    // Allowed, but the platform's ID works: the platform's.
+    d = device({}, true, std::make_unique<OtherMachine>());
+    CHECK(d.basis == Basis::Platform);
+}

@@ -52,6 +52,8 @@ struct Backend {
     virtual bool setBetaUpdates(bool on) { return !on; }
     /// PluginConfig::offersTrial: the product has a trial to offer.
     virtual bool offersTrial() const { return true; }
+    /// PluginConfig::buyUrl, as the build gave it.
+    virtual std::string buyUrl() const { return {}; }
     /// What an earlier version left on this computer (PluginConfig::findLicenseToMigrate),
     /// or none. Worker thread.
     virtual LegacyLicense legacyLicense() { return LegacyLicense::none(); }
@@ -149,6 +151,8 @@ struct View {
     /// and the server has not answered a trial with NOT_FOUND (none for this product) since
     /// the controller started.
     bool trialOffered = true;
+    /// PluginConfig::buyUrl as given; buyLink() is what the screens may open.
+    std::string buyUrl;
     /// The start is sending the licence an earlier version left here: busy too.
     bool migrating = false;
     bool busy = false;         ///< A command is queued or running.
@@ -165,8 +169,26 @@ struct View {
     /// With paidThroughUnix(): when the licence stops working unless the subscription renews,
     /// the end of the grace past what was paid (Unix seconds). 0 when not known.
     std::int64_t graceUntilUnix() const noexcept { return claims ? claims->graceUntil : 0; }
+    /// The end a trial counts its days to, Unix seconds: Claims::trialUntil, or exp from a
+    /// server that doesn't send it (exp alone stops at the offline grace, short of a longer
+    /// trial's end). 0 without claims.
+    std::int64_t trialEndUnix() const noexcept {
+        if (!claims) {
+            return 0;
+        }
+        return claims->trialUntil > 0 ? claims->trialUntil : claims->exp;
+    }
+    /// An Expired trial whose valid token ran out offline (it lasts the offline grace) before
+    /// the trial itself: it needs a connection, not a purchase. Only with the server's
+    /// trial_until: a denial, or a server without it, means the trial ended.
+    bool trialAwaitsConnection(std::int64_t at) const noexcept {
+        return snapshot.state == LicenseState::Expired && !clockBehind && claims && claims->trial &&
+               claims->valid && claims->trialUntil > at;
+    }
     /// Rent-to-own made the subscription's licence the buyer's for good: no more payments.
     bool ownedOutright() const noexcept { return claims && claims->owned; }
+    /// buyUrl if it is an https link, else empty: the screens open nothing else.
+    std::string buyLink() const;
 
     /// Whether the licence in use grants entitlement code (coverage.hpp): false without one, or
     /// when its state lets no new session play (expired, revoked, unlicensed). The plugin
@@ -332,6 +354,7 @@ class LicenseController : public juce::ChangeBroadcaster, private juce::Thread {
     std::string updateFor_;             // worker: the licence update_ was checked for
     std::string borrowingOffFor_;       // worker: the licence a borrow was refused for
     bool betaUpdates_ = false;          // worker: the customer's opt-in
+    std::string buyUrl_;                // worker: PluginConfig::buyUrl
     bool trialOffered_ = true;          // worker: the build has a trial, and the server agrees
     bool migrationSettled_ = true;      // worker: Backend::migrationSettled(), as of the start
     bool migrating_ = false;            // worker: migrateIfDue() is sending

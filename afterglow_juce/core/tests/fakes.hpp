@@ -99,6 +99,11 @@ class FakeFingerprint : public Fingerprint {
     explicit FakeFingerprint(std::optional<std::string> id) : id_(std::move(id)) {}
     std::string_view platformName() const override { return "macos"; }
     std::optional<std::string> machineId() const override { return id_; }
+    std::optional<std::string> sellerId() const override { return seller; }
+    std::optional<std::string> computerName() const override { return name; }
+
+    std::optional<std::string> seller; ///< The seller's own ID, when the test sets one.
+    std::optional<std::string> name;   ///< The computer's name, when the test allows it.
 
   private:
     std::optional<std::string> id_;

@@ -1,9 +1,16 @@
 /// @file ActivationComponent.h
 /// The activation screens, bound to a LicenseController: what the licence is, and the
 /// actions that fit it.
-/// - Not activated, expired or revoked: a serial to activate with, and a trial to start (unless
-///   the product has none: PluginConfig::offersTrial, or the server said so). An expired licence
-///   adds "Check now": after a renewal, the server's answer lifts the expiry at once.
+/// - Not activated, expired or revoked: a serial to activate with. A computer with no licence
+///   adds a trial to start (unless the product has none: PluginConfig::offersTrial, or the
+///   server said so); one whose licence or trial ended doesn't, since the server would refuse
+///   it. An expired licence adds "Check now": after a renewal, the server's answer lifts the
+///   expiry at once.
+/// - With PluginConfig::buyUrl: "Buy" while not licensed and during a trial, "Renew" once a
+///   licence or subscription has expired. Each opens the seller's page.
+/// - A trial: the days left, the date it ends, and what it includes (Branding::trialIncludes).
+///   One whose token ran out offline before the trial ended says it needs a connection, with
+///   "Check now".
 /// - Activated: what the licence means here, and "Remove from this computer" (two clicks: it
 ///   forgets the licence here). A node-locked licence or a trial adds "Check now". A floating
 ///   one holding a seat adds "Give seat back" (others may use it; this computer stays set up)
@@ -14,7 +21,7 @@
 ///   page in the browser (once per code, and only from the window that asked), and shows the
 ///   code to check against the page, with "Open the page again", "Copy link" and "Cancel".
 /// - Offline activation, on a machine with no network: "Save request file" and "Load licence
-///   file", or a .agl file dropped onto the component.
+///   file", or a .agl file dropped onto the component, which shows it will take one.
 /// - A notice (license_state.hpp's showNotice) appears when the controller's noticeSerial()
 ///   passes the last one shown, so ChangeBroadcaster's coalescing cannot drop one.
 ///
@@ -38,6 +45,8 @@ class ActivationComponent : public juce::Component,
     void resized() override;
     void paint(juce::Graphics& g) override;
     bool isInterestedInFileDrag(const juce::StringArray& files) override;
+    void fileDragEnter(const juce::StringArray& files, int x, int y) override;
+    void fileDragExit(const juce::StringArray& files) override;
     void filesDropped(const juce::StringArray& files, int x, int y) override;
 
     /// How the approval page is opened; the default launches the system browser. For a host
@@ -63,6 +72,8 @@ class ActivationComponent : public juce::Component,
     void layOutSignIn(juce::Rectangle<int>& area);
     void layOutBadge(juce::Rectangle<int> foot);
     void removeClicked();
+    /// Shows or hides Buy (Renew), with the words that fit the state.
+    void showBuy(const View& v);
     /// Copies the diagnostics report, and says so for five seconds.
     void copyDiagnostics();
     const ScreenText& text() const { return text_ ? *text_ : ScreenText::english(); }
@@ -88,7 +99,8 @@ class ActivationComponent : public juce::Component,
     juce::TextEditor serial_, email_;
     juce::TextButton activate_, trial_, check_, deactivate_, release_, lease_, borrow_,
         saveRequest_, loadFile_, signIn_, openPage_, copyLink_, cancelSignIn_, download_,
-        diagnostics_;
+        diagnostics_, buy_;
+    bool dropping_ = false;         ///< A licence file is over the screen.
     bool startedHere_ = false;      ///< This window asked for the code: it opens the browser.
     std::string openedCode_;        ///< The code whose page this window opened.
     bool confirmingRemove_ = false; ///< "Remove from this computer" clicked once.

@@ -93,6 +93,12 @@ ActivationComponent::ActivationComponent(LicenseController& controller) : contro
         addAndMakeVisible(*b);
     }
     diagnostics_.onClick = [this] { copyDiagnostics(); };
+    buy_.onClick = [this] {
+        if (const std::string link = controller_.view().buyLink(); !link.empty()) {
+            opener_(juce::String(link));
+        }
+    };
+    addChildComponent(buy_);
     applyColours();
     applyText();
     noticesShown_ = controller_.view().notices;
@@ -110,42 +116,14 @@ void ActivationComponent::paint(juce::Graphics& g) {
     if (branding_.logo && !logoArea_.isEmpty()) {
         branding_.logo->drawWithin(g, logoArea_, juce::RectanglePlacement::centred, 1.0F);
     }
+    if (dropping_) { // a licence file over the screen: it will take it
+        g.setColour(juce::Colour(skin_->palette().primary));
+        g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(2.0F), 10.0F, 2.0F);
+    }
 }
 
 void ActivationComponent::changeListenerCallback(juce::ChangeBroadcaster*) {
     refresh();
-}
-
-void ActivationComponent::chooseRequestFile() {
-    chooser_ = std::make_unique<juce::FileChooser>(
-        text()(Msg::ChooserSaveRequest),
-        juce::File::getSpecialLocation(juce::File::userDesktopDirectory)
-            .getChildFile("afterglow-request.txt"),
-        "*.txt");
-    chooser_->launchAsync(juce::FileBrowserComponent::saveMode |
-                              juce::FileBrowserComponent::warnAboutOverwriting,
-                          [this](const juce::FileChooser& c) {
-                              if (c.getResult() != juce::File()) {
-                                  controller_.saveOfflineRequest(c.getResult());
-                              }
-                          });
-}
-
-void ActivationComponent::chooseLicenseFile() {
-    chooser_ = std::make_unique<juce::FileChooser>(
-        text()(Msg::ChooserLoadFile),
-        juce::File::getSpecialLocation(juce::File::userDesktopDirectory), "*.agl");
-    chooser_->launchAsync(juce::FileBrowserComponent::openMode |
-                              juce::FileBrowserComponent::canSelectFiles,
-                          [this](const juce::FileChooser& c) {
-                              if (c.getResult().existsAsFile()) {
-                                  controller_.importLicenseFile(c.getResult());
-                              }
-                          });
-}
-
-bool ActivationComponent::isInterestedInFileDrag(const juce::StringArray& files) {
-    return files.size() == 1 && files[0].endsWithIgnoreCase(".agl");
 }
 
 void ActivationComponent::setPageOpener(std::function<void(const juce::String&)> open) {
@@ -254,12 +232,6 @@ void ActivationComponent::copyDiagnostics() {
         });
 }
 
-void ActivationComponent::filesDropped(const juce::StringArray& files, int, int) {
-    if (isInterestedInFileDrag(files)) {
-        controller_.importLicenseFile(juce::File(files[0]));
-    }
-}
-
 /// While a code waits for approval: the code, and the ways to reach the page. The window
 /// that asked opens the page once per code; others only show it.
 void ActivationComponent::showSignIn(const View& v) {
@@ -287,7 +259,7 @@ void ActivationComponent::showSignIn(const View& v) {
     for (auto* hidden : {&serial_, &email_}) {
         hidden->setVisible(false);
     }
-    for (auto* hidden : {&activate_, &trial_, &saveRequest_, &loadFile_, &signIn_}) {
+    for (auto* hidden : {&activate_, &trial_, &saveRequest_, &loadFile_, &signIn_, &buy_}) {
         hidden->setVisible(false);
     }
 }
@@ -298,7 +270,8 @@ void ActivationComponent::refresh() {
     const std::int64_t now = v.nowUnix;
     const ScreenText& t = text();
     headline_.setText(headline(v, now, t), juce::dontSendNotification);
-    message_.setText(v.busy              ? t(Msg::MessageWorking)
+    message_.setText(dropping_           ? t(Msg::MessageDropFile)
+                     : v.busy            ? t(Msg::MessageWorking)
                      : confirmingRemove_ ? t(Msg::MessageConfirmRemove)
                      : copied_           ? t(Msg::MessageDiagnosticsCopied)
                                          : resultMessage(v, t),
@@ -317,15 +290,23 @@ void ActivationComponent::refresh() {
     details_.setText(on ? detailsLine(v, now, t) : juce::String(), juce::dontSendNotification);
     serial_.setVisible(!on);
     activate_.setVisible(!on);
-    email_.setVisible(!on && v.trialOffered); // a product without a trial offers none
-    trial_.setVisible(!on && v.trialOffered);
-    includes_.setVisible(!on && v.trialOffered && !branding_.trialIncludes.isEmpty());
+    // A trial only where there has been no licence: the server refuses one to a computer whose
+    // trial ended (TRIAL_USED), and a lapsed licence wants renewing, not a trial. A product
+    // without a trial offers none.
+    const bool offerTrial =
+        (s == LicenseState::Unlicensed || s == LicenseState::Loading) && v.trialOffered;
+    email_.setVisible(offerTrial);
+    trial_.setVisible(offerTrial);
+    includes_.setVisible((offerTrial || s == LicenseState::Trial) &&
+                         !branding_.trialIncludes.isEmpty());
     details_.setVisible(on);
     // A floating seat renews on its own. An expired licence asks again on request: a renewal
     // reaches the plugin at the server's next answer, and a clock set right at a fresh one.
-    // An ended trial has nothing to renew.
-    const bool renewable =
-        s == LicenseState::Expired && !v.licenseId.empty() && !(v.claims && v.claims->trial);
+    // An ended trial has nothing to renew; one whose token ran out offline before the trial did
+    // only needs to ask again.
+    const bool trial = v.claims && v.claims->trial;
+    const bool renewable = s == LicenseState::Expired && !v.licenseId.empty() &&
+                           (!trial || v.trialAwaitsConnection(now));
     check_.setVisible((on && !floating) || renewable);
     // A borrow counts on the server until its end, given back or not, and the server refuses
     // to deactivate the computer until then (BORROWED_SEAT_HELD): the details line says why.
@@ -348,8 +329,21 @@ void ActivationComponent::refresh() {
     download_.setButtonText(offer.button);
     update_.setVisible(offer.text.isNotEmpty());
     download_.setVisible(offer.text.isNotEmpty());
+    showBuy(v);
     showSignIn(v);
     resized();
+}
+
+void ActivationComponent::showBuy(const View& v) {
+    const LicenseState s = v.snapshot.state;
+    // Renew: a licence (not a trial) that expired, a lapsed subscription among them.
+    const bool renew = s == LicenseState::Expired && !(v.claims && v.claims->trial);
+    const bool wanted = s == LicenseState::Unlicensed || s == LicenseState::Trial ||
+                        s == LicenseState::Expired || s == LicenseState::Revoked;
+    buy_.setButtonText(text()(renew ? Msg::ButtonRenew : Msg::ButtonBuy));
+    // A clock set behind makes a good licence look expired: setting it right is the answer,
+    // not paying again.
+    buy_.setVisible(wanted && !v.clockBehind && !v.buyLink().empty());
 }
 
 /// The first click asks; a second within five seconds removes the licence from this computer.
