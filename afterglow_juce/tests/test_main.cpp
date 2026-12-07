@@ -7,7 +7,16 @@ afterglow::juce_adapter::PluginConfig afterglow::juce_adapter::pluginConfig() {
     return {};
 }
 
+#if defined(__linux__)
+namespace afterglow::test {
+void createWindowManagerAtoms(); // x11_atoms.cpp
+} // namespace afterglow::test
+#endif
+
 int main(int argc, char* argv[]) {
+#if defined(__linux__)
+    afterglow::test::createWindowManagerAtoms(); // before JUCE first looks them up
+#endif
     const juce::ScopedJuceInitialiser_GUI juce;
     return Catch::Session().run(argc, argv);
 }

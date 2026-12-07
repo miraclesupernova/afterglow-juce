@@ -24,6 +24,11 @@ include(FetchContent)
 FetchContent_GetProperties(Catch2) # fetched by afterglow_juce/core/tests
 list(APPEND CMAKE_MODULE_PATH ${catch2_SOURCE_DIR}/extras)
 include(Catch)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux") # see x11_atoms.cpp
+    find_package(X11 REQUIRED)
+    target_sources(afterglow_juce_tests PRIVATE x11_atoms.cpp)
+    target_link_libraries(afterglow_juce_tests PRIVATE X11::X11)
+endif()
 catch_discover_tests(afterglow_juce_tests PROPERTIES TIMEOUT 60)
 get_target_property(afterglow_juce_test_sources afterglow_juce_tests SOURCES)
 list(TRANSFORM afterglow_juce_test_sources PREPEND ${CMAKE_CURRENT_SOURCE_DIR}/)

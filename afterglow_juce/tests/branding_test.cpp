@@ -2,8 +2,10 @@
 // accent, theme, logo, trial lines and words.
 #include "juce_harness.hpp"
 
+#include <algorithm>
 #include <catch2/catch_test_macros.hpp>
 #include <fstream>
+#include <map>
 #include <sstream>
 
 using afterglow::LicenseState;
@@ -333,20 +335,29 @@ TEST_CASE("branding: Powered by Afterglow, linked, on unless switched off", "[br
           juce::Colour(skin::kDark.muted));
     snapshot(s.screens, "powered-by");
     // Under the pointer: the screen's text colour, underlined, on the dark theme too.
+    // Drawn four times over: at 13 px a stroke may cover no whole pixel (Windows, Linux), and
+    // only a covered pixel shows the colour itself rather than a blend with transparency.
     const auto ink = [&](bool over) {
-        juce::Image image(juce::Image::ARGB, b.link->getWidth(), b.link->getHeight(), true);
+        constexpr int scale = 4;
+        juce::Image image(juce::Image::ARGB, b.link->getWidth() * scale,
+                          b.link->getHeight() * scale, true);
         juce::Graphics g(image);
+        g.addTransform(juce::AffineTransform::scale(static_cast<float>(scale)));
         b.link->paintButton(g, over, false);
-        juce::Colour brightest;
+        // The colour most covered pixels share: a renderer may round a few a step apart.
+        std::map<juce::uint32, int> counts;
         for (int y = 0; y < image.getHeight(); ++y) {
             for (int x = 0; x < image.getWidth(); ++x) {
                 const auto c = image.getPixelAt(x, y);
-                if (c.getAlpha() == 255 && c.getBrightness() > brightest.getBrightness()) {
-                    brightest = c;
+                if (c.getAlpha() == 255) {
+                    ++counts[c.getARGB()];
                 }
             }
         }
-        return brightest;
+        const auto most =
+            std::max_element(counts.begin(), counts.end(),
+                             [](const auto& x, const auto& y) { return x.second < y.second; });
+        return most == counts.end() ? juce::Colour() : juce::Colour(most->first);
     };
     CHECK(ink(false) == juce::Colour(skin::kDark.muted));
     CHECK(ink(true) == juce::Colour(skin::kDark.text));
