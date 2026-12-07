@@ -42,6 +42,57 @@ class Deadline {
     std::thread watcher_;
 };
 
+/// Aborts a fetch that stops making progress: a thread that cancels the stream when idleMs pass
+/// with no piece read.
+class Stall {
+  public:
+    Stall(juce::WebInputStream& stream, int idleMs)
+        : watcher_([this, &stream, idleMs] {
+              std::unique_lock<std::mutex> lock(m_);
+              for (;;) {
+                  const std::uint64_t seen = pieces_;
+                  if (cv_.wait_for(lock, std::chrono::milliseconds(idleMs),
+                                   [this] { return done_; })) {
+                      return;
+                  }
+                  if (pieces_ == seen) {
+                      stalled_ = true;
+                      stream.cancel();
+                      return;
+                  }
+              }
+          }) {}
+    ~Stall() { end(); }
+    Stall(const Stall&) = delete;
+    Stall& operator=(const Stall&) = delete;
+
+    /// A piece arrived.
+    void progressed() {
+        const std::lock_guard<std::mutex> lock(m_);
+        ++pieces_;
+    }
+    /// The fetch ended: stop watching. Returns whether it had stalled.
+    bool end() {
+        {
+            const std::lock_guard<std::mutex> lock(m_);
+            done_ = true;
+        }
+        cv_.notify_all();
+        if (watcher_.joinable()) {
+            watcher_.join();
+        }
+        return stalled_;
+    }
+
+  private:
+    std::mutex m_;
+    std::condition_variable cv_;
+    std::uint64_t pieces_ = 0; // guarded by m_
+    bool done_ = false;        // guarded by m_
+    bool stalled_ = false;     // written by the watcher before it ends; read after join
+    std::thread watcher_;
+};
+
 } // namespace
 
 class JuceTransport::Connection {
@@ -49,6 +100,8 @@ class JuceTransport::Connection {
     /// Sends one request and waits for its answer, at most deadlineMs: status 0 if it failed.
     HttpResponse send(const juce::String& url, const HttpRequest& request, int timeoutMs,
                       int deadlineMs);
+    /// JuceTransport::fetch().
+    int fetch(const juce::String& url, const Sink& sink, int timeoutMs, int idleMs);
     /// Aborts the request in flight and refuses every later one until reset(). Any thread.
     void cancel();
     void reset() {
@@ -108,6 +161,51 @@ HttpResponse JuceTransport::Connection::send(const juce::String& url, const Http
         return HttpResponse{};
     }
     return response;
+}
+
+int JuceTransport::Connection::fetch(const juce::String& url, const Sink& sink, int timeoutMs,
+                                     int idleMs) {
+    juce::WebInputStream stream(juce::URL(url), false);
+    stream.withConnectionTimeout(timeoutMs).withNumRedirectsToFollow(0);
+    {
+        const std::lock_guard<std::mutex> lock(mutex_);
+        if (cancelled_) {
+            return 0;
+        }
+        current_ = &stream;
+    }
+    Stall stall(stream, idleMs);
+    int status = 0;
+    bool whole = false;
+    if (stream.connect(nullptr) && !stream.isError()) {
+        status = stream.getStatusCode();
+        if (status == 200) { // another answer's body is not read
+            std::vector<std::uint8_t> piece(std::size_t{64} * 1024);
+            std::uint64_t got = 0;
+            bool refused = false;
+            while (!stream.isExhausted()) {
+                const int n = stream.read(piece.data(), static_cast<int>(piece.size()));
+                if (n <= 0) {
+                    break;
+                }
+                stall.progressed();
+                if (!sink(piece.data(), static_cast<std::size_t>(n))) {
+                    refused = true;
+                    break;
+                }
+                got += static_cast<std::uint64_t>(n);
+            }
+            whole = !refused && !stream.isError() &&
+                    wholeBody(stream.getTotalLength(), static_cast<std::size_t>(got));
+        }
+    }
+    const bool stalled = stall.end();
+    const std::lock_guard<std::mutex> lock(mutex_);
+    current_ = nullptr;
+    if (cancelled_ || stalled || status == 0) {
+        return 0;
+    }
+    return status != 200 || whole ? status : 0;
 }
 
 void JuceTransport::Connection::cancel() {

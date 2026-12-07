@@ -14,7 +14,11 @@ LicenseController::BackendFactory LicenseController::defaultFactory() {
 LicenseController::LicenseController() : LicenseController(defaultFactory()) {}
 
 LicenseController::LicenseController(BackendFactory factory)
-    : juce::Thread("Afterglow licensing"), factory_(std::move(factory)) {}
+    : juce::Thread("Afterglow licensing"), factory_(std::move(factory)),
+      download_(std::make_unique<UpdateDownload>([this] { downloadChanged(); })) {
+    // Made here, on one thread: the download's thread copies it later, and never first.
+    const juce::WeakReference<LicenseController> warm(this);
+}
 
 LicenseController::~LicenseController() {
     signalThreadShouldExit();
@@ -27,6 +31,7 @@ LicenseController::~LicenseController() {
     wake_.signal();
     // The worker's last request waits at most kShutdownReleaseMs to connect.
     stopThread(4 * kShutdownReleaseMs);
+    download_.reset(); // cancels and waits: no thread of this binary's outlives it
     masterReference.clear();
 }
 
@@ -112,30 +117,12 @@ void LicenseController::cancelAccountSignIn() {
     });
 }
 
-void LicenseController::setBetaUpdates(bool on) {
-    enqueue(Action::BetaUpdates, [this, on](Licensing&, std::int64_t) {
-        Outcome out;
-        if (!backend_->setBetaUpdates(on)) {
-            out.kind = Outcome::Kind::Failed;
-            out.code = kPreferenceNotSaved;
-            return out;
-        }
-        if (betaUpdates_ != on) {
-            // The other channel's answer is not this one's: drop it and ask again now.
-            betaUpdates_ = on;
-            update_.reset();
-            nextUpdateCheck_ = 0;
-        }
-        return out;
-    });
-}
-
 void LicenseController::publish(Licensing& l, const Outcome* commandOutcome, Action action) {
     const Snapshot s = l.snapshot();
     const std::int64_t now = backend_->clock().nowUnixSeconds();
     publishedLostAt_.store(s.leaseLostAtMs, std::memory_order_release);
     published_.store(s.state, std::memory_order_release);
-    if (commandOutcome != nullptr) {
+    if (commandOutcome != nullptr && action != Action::Download) {
         lastOutcome_ = *commandOutcome;
         lastAction_ = action;
         lastAt_ = now;
@@ -161,6 +148,8 @@ void LicenseController::publish(Licensing& l, const Outcome* commandOutcome, Act
     v.borrowingOff = !borrowingOffFor_.empty() && borrowingOffFor_ == l.licenseId();
     v.update = update_;
     v.betaUpdates = betaUpdates_;
+    v.skippedVersion = skippedVersion_;
+    v.download = download_->state();
     v.trialOffered = trialOffered_;
     v.buyUrl = buyUrl_;
     v.migrating = migrating_;
@@ -174,6 +163,7 @@ void LicenseController::publish(Licensing& l, const Outcome* commandOutcome, Act
                                      posted = std::move(v), done = completed_]() mutable {
         if (auto* c = self.get()) {
             c->view_ = std::move(posted);
+            c->view_.download = c->download_->state(); // its own thread may be further on
             // A command asked for since is still to come; a migration is running.
             c->view_.busy = c->view_.migrating || done < c->enqueued_;
             c->sendChangeMessage();
@@ -184,31 +174,6 @@ void LicenseController::publish(Licensing& l, const Outcome* commandOutcome, Act
 void LicenseController::republishWhenDue(Licensing& l) {
     const std::int64_t now = backend_->clock().nowUnixSeconds();
     if (now >= viewDueAt_ || now < viewAt_) {
-        publish(l, nullptr);
-    }
-}
-
-void LicenseController::checkUpdatesWhenDue(Licensing& l) {
-    constexpr std::int64_t kDaily = std::int64_t{24} * 60 * 60;
-    constexpr std::int64_t kRetry = std::int64_t{60} * 60;
-    if (l.licenseId() != updateFor_) {
-        // Another licence (or none): its offer is not this one's; ask again for the new one.
-        updateFor_ = l.licenseId();
-        nextUpdateCheck_ = 0;
-        if (update_) {
-            update_.reset();
-            publish(l, nullptr);
-        }
-    }
-    const std::int64_t now = backend_->clock().nowUnixSeconds();
-    if (now < nextUpdateCheck_ || !allowsNewSession(l.snapshot())) {
-        return; // not due, or no licence in use to ask about
-    }
-    UpdateCheck answer = l.checkForUpdates(betaUpdates_ ? "beta" : "");
-    // Unreachable: offline or the server is down; ask again within the hour.
-    nextUpdateCheck_ = now + (answer.kind == UpdateCheck::Kind::Unreachable ? kRetry : kDaily);
-    if (answer.kind != UpdateCheck::Kind::Unreachable) {
-        update_ = std::move(answer);
         publish(l, nullptr);
     }
 }
@@ -321,6 +286,8 @@ void LicenseController::run() {
     }
     Licensing& l = backend_->licensing();
     betaUpdates_ = backend_->betaUpdates();
+    skippedVersion_ = backend_->skippedVersion();
+    download_->attach(backend_->installerFetch(), backend_->downloadsFolder());
     trialOffered_ = backend_->offersTrial();
     buyUrl_ = backend_->buyUrl();
     migrationSettled_ = backend_->migrationSettled();

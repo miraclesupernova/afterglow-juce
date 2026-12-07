@@ -53,6 +53,9 @@ class ActivationComponent : public juce::Component,
     /// that opens links its own way, and for tests, which must open none. Empty restores
     /// the default.
     void setPageOpener(std::function<void(const juce::String& url)> open);
+    /// How "Show file" shows a downloaded update; the default reveals it in Finder or
+    /// Explorer. For tests, which must open nothing. Empty restores the default.
+    void setFileRevealer(std::function<void(const juce::File& file)> reveal);
     /// Where "Copy diagnostics" puts the report; the default is the system clipboard. For
     /// tests, which must not touch it. Empty restores the default.
     void setClipboard(std::function<void(const juce::String& text)> copy);
@@ -93,14 +96,14 @@ class ActivationComponent : public juce::Component,
     PoweredByLink badgeLink_;
     std::uint32_t noticesShown_ = 0;
     bool noticeOn_ = false; ///< A notice was shown: it stays until the screen closes.
-    juce::Label headline_, message_, details_, notice_, code_, codeHint_, update_;
+    juce::Label headline_, message_, details_, notice_, code_, codeHint_;
     /// Opt in to beta updates (the controller remembers it for this computer).
     juce::ToggleButton beta_;
     juce::TextEditor serial_, email_;
     juce::TextButton activate_, trial_, check_, deactivate_, release_, lease_, borrow_,
-        saveRequest_, loadFile_, signIn_, openPage_, copyLink_, cancelSignIn_, download_,
-        diagnostics_, buy_;
-    bool dropping_ = false;         ///< A licence file is over the screen.
+        saveRequest_, loadFile_, signIn_, openPage_, copyLink_, cancelSignIn_, diagnostics_, buy_;
+    UpdateRow update_{*this, controller_}; ///< The update offer and its download.
+    bool dropping_ = false;                ///< A licence file is over the screen.
     bool startedHere_ = false;      ///< This window asked for the code: it opens the browser.
     std::string openedCode_;        ///< The code whose page this window opened.
     bool confirmingRemove_ = false; ///< "Remove from this computer" clicked once.

@@ -14,7 +14,9 @@ target_sources(afterglow_juce_tests PRIVATE
     real_api_test.cpp
     machine_ports_test.cpp
     screens_test.cpp
-    buy_and_trial_screens_test.cpp)
+    buy_and_trial_screens_test.cpp
+    download_screens_test.cpp
+    update_download_test.cpp)
 target_compile_definitions(afterglow_juce_tests PRIVATE
     JUCE_WEB_BROWSER=0 JUCE_MODAL_LOOPS_PERMITTED=1 JUCE_STANDALONE_APPLICATION=1
     AFTERGLOW_VECTORS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../../vectors")

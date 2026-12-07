@@ -33,6 +33,30 @@ const char* actionName(Action a) {
         return "beta updates";
     case Action::Migrate:
         return "migrate";
+    case Action::SkipUpdate:
+        return "skip update";
+    case Action::Download:
+        return "download";
+    }
+    return "?";
+}
+
+/// The download's phase, version and outcome. The file's name only: its folder's path holds
+/// the user's name.
+juce::String downloadLine(const DownloadView& d) {
+    const juce::String version(d.version);
+    switch (d.phase) {
+    case DownloadView::Phase::Idle:
+        return "none";
+    case DownloadView::Phase::Asking:
+        return version + ": asking for the link";
+    case DownloadView::Phase::Downloading:
+        return version + ": " + juce::String(d.percent()) + "% of " + juce::String(d.size) +
+               " bytes";
+    case DownloadView::Phase::Saved:
+        return version + ": saved as " + d.file.getFileName();
+    case DownloadView::Phase::Failed:
+        return version + ": failed, " + juce::String(d.failure);
     }
     return "?";
 }
@@ -237,6 +261,9 @@ juce::String diagnosticsReport(const View& v, std::int64_t nowUnix) {
     }
     out << "\nSettings\n";
     line(out, "Beta updates", v.betaUpdates ? juce::String("on") : juce::String("off"));
+    line(out, "Skipped version",
+         v.skippedVersion.empty() ? juce::String("none") : juce::String(v.skippedVersion));
+    line(out, "Update download", downloadLine(v.download));
     line(out, "Migration settled", yesNo(d.migrationSettled));
     line(out, "Trial offered", yesNo(v.trialOffered));
     // The seller's link, not the customer's: safe to show, and why Buy is missing if it is.

@@ -13,12 +13,18 @@
 ///   which counts per wait: a server trickling its answer would otherwise hold the worker,
 ///   and with it the published state, for as long as it liked. Past the deadline the request
 ///   is aborted and answers status 0 (Unreachable).
+/// - fetch() is the one exception to these limits, for an update's installer: a GET of a whole
+///   URL with no header of ours, read in pieces, with no size cap (the caller's sink checks
+///   it) and an idle timeout in place of the deadline.
 /// - Nothing outlives the transport: its destructor returns once the system has finished with
 ///   every request, so no callback can reach a binary the host has unloaded.
 #pragma once
 
 #include <afterglow/ports.hpp>
 #include <atomic>
+#include <cstddef>
+#include <cstdint>
+#include <functional>
 #include <memory>
 
 namespace afterglow::juce_adapter {
@@ -39,6 +45,16 @@ class JuceTransport final : public Transport {
     JuceTransport& operator=(JuceTransport&&) = delete;
 
     HttpResponse send(const HttpRequest& request) override;
+
+    /// Takes each piece of a fetched body; false stops the fetch.
+    using Sink = std::function<bool(const std::uint8_t* data, std::size_t size)>;
+    /// GETs url (absolute, not below base) and hands its body to sink as it arrives. No
+    /// redirect is followed and nothing of ours is sent: no key, no credential. Returns 200 when
+    /// the whole body went to sink; the status of any other answer (its body not read); 0 when
+    /// the connection failed, nothing arrived for idleMs, sink refused a piece, the body was
+    /// cut short, or cancel() was called. idleMs is also its connection timeout, in place of
+    /// setTimeoutMs(). Blocks.
+    int fetch(const juce::String& url, const Sink& sink, int idleMs);
 
     /// The connection timeout for requests sent from now on.
     void setTimeoutMs(int ms) noexcept { timeoutMs_.store(ms); }

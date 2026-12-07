@@ -19,4 +19,14 @@ UpdateCheck Licensing::checkForUpdates(std::string_view channel) {
                                  ports_.fingerprint.platformName(), channel);
 }
 
+DownloadLink Licensing::downloadLink(std::string_view artifactId) {
+    if (!ensureClient() || licenseId_.empty() || credential_.empty()) {
+        DownloadLink out;
+        out.kind = DownloadLink::Kind::Refused;
+        out.errorCode = "NO_LICENSE";
+        return out;
+    }
+    return client_->downloadLink(licenseId_, credential_, artifactId);
+}
+
 } // namespace afterglow

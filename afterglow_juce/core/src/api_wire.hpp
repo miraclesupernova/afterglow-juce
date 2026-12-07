@@ -153,6 +153,10 @@ inline Answer refused(const HttpResponse& r) {
     return a;
 }
 
+/// The installer an object describes (file_name, size, sha256, and its id unless id is given),
+/// or nothing when any part is missing or is not installerShaped(). In api_updates.cpp.
+std::optional<Installer> readInstaller(const detail::JsonValue& o, std::string_view id = {});
+
 /// Statuses that say nothing about the request itself: try again later.
 inline bool transient(int status) {
     return status == 0 || status == 408 || status == 429 || status >= 500 || status < 100;

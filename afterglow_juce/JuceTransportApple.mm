@@ -31,6 +31,8 @@ class JuceTransport::Connection {
     /// Sends one request and waits for its answer, at most deadlineMs: status 0 if it failed.
     HttpResponse send(const juce::String& url, const HttpRequest& request, int timeoutMs,
                       int deadlineMs);
+    /// JuceTransport::fetch().
+    int fetch(const juce::String& url, const Sink& sink, int timeoutMs, int idleMs);
     /// Aborts the request in flight and refuses every later one until reset(). Any thread.
     void cancel();
     void reset() {
@@ -71,6 +73,8 @@ class JuceTransport::Connection {
     int status_ = 0;
     juce::int64 expected_ = -1; // its Content-Length, -1 if none
     std::string body_;
+    const Sink* sink_ = nullptr; // a fetch's: the body goes here, not to body_
+    std::uint64_t fetched_ = 0;  // ... the bytes it took
 };
 
 namespace {
@@ -159,6 +163,53 @@ HttpResponse JuceTransport::Connection::send(const juce::String& url, const Http
     }
 }
 
+int JuceTransport::Connection::fetch(const juce::String& url, const Sink& sink, int timeoutMs,
+                                     int idleMs) {
+    @autoreleasepool {
+        NSURL* target = [NSURL URLWithString:ns(url.toStdString())];
+        if (target == nil) {
+            return 0;
+        }
+        NSMutableURLRequest* r =
+            [NSMutableURLRequest requestWithURL:target
+                                    cachePolicy:NSURLRequestReloadIgnoringLocalCacheData
+                                timeoutInterval:timeoutMs / 1000.0];
+        std::unique_lock<std::mutex> lock(m_);
+        if (cancelled_) {
+            return 0;
+        }
+        task_ = [[session_ dataTaskWithRequest:r] retain];
+        done_ = false;
+        failed_ = false;
+        status_ = 0;
+        expected_ = -1;
+        body_.clear();
+        sink_ = &sink;
+        fetched_ = 0;
+        [task_ resume];
+        bool stalled = false;
+        for (std::uint64_t seen = 0;;) {
+            if (cv_.wait_for(lock, std::chrono::milliseconds(idleMs), [this] { return done_; })) {
+                break;
+            }
+            if (fetched_ == seen) {
+                stalled = true;
+                [task_ cancel];
+                cv_.wait(lock, [this] { return done_; });
+                break;
+            }
+            seen = fetched_;
+        }
+        [task_ release];
+        task_ = nil;
+        sink_ = nullptr;
+        if (stalled || failed_ || cancelled_) {
+            return 0;
+        }
+        return status_ != 200 || wholeBody(expected_, fetched_) ? status_ : 0;
+    }
+}
+
 void JuceTransport::Connection::cancel() {
     const std::lock_guard<std::mutex> lock(m_);
     cancelled_ = true;
@@ -179,6 +230,17 @@ void JuceTransport::Connection::responded(NSURLSessionTask* task, NSURLResponse*
 void JuceTransport::Connection::received(NSURLSessionTask* task, NSData* data) {
     const std::lock_guard<std::mutex> lock(m_);
     if (task != task_ || failed_) {
+        return;
+    }
+    if (sink_ != nullptr) {
+        if (status_ == 200) { // another answer's body is not read
+            if (!(*sink_)(static_cast<const std::uint8_t*>(data.bytes), data.length)) {
+                failed_ = true;
+                [task_ cancel];
+                return;
+            }
+            fetched_ += data.length;
+        }
         return;
     }
     if (body_.size() + data.length > static_cast<std::size_t>(kMaxBodyBytes)) {

@@ -138,6 +138,36 @@ TEST_CASE("diagnostics: what identified the computer, and why", "[diagnostics]")
     CHECK(report.contains("Identified by: the plugin's own machine ID (linux"));
 }
 
+// A download's phase and outcome, and the skipped version; the saved file by name alone, since
+// its folder's path holds the user's name.
+TEST_CASE("diagnostics: the update's download and the skipped version", "[diagnostics]") {
+    using Phase = afterglow::juce_adapter::DownloadView::Phase;
+    afterglow::juce_adapter::View v;
+    v.nowUnix = kNow;
+    juce::String report = afterglow::juce_adapter::diagnosticsReport(v, kNow);
+    CHECK(report.contains("Skipped version: none"));
+    CHECK(report.contains("Update download: none"));
+    v.skippedVersion = "1.4.0";
+    v.download.version = "1.5.0";
+    v.download.phase = Phase::Downloading;
+    v.download.size = 1000;
+    v.download.received = 420;
+    report = afterglow::juce_adapter::diagnosticsReport(v, kNow);
+    CHECK(report.contains("Skipped version: 1.4.0"));
+    CHECK(report.contains("Update download: 1.5.0: 42% of 1000 bytes"));
+    v.download.phase = Phase::Saved;
+    v.download.file = juce::File::getSpecialLocation(juce::File::userHomeDirectory)
+                          .getChildFile("Downloads")
+                          .getChildFile("Meridian 1.5.0.pkg");
+    report = afterglow::juce_adapter::diagnosticsReport(v, kNow);
+    CHECK(report.contains("Update download: 1.5.0: saved as Meridian 1.5.0.pkg"));
+    CHECK_FALSE(report.contains(v.download.file.getParentDirectory().getFullPathName()));
+    v.download.phase = Phase::Failed;
+    v.download.failure = "DOWNLOAD_CORRUPT";
+    report = afterglow::juce_adapter::diagnosticsReport(v, kNow);
+    CHECK(report.contains("Update download: 1.5.0: failed, DOWNLOAD_CORRUPT"));
+}
+
 // The View may be older than the moment of copying; both times are given.
 TEST_CASE("diagnostics: the report gives when it was copied", "[diagnostics]") {
     afterglow::juce_adapter::View v;

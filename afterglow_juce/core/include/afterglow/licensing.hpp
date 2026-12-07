@@ -207,6 +207,9 @@ class Licensing {
     /// the fingerprint port), and covered. Changes nothing. Refused with NO_LICENSE when there
     /// is none, NO_VERSION when the plugin did not say its version. channel "" is stable.
     UpdateCheck checkForUpdates(std::string_view channel = {});
+    /// A link to an update's installer (from checkForUpdates()), for this device's seat.
+    /// Changes nothing. Refused with NO_LICENSE when there is no licence and credential.
+    DownloadLink downloadLink(std::string_view artifactId);
 
     const Snapshot& snapshot() const noexcept { return snapshot_; }
     /// The configuration it was built with: what diagnostics show of the build.

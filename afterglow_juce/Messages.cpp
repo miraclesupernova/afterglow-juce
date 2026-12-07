@@ -205,11 +205,14 @@ juce::String resultMessage(const View& v, const T& t) {
     case Action::OfflineImport:
     case Action::SignIn:
     case Action::CancelSignIn:
-        break; // the headline already says it
+    case Action::Download: // never the last action: its progress has a line of its own
+        break;             // the headline already says it
     case Action::Migrate:
         return t(Msg::ResultMigrated);
     case Action::BetaUpdates:
         return t(v.betaUpdates ? Msg::ResultBetaOn : Msg::ResultBetaOff);
+    case Action::SkipUpdate:
+        return t(Msg::ResultUpdateSkipped, {{"version", juce::String(v.skippedVersion)}});
     }
     return outcomeMessage(v.last, t);
 }

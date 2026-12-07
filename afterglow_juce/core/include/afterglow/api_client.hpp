@@ -17,6 +17,7 @@
 #pragma once
 
 #include "afterglow/device_details.hpp"
+#include "afterglow/download.hpp"
 #include "afterglow/ports.hpp"
 #include "afterglow/token.hpp"
 #include "afterglow/updates.hpp"
@@ -157,6 +158,12 @@ class ApiClient {
     UpdateCheck checkUpdates(std::string_view licenseId, std::string_view version,
                              std::string_view platform, std::string_view channel);
 
+    /// POST .../downloads/{artifact}/link: a short-lived URL to an update's installer, for a
+    /// device holding a seat (proved by credential). Ready only with an https URL and an
+    /// installer that installerShaped() accepts, whose ID is artifactId.
+    DownloadLink downloadLink(std::string_view licenseId, std::string_view credential,
+                              std::string_view artifactId);
+
     /// This device's ID, as sent.
     const std::string& deviceId() const noexcept { return deviceId_; }
 
@@ -165,8 +172,9 @@ class ApiClient {
     /// device; then reads the answer as a token bound to licenseId and the nonce, if any.
     Answer call(const std::string& path, std::string members, std::string_view licenseId,
                 bool withNonce, std::int64_t nowUnix);
-    /// Sends one POST with the product and device added to members.
-    HttpResponse post(const std::string& path, const std::string& members);
+    /// Sends one POST with the product and device added to members, and any extra headers.
+    HttpResponse post(const std::string& path, const std::string& members,
+                      const std::map<std::string, std::string>& extra = {});
     /// Reads a 2xx answer's token, bound to licenseId (empty: an activation's) and nonce.
     Answer tokenAnswer(const HttpResponse& response, const detail::JsonValue* doc,
                        std::string_view licenseId, const std::string& nonce,

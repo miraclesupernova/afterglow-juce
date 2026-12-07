@@ -83,6 +83,7 @@
     X(ResultMigrated, "result.migrated", "Your licence from the earlier version was carried over.") \
     X(ResultBetaOn, "result.beta_on", "You'll be offered beta versions too.") \
     X(ResultBetaOff, "result.beta_off", "You'll be offered stable versions only.") \
+    X(ResultUpdateSkipped, "result.update_skipped", "Version {version} won't be offered again on this computer.") \
     X(SubscriptionOwned, "subscription.owned", "Yours for good: every payment is made.") \
     X(SubscriptionPaidUntil, "subscription.paid_until", "Subscription paid until {date}.") \
     X(SubscriptionDueUntil, "subscription.due_until", "Subscription payment due: works until {date}.") \
@@ -101,6 +102,14 @@
     X(UpdateDownload, "update.download", "Download {version}") \
     X(UpdateNotCovered, "update.not_covered", "Version {version} is out; your licence's updates ended before it.") \
     X(UpdateSeeUpgrade, "update.see_upgrade", "See upgrade") \
+    X(UpdateAsking, "update.asking", "Getting version {version}...") \
+    X(UpdateDownloading, "update.downloading", "Downloading version {version}: {percent}%") \
+    X(UpdateSaved, "update.saved", "Version {version} is in {folder} as \"{file}\". Quit your DAW, then open it to install.") \
+    X(UpdateFailed, "update.failed", "Version {version} didn't download. Try again, or get it from the download page.") \
+    X(UpdateNotSaved, "update.not_saved", "Version {version} couldn't be saved in {folder}. Get it from the download page.") \
+    X(UpdateDownloadPage, "update.download_page", "Open download page") \
+    X(UpdateSkip, "update.skip", "Skip this version") \
+    X(UpdateShowFile, "update.show_file", "Show file") \
     X(ButtonActivate, "button.activate", "Activate") \
     X(ButtonTrial, "button.trial", "Start trial") \
     X(ButtonBuy, "button.buy", "Buy") \

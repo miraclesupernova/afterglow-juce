@@ -56,4 +56,11 @@ void ActivationComponent::filesDropped(const juce::StringArray& files, int, int)
     }
 }
 
+void ActivationComponent::setFileRevealer(std::function<void(const juce::File&)> reveal) {
+    if (!reveal) {
+        reveal = [](const juce::File& f) { f.revealToUser(); };
+    }
+    update_.reveal = std::move(reveal);
+}
+
 } // namespace afterglow::juce_adapter

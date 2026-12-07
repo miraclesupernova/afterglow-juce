@@ -12,6 +12,8 @@ using afterglow::juce_adapter::JuceTransport;
 
 namespace {
 
+juce::MemoryBlock fileBytes();
+
 /// One connection at a time; answers by path. Keeps the last request's head and body.
 class Server final : public juce::Thread {
   public:
@@ -117,6 +119,48 @@ class Server final : public juce::Thread {
             c.write(start.toRawUTF8(), static_cast<int>(start.getNumBytesAsUTF8()));
             c.write(packed.getData(), static_cast<int>(packed.getDataSize()));
             return;
+        } else if (path == "/file" || path == "/stall") {
+            // An installer: binary, larger than any API answer. /stall sends a little, then
+            // nothing, holding the connection open.
+            const juce::MemoryBlock bytes = fileBytes();
+            const juce::String start =
+                "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\n"
+                "Content-Length: " +
+                juce::String(bytes.getSize()) + "\r\nConnection: close\r\n\r\n";
+            c.write(start.toRawUTF8(), static_cast<int>(start.getNumBytesAsUTF8()));
+            if (path == "/file") {
+                // A socket write may take only part: wait until it can take more.
+                const auto* at = static_cast<const char*>(bytes.getData());
+                for (std::size_t sent = 0; sent < bytes.getSize();) {
+                    if (c.waitUntilReady(false, 2'000) != 1) {
+                        return;
+                    }
+                    const int n = c.write(at + sent, static_cast<int>(std::min<std::size_t>(
+                                                         16'384, bytes.getSize() - sent)));
+                    if (n <= 0) {
+                        return;
+                    }
+                    sent += static_cast<std::size_t>(n);
+                }
+                return;
+            }
+            c.write(bytes.getData(), 1'000);
+            for (int i = 0; i < 50 && !threadShouldExit(); ++i) {
+                juce::Thread::sleep(100);
+            }
+            return;
+        } else if (path == "/pause") {
+            // Half a body, a pause longer than a request's timeout, then the rest.
+            const juce::String start = "HTTP/1.1 200 OK\r\nContent-Length: 2000\r\n"
+                                       "Connection: close\r\n\r\n" +
+                                       juce::String::repeatedString("p", 1'000);
+            c.write(start.toRawUTF8(), static_cast<int>(start.getNumBytesAsUTF8()));
+            for (int i = 0; i < 12 && !threadShouldExit(); ++i) {
+                juce::Thread::sleep(100);
+            }
+            const juce::String rest = juce::String::repeatedString("p", 1'000);
+            c.write(rest.toRawUTF8(), static_cast<int>(rest.getNumBytesAsUTF8()));
+            return;
         } else if (path == "/slow") {
             // Wakes when the server stops: its destructor gives the thread 2 seconds, and a
             // thread killed mid-sleep aborts the process on Linux.
@@ -146,6 +190,15 @@ class Server final : public juce::Thread {
     juce::String head_, body_;
     std::atomic<int> served_{0};
 };
+
+/// What /file serves: 200,000 bytes that are not text.
+juce::MemoryBlock fileBytes() {
+    juce::MemoryBlock b(200'000);
+    for (std::size_t i = 0; i < b.getSize(); ++i) {
+        b[i] = static_cast<char>(i % 251);
+    }
+    return b;
+}
 
 HttpRequest post(const std::string& path) {
     HttpRequest r;
@@ -266,4 +319,96 @@ TEST_CASE("transport: nothing listening is status 0", "[transport]") {
     JuceTransport t("http://127.0.0.1:9");
     t.setTimeoutMs(1'000);
     CHECK(t.send(post("/ok")).status == 0);
+}
+
+TEST_CASE("transport: fetch reads a whole file, sending nothing of ours", "[transport]") {
+    Server s;
+    JuceTransport t("https://api.example");
+    juce::MemoryOutputStream got;
+    int pieces = 0;
+    const int status = t.fetch(
+        s.base() + "/file",
+        [&](const std::uint8_t* d, std::size_t n) {
+            got.write(d, n);
+            ++pieces;
+            return true;
+        },
+        2'000);
+    CHECK(status == 200);
+    CHECK(got.getMemoryBlock() == fileBytes()); // past the API's body cap, byte for byte
+    CHECK(pieces >= 1);
+    CHECK(s.lastHead().startsWith("GET /file HTTP/1.1"));
+    CHECK_FALSE(s.lastHead().containsIgnoreCase("Authorization"));
+    CHECK_FALSE(s.lastHead().containsIgnoreCase("Afterglow-"));
+}
+
+TEST_CASE("transport: fetch stops when the sink refuses, or the file is cut short", "[transport]") {
+    Server s;
+    JuceTransport t(s.base());
+    int pieces = 0;
+    CHECK(t.fetch(
+              s.base() + "/file",
+              [&](const std::uint8_t*, std::size_t) {
+                  ++pieces;
+                  return false;
+              },
+              2'000) == 0);
+    CHECK(pieces == 1); // asked no further
+    CHECK(t.fetch(
+              s.base() + "/cut", [](const std::uint8_t*, std::size_t) { return true; }, 2'000) ==
+          0);
+}
+
+TEST_CASE("transport: fetch answers another status without reading its body, and follows no "
+          "redirect",
+          "[transport]") {
+    Server s;
+    JuceTransport t(s.base());
+    bool read = false;
+    const auto sink = [&](const std::uint8_t*, std::size_t) {
+        read = true;
+        return true;
+    };
+    CHECK(t.fetch(s.base() + "/denied", sink, 2'000) == 401);
+    CHECK(t.fetch(s.base() + "/redirect", sink, 2'000) == 302);
+    CHECK_FALSE(read);
+    CHECK(s.served() == 2);
+}
+
+TEST_CASE("transport: a fetch that stalls is cut; cancel ends one in flight", "[transport]") {
+#ifdef SIGPIPE
+    std::signal(SIGPIPE, SIG_IGN);
+#endif
+    Server s;
+    JuceTransport t(s.base());
+    const auto any = [](const std::uint8_t*, std::size_t) { return true; };
+    auto t0 = juce::Time::getMillisecondCounter();
+    CHECK(t.fetch(s.base() + "/stall", any, 800) == 0);
+    CHECK(juce::Time::getMillisecondCounter() - t0 < 3'000); // the stall lasts five seconds
+    std::atomic<int> status{-1};
+    std::thread fetcher([&] { status = t.fetch(s.base() + "/stall", any, 60'000); });
+    juce::Thread::sleep(300);
+    t0 = juce::Time::getMillisecondCounter();
+    t.cancel();
+    fetcher.join();
+    CHECK(juce::Time::getMillisecondCounter() - t0 < 2'000);
+    CHECK(status == 0);
+    CHECK(t.fetch(s.base() + "/file", any, 2'000) == 0); // refused until reset()
+}
+
+TEST_CASE("transport: a fetch waits out a pause shorter than its idle limit, whatever the "
+          "request timeout",
+          "[transport]") {
+    Server s;
+    JuceTransport t(s.base());
+    t.setTimeoutMs(400); // shorter than the pause: an installer's fetch goes by idleMs alone
+    std::size_t got = 0;
+    CHECK(t.fetch(
+              s.base() + "/pause",
+              [&](const std::uint8_t*, std::size_t n) {
+                  got += n;
+                  return true;
+              },
+              3'000) == 200);
+    CHECK(got == 2'000);
 }

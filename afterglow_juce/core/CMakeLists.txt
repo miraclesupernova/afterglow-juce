@@ -14,6 +14,9 @@ add_library(afterglow_core STATIC
     src/api_client.cpp
     src/api_grant.cpp
     src/api_updates.cpp
+    src/api_download.cpp
+    src/download.cpp
+    src/sha256.cpp
     src/schedule.cpp
     src/licensing.cpp
     src/licensing_account.cpp

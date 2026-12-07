@@ -22,6 +22,8 @@ add_executable(afterglow_core_tests
     license_cache_test.cpp
     json_test.cpp
     api_client_test.cpp
+    download_test.cpp
+    download_link_test.cpp
     schedule_test.cpp
     licensing_test.cpp
     licensing_formats_test.cpp

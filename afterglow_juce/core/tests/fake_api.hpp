@@ -91,6 +91,9 @@ class FakeApi : public Transport {
     std::string lastLegacyFile;
     /// What POST .../updates answers: its body, as the server would send it.
     std::string updatesBody = R"({"code":"UP_TO_DATE","update":null,"newest":null})";
+    /// What POST .../downloads/{id}/link answers a device holding a seat, proved by the
+    /// Afterglow-Device-Credential header (anything else: 403 NO_SEAT).
+    std::string linkBody;
 
     /// What POST /v1/client/device_grants answers next: the grant's seconds and interval.
     std::int64_t grantSeconds = 900;

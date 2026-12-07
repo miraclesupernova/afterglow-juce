@@ -67,16 +67,9 @@ ActivationComponent::ActivationComponent(LicenseController& controller) : contro
         }
     };
     // The portal page for the offered release: the customer signs in and downloads there.
-    download_.onClick = [this] {
-        if (const auto& u = controller_.view().update; u && !u->downloadUrl.empty()) {
-            opener_(juce::String(u->downloadUrl));
-        }
-    };
+    update_.openPage = [this](const juce::String& url) { opener_(url); };
     beta_.onClick = [this] { controller_.setBetaUpdates(beta_.getToggleState()); };
     addChildComponent(beta_);
-    update_.setJustificationType(juce::Justification::centredLeft);
-    addChildComponent(update_);
-    addChildComponent(download_);
     cancelSignIn_.onClick = [this] {
         startedHere_ = false;
         controller_.cancelAccountSignIn();
@@ -204,7 +197,7 @@ void ActivationComponent::setBranding(Branding branding) {
 void ActivationComponent::applyColours() {
     const skin::Palette& p = skin_->palette();
     notice_.setColour(juce::Label::textColourId, juce::Colour(p.warnFg));
-    for (auto* l : {&message_, &details_, &update_, &codeHint_, &includes_}) {
+    for (auto* l : {&message_, &details_, &update_.line(), &codeHint_, &includes_}) {
         l->setColour(juce::Label::textColourId, juce::Colour(p.muted));
     }
     headline_.setFont(skin_->font(TextRole::headline));
@@ -324,11 +317,7 @@ void ActivationComponent::refresh() {
     beta_.setVisible(on);
     beta_.setEnabled(!v.busy);
     beta_.setToggleState(v.betaUpdates, juce::dontSendNotification);
-    const UpdateLine offer = on ? updateLine(v, t) : UpdateLine{};
-    update_.setText(offer.text, juce::dontSendNotification);
-    download_.setButtonText(offer.button);
-    update_.setVisible(offer.text.isNotEmpty());
-    download_.setVisible(offer.text.isNotEmpty());
+    update_.show(v, t, on);
     showBuy(v);
     showSignIn(v);
     resized();

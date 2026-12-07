@@ -127,12 +127,7 @@ void ActivationComponent::resized() {
         beta_.setSize(beta_.getWidth(), 24); // measured at the height it gets
         beta_.changeWidthToFitText();
         beta_.setBounds(row(24).removeFromLeft(std::max(240, beta_.getWidth())));
-        if (update_.isVisible()) {
-            auto u = row(28);
-            download_.setBounds(u.removeFromRight(widthFor(download_, 130)));
-            u.removeFromRight(8);
-            update_.setBounds(u);
-        }
+        update_.layOut(area);
     }
 }
 

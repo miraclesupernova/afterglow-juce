@@ -71,7 +71,8 @@ ApiClient::ApiClient(ApiConfig config, std::string deviceId, Transport& transpor
     : config_(std::move(config)), deviceId_(std::move(deviceId)), transport_(transport),
       entropy_(entropy) {}
 
-HttpResponse ApiClient::post(const std::string& path, const std::string& members) {
+HttpResponse ApiClient::post(const std::string& path, const std::string& members,
+                             const std::map<std::string, std::string>& extra) {
     HttpRequest request;
     request.method = "POST";
     request.path = path;
@@ -83,6 +84,7 @@ HttpResponse ApiClient::post(const std::string& path, const std::string& members
     if (auto id = newRequestId(entropy_)) {
         request.headers.emplace(kRequestIdHeader, std::move(*id));
     }
+    request.headers.insert(extra.begin(), extra.end());
     return transport_.send(request);
 }
 

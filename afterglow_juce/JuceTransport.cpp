@@ -33,6 +33,13 @@ HttpResponse JuceTransport::send(const HttpRequest& request) {
                              deadlineMs_.load());
 }
 
+int JuceTransport::fetch(const juce::String& url, const Sink& sink, int idleMs) {
+    // idleMs is its per-wait timeout too: NSURLSession's request timeout is an idle limit
+    // itself, and the API's 10 seconds would cut a slow download there. WinHTTP and curl take
+    // it as the connection's timeout only; a stall is the Stall watcher's.
+    return connection_->fetch(url, sink, idleMs, idleMs);
+}
+
 void JuceTransport::cancel() {
     connection_->cancel();
 }

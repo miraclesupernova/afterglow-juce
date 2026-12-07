@@ -61,6 +61,19 @@ class FakeBackend final : public juce_adapter::Backend {
         return true;
     }
 
+    std::string skippedVersion() const override { return skipped; }
+    bool setSkippedVersion(const std::string& version) override {
+        if (!saves) {
+            return false;
+        }
+        skipped = version;
+        return true;
+    }
+    std::unique_ptr<juce_adapter::InstallerFetch> installerFetch() override {
+        return std::move(fetch);
+    }
+    juce::File downloadsFolder() const override { return downloads; }
+
     juce_adapter::LegacyLicense legacyLicense() override {
         ++legacyAsked;
         return legacy ? legacy() : juce_adapter::LegacyLicense::none();
@@ -89,7 +102,11 @@ class FakeBackend final : public juce_adapter::Backend {
     std::atomic<bool> beta{false}; ///< The stored opt-in.
     std::atomic<bool> trial{true}; ///< PluginConfig::offersTrial.
     std::string buy;               ///< PluginConfig::buyUrl; set before the controller starts.
-    std::atomic<bool> saves{true}; ///< false: saving the opt-in fails.
+    std::atomic<bool> saves{true}; ///< false: saving the opt-in or the skip fails.
+    std::string skipped;           ///< The stored skipped version; worker once started.
+    /// How installers are fetched, and where they go; none: the portal only. Set before start.
+    std::unique_ptr<juce_adapter::InstallerFetch> fetch;
+    juce::File downloads;
     std::atomic<int> cancels{0};
     std::atomic<int> resumedWith{0};
     std::function<void()> onCancel;

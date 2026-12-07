@@ -20,6 +20,9 @@
 ///   be unloaded (a thread outliving its plugin crashes the host).
 #pragma once
 
+#include "Backend.h"
+#include "UpdateDownload.h"
+
 #include <afterglow/coverage.hpp>
 #include <afterglow/licensing.hpp>
 #include <atomic>
@@ -31,73 +34,6 @@
 #include <string_view>
 
 namespace afterglow::juce_adapter {
-
-class JuceTransport;
-
-/// The ports a controller runs on. The production one is built from pluginConfig(); tests
-/// pass their own.
-struct Backend {
-    virtual ~Backend() = default;
-    virtual Licensing& licensing() = 0;
-    /// The wall clock Licensing runs on, so the worker sleeps until its nextTickUnix().
-    virtual const Clock& clock() const = 0;
-    /// Aborts the request in flight and refuses new ones (shutdown). Any thread.
-    virtual void cancel() {}
-    /// Accepts requests again, with this connection timeout (the shutdown release).
-    virtual void resume(int timeoutMs) { (void)timeoutMs; }
-    /// Whether the customer opted in to beta updates on this computer, kept beside the licence
-    /// file so every format of the plugin shares it. Worker thread.
-    virtual bool betaUpdates() const { return false; }
-    /// Remembers the opt-in. Returns false if it could not be saved. Worker thread.
-    virtual bool setBetaUpdates(bool on) { return !on; }
-    /// PluginConfig::offersTrial: the product has a trial to offer.
-    virtual bool offersTrial() const { return true; }
-    /// PluginConfig::buyUrl, as the build gave it.
-    virtual std::string buyUrl() const { return {}; }
-    /// What an earlier version left on this computer (PluginConfig::findLicenseToMigrate),
-    /// or none. Worker thread.
-    virtual LegacyLicense legacyLicense() { return LegacyLicense::none(); }
-    /// Whether migration is settled on this computer: it had a definite answer, or
-    /// an Afterglow licence was held here. Kept beside the licence file, so every format
-    /// shares it and a deactivation doesn't bring the old licence back. Worker thread.
-    virtual bool migrationSettled() const { return true; }
-    /// Records that migration is settled. Worker thread.
-    virtual void settleMigration() {}
-    /// The build, the licence folder and the recent calls, for diagnostics. May read
-    /// the folder; writes nothing. Worker thread.
-    virtual DiagnosticsFacts diagnosticsFacts() const { return {}; }
-    /// How many server calls this run made: a new one means the diagnostics are out of date.
-    virtual std::uint64_t callsMade() const { return 0; }
-    /// PluginConfig::onDiagnostic, or empty.
-    virtual std::function<void(const juce::String&)> diagnosticSink() const { return {}; }
-};
-
-/// What diagnostics show, gathered by the worker for each View.
-struct Diagnostics {
-    DiagnosticsFacts facts;
-    DeviceIdentity device;         ///< Licensing::describeDevice(), at the start.
-    ApiConfig config;              ///< The seller's IDs, the key's mode and the trusted key IDs.
-    bool migrationSettled = false; ///< Backend::migrationSettled().
-    bool unsaved = false;          ///< Licensing::unsaved().
-    std::string storageFailure;    ///< The last FILE_UNREADABLE or FILE_NOT_SAVED; empty if none.
-    std::int64_t storageFailureAtUnix = 0;
-    int utcOffsetSeconds = 0; ///< This computer's time zone when the View was made.
-};
-
-/// The machine a backend runs on: its licence folder, its ID and its clock.
-struct MachinePorts {
-    std::optional<std::string> folder;        ///< None: no licence file can be kept here.
-    std::unique_ptr<Fingerprint> fingerprint; ///< The machine ID.
-    std::unique_ptr<Clock> clock;             ///< The wall clock.
-};
-
-/// This machine for a seller: the licence folder for the account's product (paths.hpp), the
-/// platform's machine ID and the system clock. No IO until the backend uses them.
-MachinePorts thisMachine(const PluginConfig& config);
-
-/// The backend on real IO: JuceTransport to config.apiBase, the licence file and its lock in
-/// machine.folder, the machine's fingerprint and clock. Call it on the worker (the factory).
-std::unique_ptr<Backend> makeBackend(PluginConfig config, MachinePorts machine);
 
 /// What the UI shows: a copy made on the worker, read on the message thread.
 /// What the customer last asked for, so the screen can say how it went ("Checked at 14:32").
@@ -116,6 +52,8 @@ enum class Action {
     CancelSignIn,
     BetaUpdates,
     Migrate, ///< The start's migration of an earlier version's licence.
+    SkipUpdate,
+    Download, ///< Asks for the update's link; its progress is View::download, not an outcome.
 };
 
 struct View {
@@ -145,6 +83,10 @@ struct View {
     /// The customer opted in to beta updates: the update check asks the beta channel, which
     /// also offers newer stable releases.
     bool betaUpdates = false;
+    /// The offered version the customer chose to skip on this computer: not offered again.
+    std::string skippedVersion;
+    /// The update's download into the Downloads folder (LicenseController::downloadUpdate).
+    DownloadView download;
     /// Activation by account in progress: the code to show and the page to open.
     std::optional<AccountSignIn> signIn;
     /// The screen offers a trial: the build says the product has one (PluginConfig::offersTrial)
@@ -290,6 +232,13 @@ class LicenseController : public juce::ChangeBroadcaster, private juce::Thread {
     void cancelAccountSignIn();
     /// Opts in to (or out of) beta updates on this computer, and checks again at once.
     void setBetaUpdates(bool on);
+    /// Downloads the offered update's installer for this computer into Downloads
+    /// (View::download). Nothing when the offer has none: the screen opens the portal then.
+    void downloadUpdate();
+    /// Ends the download under way. Any thread.
+    void cancelDownload();
+    /// Stops offering this version on this computer, for every format (View::skippedVersion).
+    void skipUpdate();
 
     /// Outcome codes of the module's own.
     static constexpr const char* kPreferenceNotSaved = "PREFERENCE_NOT_SAVED";
@@ -314,6 +263,8 @@ class LicenseController : public juce::ChangeBroadcaster, private juce::Thread {
     /// Publishes again when the screens' words have changed with time alone since the last
     /// View (or the clock went back), so View::nowUnix is never stale for them.
     void republishWhenDue(Licensing& licensing);
+    /// Posts the download's state to the View (any thread).
+    void downloadChanged();
     /// Checks for updates when one is due, and publishes the answer.
     void checkUpdatesWhenDue(Licensing& licensing);
     /// At the start, sends what an earlier version left here, unless migration is settled.
@@ -343,18 +294,20 @@ class LicenseController : public juce::ChangeBroadcaster, private juce::Thread {
     std::uint64_t enqueued_ = 0;  // message thread: commands asked for
     std::uint64_t completed_ = 0; // worker: commands run
     juce::WaitableEvent wake_;
-    View view_;                         // message thread
-    Outcome lastOutcome_;               // worker
-    Action lastAction_ = Action::None;  // worker
-    std::int64_t lastAt_ = 0;           // worker
-    std::int64_t viewAt_ = 0;           // worker: the last View's nowUnix
-    std::int64_t viewDueAt_ = kNever;   // worker: when the last View's words change
-    std::optional<UpdateCheck> update_; // worker
-    std::int64_t nextUpdateCheck_ = 0;  // worker, Unix seconds
-    std::string updateFor_;             // worker: the licence update_ was checked for
-    std::string borrowingOffFor_;       // worker: the licence a borrow was refused for
-    bool betaUpdates_ = false;          // worker: the customer's opt-in
-    std::string buyUrl_;                // worker: PluginConfig::buyUrl
+    View view_;                                // message thread
+    Outcome lastOutcome_;                      // worker
+    Action lastAction_ = Action::None;         // worker
+    std::int64_t lastAt_ = 0;                  // worker
+    std::int64_t viewAt_ = 0;                  // worker: the last View's nowUnix
+    std::int64_t viewDueAt_ = kNever;          // worker: when the last View's words change
+    std::optional<UpdateCheck> update_;        // worker
+    std::int64_t nextUpdateCheck_ = 0;         // worker, Unix seconds
+    std::string updateFor_;                    // worker: the licence update_ was checked for
+    std::string borrowingOffFor_;              // worker: the licence a borrow was refused for
+    bool betaUpdates_ = false;                 // worker: the customer's opt-in
+    std::string buyUrl_;                       // worker: PluginConfig::buyUrl
+    std::string skippedVersion_;               // worker: Backend::skippedVersion()
+    std::unique_ptr<UpdateDownload> download_; // made with the controller; reset first at its end
     bool trialOffered_ = true;          // worker: the build has a trial, and the server agrees
     bool migrationSettled_ = true;      // worker: Backend::migrationSettled(), as of the start
     bool migrating_ = false;            // worker: migrateIfDue() is sending

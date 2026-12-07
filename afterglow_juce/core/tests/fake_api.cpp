@@ -251,6 +251,15 @@ HttpResponse FakeApi::send(const HttpRequest& http) {
     if (action == "updates") {
         return {200, updatesBody};
     }
+    if (action.compare(0, 10, "downloads/") == 0 && action.size() > 15 &&
+        action.compare(action.size() - 5, 5, "/link") == 0) {
+        const auto header = http.headers.find("Afterglow-Device-Credential");
+        const auto seats = seats_.find(r.licenseId);
+        const bool seat = header != http.headers.end() && seats != seats_.end() &&
+                          seats->second.count(r.device) != 0 &&
+                          seats->second.at(r.device).credential == header->second;
+        return seat ? HttpResponse{200, linkBody} : error(403, "NO_SEAT");
+    }
     if (action == "validate") {
         return validate(r);
     }

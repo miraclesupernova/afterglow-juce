@@ -135,6 +135,31 @@ class MachineBackend final : public Backend {
         }
         return f.existsAsFile() || f.replaceWithText("1\n");
     }
+    std::string skippedVersion() const override {
+        if (!folder_) {
+            return {};
+        }
+        // A version as the server writes one; anything else in the file skips nothing.
+        const auto v = skipFile().loadFileAsString().trim().toStdString();
+        return v.size() <= 64 && v.find_first_of(" \t\r\n") == std::string::npos ? v
+                                                                                 : std::string();
+    }
+    bool setSkippedVersion(const std::string& version) override {
+        if (!folder_ || !platform::makeLicenseDirectory(*folder_)) {
+            return false;
+        }
+        return skipFile().replaceWithText(juce::String(version) + "\n");
+    }
+    std::unique_ptr<InstallerFetch> installerFetch() override { return makeInstallerFetch(); }
+    juce::File downloadsFolder() const override {
+        // The account's home: a sandboxed host's $HOME points into its container.
+        const auto home = platform::realHome();
+        const juce::File base = home
+                                    ? juce::File(juce::String::fromUTF8(home->c_str()))
+                                    : juce::File::getSpecialLocation(juce::File::userHomeDirectory);
+        return installerFolder(base,
+                               juce::File::getSpecialLocation(juce::File::userDesktopDirectory));
+    }
     LegacyLicense legacyLicense() override {
         if (!findLegacy_) {
             return LegacyLicense::none();
@@ -157,6 +182,9 @@ class MachineBackend final : public Backend {
   private:
     juce::File betaFile() const {
         return juce::File(juce::String(*folder_)).getChildFile("beta-updates");
+    }
+    juce::File skipFile() const {
+        return juce::File(juce::String(*folder_)).getChildFile("skipped-update");
     }
     juce::File migratedFile() const {
         return juce::File(juce::String(*folder_)).getChildFile("migration-settled");
