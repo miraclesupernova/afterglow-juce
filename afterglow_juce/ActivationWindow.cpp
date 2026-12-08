@@ -12,7 +12,7 @@ ActivationWindow::ActivationWindow(LicenseController& controller, const juce::St
     setContentOwned(screens_, true);
     // The system's own edges resize it: no corner grip drawn over the screens' foot.
     setResizable(true, false);
-    setResizeLimits(kMinWidth, kMinHeight, kMaxWidth, kMaxHeight);
+    applyLimits();
 }
 
 ActivationWindow::~ActivationWindow() {
@@ -25,6 +25,7 @@ void ActivationWindow::open() {
         placed_ = true;
     }
     setVisible(true);
+    applyLimits(); // a frame some systems report only once the window is shown
     toFront(true);
 }
 
@@ -32,7 +33,22 @@ void ActivationWindow::closeButtonPressed() {
     setVisible(false);
 }
 
+void ActivationWindow::applyLimits() {
+    auto frame = getContentComponentBorder();
+    if (auto* peer = getPeer()) {
+        if (const auto native = peer->getFrameSizeIfPresent()) {
+            frame = {frame.getTop() + native->getTop(), frame.getLeft() + native->getLeft(),
+                     frame.getBottom() + native->getBottom(),
+                     frame.getRight() + native->getRight()};
+        }
+    }
+    const int w = frame.getLeftAndRight();
+    const int h = frame.getTopAndBottom();
+    setResizeLimits(kMinWidth + w, kMinHeight + h, kMaxWidth + w, kMaxHeight + h);
+}
+
 void ActivationWindow::setScreenSize(int width, int height) {
+    applyLimits();
     setContentComponentSize(std::clamp(width, kMinWidth, kMaxWidth),
                             std::clamp(height, kMinHeight, kMaxHeight));
 }

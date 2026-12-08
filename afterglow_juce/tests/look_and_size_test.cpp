@@ -270,12 +270,14 @@ TEST_CASE("look: the window resizes within its limits, in the plugin's colours",
     LicenseController controller([&] { return std::make_unique<FakeBackend>(api, machine, api); });
     ActivationWindow window(controller, "Demo licence");
     CHECK(window.isResizable());
+    // The limits are the screens': the window's own include whatever frame the system reports
+    // (Windows reports its title bar and borders even while the window is hidden).
     auto* limits = window.getConstrainer();
     REQUIRE(limits != nullptr);
-    CHECK(limits->getMinimumWidth() == ActivationWindow::kMinWidth);
-    CHECK(limits->getMinimumHeight() == ActivationWindow::kMinHeight);
-    CHECK(limits->getMaximumWidth() == ActivationWindow::kMaxWidth);
-    CHECK(limits->getMaximumHeight() == ActivationWindow::kMaxHeight);
+    CHECK(limits->getMaximumWidth() - limits->getMinimumWidth() ==
+          ActivationWindow::kMaxWidth - ActivationWindow::kMinWidth);
+    CHECK(limits->getMaximumHeight() - limits->getMinimumHeight() ==
+          ActivationWindow::kMaxHeight - ActivationWindow::kMinHeight);
     window.setScreenSize(600, 500); // the plugin's own choice
     CHECK(window.screens().getBounds().getWidth() == 600);
     CHECK(window.screens().getHeight() == 500);

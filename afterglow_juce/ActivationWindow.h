@@ -44,6 +44,10 @@ class ActivationWindow final : public juce::DocumentWindow {
     ActivationComponent& screens() noexcept { return *screens_; }
 
   private:
+    /// Sets the limits for the screens: JUCE applies them to the window with its native frame,
+    /// which Windows reports even while hidden and macOS once shown, so the frame is added.
+    void applyLimits();
+
     ActivationComponent* screens_; // owned by the window, as its content
     bool placed_ = false;
 };
