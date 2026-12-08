@@ -200,6 +200,9 @@ TEST_CASE("look: every colour on the screens comes from the scheme", "[branding]
         // On the drawn screen: no pixel in a colour the scheme replaced.
         const auto image =
             r.screens.createComponentSnapshot(r.screens.getLocalBounds(), true, 1.0F);
+        // Mapped once: on Windows a snapshot may be Direct2D's, where every getPixelAt copies
+        // the whole image back from the GPU, and a screen's worth of them outlasts the test.
+        const juce::Image::BitmapData pixels(image, juce::Image::BitmapData::readOnly);
         std::set<juce::uint32> stale;
         for (const auto* theme :
              {&afterglow::juce_adapter::skin::kDark, &afterglow::juce_adapter::skin::kLight}) {
@@ -209,7 +212,7 @@ TEST_CASE("look: every colour on the screens comes from the scheme", "[branding]
         int strays = 0;
         for (int y = 0; y < image.getHeight(); ++y) {
             for (int x = 0; x < image.getWidth(); ++x) {
-                strays += stale.count(image.getPixelAt(x, y).getARGB()) > 0 ? 1 : 0;
+                strays += stale.count(pixels.getPixelColour(x, y).getARGB()) > 0 ? 1 : 0;
             }
         }
         CHECK(strays == 0);
@@ -221,7 +224,7 @@ TEST_CASE("look: every colour on the screens comes from the scheme", "[branding]
         int muted = 0;
         for (int y = serial->getY(); y < serial->getBottom(); ++y) {
             for (int x = serial->getX(); x < serial->getRight(); ++x) {
-                muted += image.getPixelAt(x, y) == *b.colours.mutedText ? 1 : 0;
+                muted += pixels.getPixelColour(x, y) == *b.colours.mutedText ? 1 : 0;
             }
         }
         CHECK(muted > 10);
