@@ -279,6 +279,15 @@ TEST_CASE("client: optional members are sent only when set", "[client]") {
     CHECK(field(t.last, "email") == "<absent>");
     c.startTrial("me@example.com", kNow);
     CHECK(field(t.last, "email") == "me@example.com");
+    CHECK(parseJson(t.last.body)->member("marketing_consent") == nullptr);
+    c.startTrial("me@example.com", kNow, true); // the news box, ticked
+    const auto sent = parseJson(t.last.body);   // kept: member() points into it
+    REQUIRE(sent);
+    const auto* news = sent->member("marketing_consent");
+    REQUIRE(news != nullptr);
+    CHECK(news->boolean);
+    c.startTrial("", kNow, true); // no address: no consent to send
+    CHECK(parseJson(t.last.body)->member("marketing_consent") == nullptr);
     c.borrow("lic_1", "agdc_x", 0, kNow);
     CHECK(parseJson(t.last.body)->member("duration_seconds") == nullptr);
     c.borrow("lic_1", "agdc_x", 3600, kNow);

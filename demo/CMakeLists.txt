@@ -1,4 +1,4 @@
-# The demo plugin: a gain effect gated by an Afterglow licence, as VST3, AU, CLAP and
+# The demo plugin: a gain effect gated by an Afterglow licence, as VST3, AU, CLAP, AAX and
 # Standalone. It is the worked example of afterglow_juce.
 #
 # Its seller comes from cache variables, so one source builds against any account; unset,
@@ -16,14 +16,32 @@ set(demo_name "Afterglow Demo")
 set(demo_code AgDm)
 set(demo_id audio.afterglow.demo)
 
+# AAX, for Pro Tools, on macOS and Windows. JUCE 8 and later carry Avid's AAX SDK; JUCE 7
+# needs Avid's own copy, given by path and never committed (it is under Avid's licence). An
+# unsigned AAX loads only in a Pro Tools developer build; a shipped one is signed with PACE's
+# tools first.
+set(AFTERGLOW_AAX_SDK_PATH "" CACHE PATH "Avid's AAX SDK, for JUCE 7 (JUCE 8 and later carry it)")
+set(demo_formats VST3 AU Standalone)
+if(APPLE OR WIN32)
+    if(AFTERGLOW_AAX_SDK_PATH)
+        juce_set_aax_sdk_path("${AFTERGLOW_AAX_SDK_PATH}")
+        list(APPEND demo_formats AAX)
+    elseif(_afterglow_juce_release VERSION_GREATER_EQUAL 8.0.0)
+        list(APPEND demo_formats AAX)
+    endif()
+endif()
+
 juce_add_plugin(AfterglowDemo
     COMPANY_NAME "Miracle Supernova OÜ"
     COMPANY_WEBSITE "https://afterglow.audio"
     PRODUCT_NAME "${demo_name}"
     BUNDLE_ID ${demo_id}
+    # The demo's own version, not the SDK's: update checks compare it with the releases
+    # published for it, so it must not move each time the SDK does.
+    VERSION 0.1.0
     PLUGIN_MANUFACTURER_CODE Aftg
     PLUGIN_CODE ${demo_code}
-    FORMATS VST3 AU Standalone
+    FORMATS ${demo_formats}
     IS_SYNTH FALSE
     NEEDS_MIDI_INPUT FALSE
     NEEDS_MIDI_OUTPUT FALSE

@@ -73,6 +73,7 @@ class ActivationComponent : public juce::Component,
     void chooseLicenseFile();
     void showSignIn(const View& v);
     void layOutSignIn(juce::Rectangle<int>& area);
+    void layOutTrialExtras(juce::Rectangle<int>& area);
     void layOutBadge(juce::Rectangle<int> foot);
     void removeClicked();
     /// Shows or hides Buy (Renew), with the words that fit the state.
@@ -99,6 +100,8 @@ class ActivationComponent : public juce::Component,
     juce::Label headline_, message_, details_, notice_, code_, codeHint_;
     /// Opt in to beta updates (the controller remembers it for this computer).
     juce::ToggleButton beta_;
+    /// The trial's "email me news" box: unticked, shown with the email field.
+    juce::ToggleButton news_;
     juce::TextEditor serial_, email_;
     juce::TextButton activate_, trial_, check_, deactivate_, release_, lease_, borrow_,
         saveRequest_, loadFile_, signIn_, openPage_, copyLink_, cancelSignIn_, diagnostics_, buy_;

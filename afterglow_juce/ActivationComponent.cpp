@@ -40,7 +40,12 @@ ActivationComponent::ActivationComponent(LicenseController& controller) : contro
             controller_.activate(serial_.getText().trim());
         }
     };
-    trial_.onClick = [this] { controller_.startTrial(email_.getText().trim()); };
+    // The news box counts only with an address to send news to.
+    trial_.onClick = [this] {
+        controller_.startTrial(email_.getText().trim(), news_.getToggleState());
+    };
+    addChildComponent(news_);
+    email_.onTextChange = [this] { refresh(); }; // the news box comes with an address
     check_.onClick = [this] { controller_.checkNow(); };
     deactivate_.onClick = [this] { removeClicked(); };
     release_.onClick = [this] { controller_.release(); };
@@ -156,6 +161,7 @@ void ActivationComponent::applyText() {
         {&cancelSignIn_, Msg::ButtonCancel},
         {&diagnostics_, Msg::ButtonCopyDiagnostics},
         {&beta_, Msg::ButtonBeta},
+        {&news_, Msg::ButtonNews},
     };
     for (const auto& [button, message] : labels) {
         button->setButtonText(t(message));
@@ -252,6 +258,7 @@ void ActivationComponent::showSignIn(const View& v) {
     for (auto* hidden : {&serial_, &email_}) {
         hidden->setVisible(false);
     }
+    news_.setVisible(false);
     for (auto* hidden : {&activate_, &trial_, &saveRequest_, &loadFile_, &signIn_, &buy_}) {
         hidden->setVisible(false);
     }
@@ -289,6 +296,8 @@ void ActivationComponent::refresh() {
     const bool offerTrial =
         (s == LicenseState::Unlicensed || s == LicenseState::Loading) && v.trialOffered;
     email_.setVisible(offerTrial);
+    // News needs an address to go to: the box shows once one is typed.
+    news_.setVisible(offerTrial && email_.getText().trim().isNotEmpty());
     trial_.setVisible(offerTrial);
     includes_.setVisible((offerTrial || s == LicenseState::Trial) &&
                          !branding_.trialIncludes.isEmpty());

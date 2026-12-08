@@ -12,7 +12,7 @@
 
   ID:                 afterglow_juce
   vendor:             afterglow
-  version:            0.7.0
+  version:            0.8.0
   name:               Afterglow licensing
   description:        Activation, validation, offline files and floating leases for Afterglow.
   website:            https://afterglow.audio

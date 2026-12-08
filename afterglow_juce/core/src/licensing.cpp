@@ -241,14 +241,14 @@ Outcome Licensing::migrate(std::string_view license, std::int64_t nowMs) {
     return out;
 }
 
-Outcome Licensing::startTrial(std::string_view email, std::int64_t nowMs) {
+Outcome Licensing::startTrial(std::string_view email, std::int64_t nowMs, bool news) {
     if (!ensureClient()) {
         return failed(noClient(config_));
     }
     Outcome out;
     out.transition.next = snapshot_;
     const auto sent = ports_.clock.nowUnixSeconds();
-    answer(Op::Trial, client_->startTrial(email, sent), sent, nowMs, out);
+    answer(Op::Trial, client_->startTrial(email, sent, news), sent, nowMs, out);
     return out;
 }
 

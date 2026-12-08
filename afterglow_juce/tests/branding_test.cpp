@@ -277,12 +277,15 @@ TEST_CASE("branding: a long toggle label fits at the first layout", "[branding][
     screens.setText(
         std::make_shared<const ScreenText>(ScreenText::Overrides{{"button.beta", label}}));
     screens.setSize(620, 360);
+    int found = 0;
     for (auto* child : screens.getChildren()) {
-        if (auto* t = dynamic_cast<juce::ToggleButton*>(child)) {
-            CHECK(t->getButtonText() == label);
+        if (auto* t = dynamic_cast<juce::ToggleButton*>(child); t != nullptr && t->isVisible()) {
+            CHECK(t->getButtonText() == label); // the beta toggle: the trial's news box is hidden
             CHECK(t->getWidth() > 400);
+            ++found;
         }
     }
+    CHECK(found == 1);
 }
 
 namespace {

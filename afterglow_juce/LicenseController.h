@@ -214,7 +214,8 @@ class LicenseController : public juce::ChangeBroadcaster, private juce::Thread {
 
     /// Commands for the UI: queued, run on the worker in order. Message thread.
     void activate(const juce::String& serial);
-    void startTrial(const juce::String& email);
+    /// news: the trial screen's box to get the seller's news, ticked (sent only with an email).
+    void startTrial(const juce::String& email, bool news = false);
     void checkNow();
     void lease();
     void borrow(std::int64_t seconds);

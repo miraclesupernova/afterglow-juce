@@ -128,8 +128,9 @@ class ApiClient {
     /// plugin left on this computer, byte for byte (at most kMaxLegacyLicenseBytes). The
     /// seller's server decides; the answer reads as activate()'s.
     Answer migrate(std::string_view license, std::int64_t nowUnix);
-    /// POST /v1/client/trials: start or resume this device's trial. email may be empty.
-    Answer startTrial(std::string_view email, std::int64_t nowUnix);
+    /// POST /v1/client/trials: start or resume this device's trial. email may be empty. news:
+    /// the user ticked the box to get the seller's news; sent only with an email.
+    Answer startTrial(std::string_view email, std::int64_t nowUnix, bool news = false);
     /// POST .../validate: confirm the seat this device holds.
     /// credential is this device's (empty: none sent); with it, the server also records the
     /// device's details and last use, at most once a day. The answer is the same

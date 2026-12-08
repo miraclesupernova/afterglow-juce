@@ -58,9 +58,9 @@ void LicenseController::activate(const juce::String& serial) {
         return l.activate(s, ms);
     });
 }
-void LicenseController::startTrial(const juce::String& email) {
-    enqueue(Action::Trial, [e = email.toStdString()](Licensing& l, std::int64_t ms) {
-        return l.startTrial(e, ms);
+void LicenseController::startTrial(const juce::String& email, bool news) {
+    enqueue(Action::Trial, [e = email.toStdString(), news](Licensing& l, std::int64_t ms) {
+        return l.startTrial(e, ms, news);
     });
 }
 void LicenseController::checkNow() {

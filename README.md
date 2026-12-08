@@ -19,7 +19,7 @@ a source archive and its `SHA256SUMS`. With CMake's `FetchContent`, pin the arch
 ```cmake
 include(FetchContent)
 FetchContent_Declare(afterglow
-    URL https://github.com/miraclesupernova/afterglow-juce/releases/download/v0.5.0/afterglow-juce-0.5.0.tar.gz
+    URL https://github.com/miraclesupernova/afterglow-juce/releases/download/v0.7.0/afterglow-juce-0.7.0.tar.gz
     URL_HASH SHA256=<the archive's line in SHA256SUMS>)
 FetchContent_MakeAvailable(afterglow)
 

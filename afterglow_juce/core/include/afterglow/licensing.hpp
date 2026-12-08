@@ -171,8 +171,9 @@ class Licensing {
     /// with LEGACY_LICENSE_SIZE, and nothing sent, for an empty file or one over
     /// kMaxLegacyLicenseBytes.
     Outcome migrate(std::string_view license, std::int64_t nowMs);
-    /// Starts or resumes this device's trial. email may be empty.
-    Outcome startTrial(std::string_view email, std::int64_t nowMs);
+    /// Starts or resumes this device's trial. email may be empty. news: the user agreed to get
+    /// the seller's news at that address (an unticked box they ticked); ignored without an email.
+    Outcome startTrial(std::string_view email, std::int64_t nowMs, bool news = false);
     /// Takes a floating seat now (after release(), or when the customer asks to retry).
     Outcome lease(std::int64_t nowMs);
     /// Holds the floating seat offline for up to seconds (0: the policy's most).

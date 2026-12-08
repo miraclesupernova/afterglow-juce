@@ -81,9 +81,7 @@ void ActivationComponent::resized() {
             trial_.setBounds(r.removeFromRight(widthFor(trial_, 110)));
             r.removeFromRight(8);
             email_.setBounds(r);
-            if (includes_.isVisible()) {
-                includes_.setBounds(row(18 * std::min(4, branding_.trialIncludes.size())));
-            }
+            layOutTrialExtras(area);
         }
         r = row(28);
         if (buy_.isVisible()) { // under Activate and Start trial: the other way to a licence
@@ -129,6 +127,42 @@ void ActivationComponent::resized() {
         beta_.setBounds(row(24).removeFromLeft(std::max(240, beta_.getWidth())));
         update_.layOut(area);
     }
+}
+
+// Under the trial's email: the news box (once an address is typed) and what the trial
+// includes. Both showing, the box sits beside the list when the list leaves it room, so a full
+// list keeps the rows below theirs; otherwise the box takes a row of its own.
+void ActivationComponent::layOutTrialExtras(juce::Rectangle<int>& area) {
+    const auto row = [&area](int h) {
+        auto r = area.removeFromTop(h);
+        area.removeFromTop(8);
+        return r;
+    };
+    int boxWidth = 0;
+    if (news_.isVisible()) {
+        news_.setSize(news_.getWidth(), 24); // measured at the height it gets
+        news_.changeWidthToFitText();
+        boxWidth = std::max(240, news_.getWidth());
+    }
+    if (!includes_.isVisible()) {
+        if (boxWidth > 0) {
+            news_.setBounds(row(24).removeFromLeft(boxWidth));
+        }
+        return;
+    }
+    auto block = row(18 * std::min(4, branding_.trialIncludes.size()));
+    int widest = 0;
+    for (const auto& line : branding_.trialIncludes) {
+        widest = std::max(
+            widest, juce::roundToInt(std::ceil(compat::textWidth(includes_.getFont(), line))));
+    }
+    if (boxWidth > 0 && block.getWidth() - boxWidth - 16 >= widest + 8) {
+        news_.setBounds(block.removeFromRight(boxWidth).withHeight(24));
+        block.removeFromRight(16);
+    } else if (boxWidth > 0) {
+        news_.setBounds(row(24).removeFromLeft(boxWidth));
+    }
+    includes_.setBounds(block);
 }
 
 } // namespace afterglow::juce_adapter

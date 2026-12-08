@@ -134,6 +134,7 @@
     X(ButtonBeta, "button.beta", "Offer me beta versions") \
     X(FieldSerial, "field.serial", "Serial, e.g. AGW-XXXXX-XXXXX-XXXXX-XXXXX") \
     X(FieldEmail, "field.email", "Email for the trial (optional)") \
+    X(ButtonNews, "button.news", "Also email me news and offers") \
     X(ChooserSaveRequest, "chooser.save_request", "Save the device request") \
     X(ChooserLoadFile, "chooser.load_file", "Load the licence file") \
     X(MessageWorking, "message.working", "Working...") \

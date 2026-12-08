@@ -174,6 +174,13 @@ TEST_CASE("screens: Buy, Renew and the trial fit the sizes the screens are shown
         controller.start();
         REQUIRE(waitFor([&] { return visibleButtonTexts(screens).count("Buy") == 1; }));
         fits("unlicensed");
+        for (auto* child : screens.getChildren()) { // the news box shows with an address
+            if (auto* e = dynamic_cast<juce::TextEditor*>(child);
+                e != nullptr && e->getTextToShowWhenEmpty().startsWith("Email")) {
+                e->setText("me@example.com", true);
+            }
+        }
+        fits("unlicensed, an email typed");
         controller.startTrial("me@example.com");
         REQUIRE(waitFor([&] { return controller.view().snapshot.state == LicenseState::Trial; }));
         fits("trial");
@@ -256,4 +263,50 @@ TEST_CASE("screens: a trial offline past the grace needs a connection, not a pur
     controller.checkNow();
     REQUIRE(waitFor([&] { return shows(screens, "Your trial has ended"); }));
     CHECK(visibleButtonTexts(screens).count("Check now") == 0);
+}
+
+// The trial screen's news box: unticked, shown once an email is typed, and sent with the email
+// only once ticked.
+TEST_CASE("screens: the trial's news box comes with an email, unticked, sent only when ticked",
+          "[screens]") {
+    FakeClock server{1'795'780'800};
+    FakeClock machine{1'795'780'800};
+    FakeApi api{server};
+    LicenseController controller([&] { return std::make_unique<FakeBackend>(api, machine, api); });
+    ActivationComponent screens(controller);
+    screens.setSize(480, 360);
+    controller.start();
+    REQUIRE(waitFor([&] { return controller.view().snapshot.state == LicenseState::Unlicensed; }));
+    juce::ToggleButton* news = nullptr;
+    juce::TextEditor* email = nullptr;
+    for (auto* child : screens.getChildren()) {
+        if (auto* t = dynamic_cast<juce::ToggleButton*>(child);
+            t != nullptr && t->getButtonText() == "Also email me news and offers") {
+            news = t;
+        }
+        if (auto* e = dynamic_cast<juce::TextEditor*>(child);
+            e != nullptr && e->getTextToShowWhenEmpty().startsWith("Email")) {
+            email = e;
+        }
+    }
+    REQUIRE(news != nullptr);
+    REQUIRE(email != nullptr);
+    CHECK(waitFor([&] { return email->isVisible(); }));
+    CHECK_FALSE(news->isVisible()); // no address yet: nothing to send news to
+    email->setText("me@example.com", true);
+    CHECK(waitFor([&] { return news->isVisible(); })); // the editor tells of a change async
+    CHECK_FALSE(news->getToggleState());
+    fitsAndSnapshot(screens, "trial-offer");
+    news->setToggleState(true, juce::sendNotification);
+    button(screens, "Start trial").triggerClick();
+    REQUIRE(waitFor([&] { return controller.view().snapshot.state == LicenseState::Trial; }));
+    std::string body;
+    for (const auto& r : api.requests()) {
+        if (r.path == "/v1/client/trials") {
+            body = r.body; // the last one: the trial started
+        }
+    }
+    CHECK(body.find("\"marketing_consent\":true") != std::string::npos);
+    CHECK(body.find("\"email\":\"me@example.com\"") != std::string::npos);
+    CHECK_FALSE(news->isVisible());
 }

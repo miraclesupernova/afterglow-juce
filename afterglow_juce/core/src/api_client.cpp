@@ -166,13 +166,18 @@ Answer ApiClient::migrate(std::string_view license, std::int64_t nowUnix) {
         {}, true, nowUnix);
 }
 
-Answer ApiClient::startTrial(std::string_view email, std::int64_t nowUnix) {
+Answer ApiClient::startTrial(std::string_view email, std::int64_t nowUnix, bool news) {
     // A trial names its computer too, so the merchant's console shows more than a device ID.
-    return call(
-        "/v1/client/trials",
-        withKeys(withDevice(email.empty() ? std::string() : member("email", email), config_.device),
-                 config_.keys),
-        {}, true, nowUnix);
+    // Agreeing to news means nothing without an address to send it to.
+    std::string members;
+    if (!email.empty()) {
+        members = member("email", email);
+        if (news) {
+            members += ",\"marketing_consent\":true";
+        }
+    }
+    return call("/v1/client/trials", withKeys(withDevice(members, config_.device), config_.keys),
+                {}, true, nowUnix);
 }
 
 Answer ApiClient::validate(std::string_view licenseId, std::string_view credential,
