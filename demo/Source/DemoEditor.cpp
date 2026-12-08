@@ -2,7 +2,8 @@
 #include "DemoEditor.h"
 
 DemoEditor::DemoEditor(DemoProcessor& owner)
-    : AudioProcessorEditor(owner), activation_(owner.license()), attachment_(owner.gain(), gain_) {
+    : AudioProcessorEditor(owner), license_(owner.license()), activation_(owner.license()),
+      attachment_(owner.gain(), gain_) {
     // The plugin's look: an accent (buttons derive from it as checkout does), and what the
     // trial includes. A translation would go to activation_.setText().
     afterglow::juce_adapter::Branding branding;
@@ -13,7 +14,21 @@ DemoEditor::DemoEditor(DemoProcessor& owner)
     addAndMakeVisible(gain_);
     window_.onClick = [&owner] { owner.showLicenceWindow(); };
     addAndMakeVisible(window_);
-    setSize(620, 360);
+    addAndMakeVisible(licensedTo_);
+    license_.addChangeListener(this);
+    changeListenerCallback(nullptr);
+    setSize(620, 384);
+}
+
+DemoEditor::~DemoEditor() {
+    license_.removeChangeListener(this);
+}
+
+void DemoEditor::changeListenerCallback(juce::ChangeBroadcaster*) {
+    // The message thread, where the controller's view is read.
+    const auto holder = license_.licensedTo();
+    licensedTo_.setText(holder ? "Licensed to " + holder->toString() : juce::String(),
+                        juce::dontSendNotification);
 }
 
 void DemoEditor::paint(juce::Graphics& g) {
@@ -22,6 +37,7 @@ void DemoEditor::paint(juce::Graphics& g) {
 
 void DemoEditor::resized() {
     auto area = getLocalBounds();
+    licensedTo_.setBounds(area.removeFromBottom(24).reduced(16, 0));
     auto bottom = area.removeFromBottom(48).reduced(16, 8);
     window_.setBounds(bottom.removeFromRight(150));
     bottom.removeFromRight(8);

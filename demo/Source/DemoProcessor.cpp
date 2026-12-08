@@ -53,6 +53,25 @@ void DemoProcessor::showLicenceWindow() {
     if (licenceWindow_ == nullptr) {
         licenceWindow_ = std::make_unique<afterglow::juce_adapter::ActivationWindow>(
             license(), "Afterglow Demo licence");
+        // A plugin with a look of its own: its full colour scheme, each colour as given, on the
+        // screens and the window around them. Any left out would come from the theme.
+        afterglow::juce_adapter::Branding branding;
+        auto& c = branding.colours;
+        c.background = juce::Colour(0xFF14121A);
+        c.surface = juce::Colour(0xFF2A2633);
+        c.field = juce::Colour(0xFF1D1A24);
+        c.text = juce::Colour(0xFFF2EDE4);
+        c.mutedText = juce::Colour(0xFFA49C90);
+        c.accent = juce::Colour(0xFFFFB454);
+        c.accentText = juce::Colour(0xFF14121A);
+        c.border = juce::Colour(0xFF4A4452);
+        c.error = juce::Colour(0xFFFF6B5E);
+        c.warning = juce::Colour(0xFFFFD166);
+        c.link = juce::Colour(0xFFFFB454);
+        branding.trialIncludes = {"The full plugin for 14 days, with every preset."};
+        licenceWindow_->setBranding(std::move(branding));
+        // Larger than the default; the customer can resize it within the SDK's limits.
+        licenceWindow_->setScreenSize(560, 440);
     }
     licenceWindow_->open();
 }

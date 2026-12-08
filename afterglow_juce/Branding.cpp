@@ -147,6 +147,42 @@ AccentColours deriveAccent(juce::Colour accent, Branding::Appearance appearance)
     return colours(lighter(base, product(t.step, 100)), true).first;
 }
 
+namespace {
+
+void put(std::uint32_t& slot, const std::optional<juce::Colour>& c) {
+    if (c) {
+        slot = c->getARGB();
+    }
+}
+
+/// The plugin's own colours over p, each in the slots it stands for.
+void applyScheme(skin::Palette& p, const Branding::Colours& c, Branding::Appearance appearance) {
+    put(p.bg, c.background);
+    put(p.side, c.background);
+    put(p.raised, c.surface);
+    put(p.neutralBg, c.surface);
+    put(p.surface, c.field);
+    put(p.sunken, c.field);
+    put(p.text, c.text);
+    put(p.muted, c.mutedText);
+    if (c.mutedText) { // the quietest words: muted, a step toward the background
+        p.subtle = c.mutedText->interpolatedWith(juce::Colour(p.bg), 0.25F).getARGB();
+    }
+    if (c.accent) {
+        const bool light = appearance == Branding::Appearance::light;
+        p.primary = p.accent = p.focus = c.accent->getARGB();
+        p.primaryHover = (light ? c.accent->darker(0.1F) : c.accent->brighter(0.1F)).getARGB();
+        p.primaryActive = (light ? c.accent->darker(0.2F) : c.accent->darker(0.05F)).getARGB();
+        p.onPrimary = c.accent->contrasting(1.0F).getARGB();
+    }
+    put(p.onPrimary, c.accentText);
+    put(p.line, c.border);
+    put(p.badFg, c.error);
+    put(p.warnFg, c.warning);
+}
+
+} // namespace
+
 skin::Palette brandedPalette(const Branding& branding) {
     skin::Palette p =
         branding.appearance == Branding::Appearance::light ? skin::kLight : skin::kDark;
@@ -159,7 +195,16 @@ skin::Palette brandedPalette(const Branding& branding) {
         p.accent = a.primary;
         p.focus = a.primary;
     }
+    applyScheme(p, branding.colours, branding.appearance);
     return p;
+}
+
+LinkColours linkColours(const Branding& branding, const skin::Palette& palette) {
+    const juce::Colour text(palette.text);
+    if (const auto& link = branding.colours.link) {
+        return {*link, link->interpolatedWith(text, 0.5F)};
+    }
+    return {juce::Colour(palette.muted), text};
 }
 
 } // namespace afterglow::juce_adapter

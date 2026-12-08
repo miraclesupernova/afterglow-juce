@@ -41,6 +41,10 @@ void ActivationComponent::layOutBadge(juce::Rectangle<int> foot) {
 
 void ActivationComponent::resized() {
     auto area = getLocalBounds().reduced(16);
+    // A wide window keeps the screens one column, centred, rather than fields a screen long.
+    if (area.getWidth() > kMaxColumnWidth) {
+        area = area.withSizeKeepingCentre(kMaxColumnWidth, area.getHeight());
+    }
     // For support, in every state: at the foot, out of the way of the licence's own actions.
     auto foot = area.removeFromBottom(24);
     diagnostics_.setBounds(

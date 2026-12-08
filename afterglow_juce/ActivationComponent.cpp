@@ -167,8 +167,9 @@ void ActivationComponent::applyText() {
         button->setButtonText(t(message));
     }
     deactivate_.setButtonText(t(confirmingRemove_ ? Msg::ButtonConfirmRemove : Msg::ButtonRemove));
-    serial_.setTextToShowWhenEmpty(t(Msg::FieldSerial), juce::Colours::grey);
-    email_.setTextToShowWhenEmpty(t(Msg::FieldEmail), juce::Colours::grey);
+    const juce::Colour hint(skin_->palette().muted);
+    serial_.setTextToShowWhenEmpty(t(Msg::FieldSerial), hint);
+    email_.setTextToShowWhenEmpty(t(Msg::FieldEmail), hint);
     codeHint_.setText(t(Msg::MessageSignInHint), juce::dontSendNotification);
     // "Powered by {afterglow}": a translation may put the name anywhere in the sentence.
     // ScreenText refuses a translation without the name, so it is always there; were it not,
@@ -214,7 +215,11 @@ void ActivationComponent::applyColours() {
         l->setFont(compat::font(PoweredByLink::kTextHeight));
         l->setBorderSize({});
     }
-    badgeLink_.setColours(juce::Colour(p.muted), juce::Colour(p.text));
+    const LinkColours link = linkColours(branding_, p);
+    badgeLink_.setColours(link.rest, link.hover);
+    for (auto* e : {&serial_, &email_}) { // the placeholder, in the muted text
+        e->setTextToShowWhenEmpty(e->getTextToShowWhenEmpty(), juce::Colour(p.muted));
+    }
     repaint();
 }
 
@@ -276,6 +281,7 @@ void ActivationComponent::refresh() {
                      : copied_           ? t(Msg::MessageDiagnosticsCopied)
                                          : resultMessage(v, t),
                      juce::dontSendNotification);
+    colourMessage(v);
     if (v.notices != noticesShown_) {
         noticesShown_ = v.notices;
         noticeOn_ = true;
@@ -330,6 +336,16 @@ void ActivationComponent::refresh() {
     showBuy(v);
     showSignIn(v);
     resized();
+}
+
+/// The message in the error colour while it is a refusal's or a failure's, else muted.
+void ActivationComponent::colourMessage(const View& v) {
+    const auto k = v.last.kind;
+    const bool failed = !dropping_ && !v.busy && !confirmingRemove_ && !copied_ &&
+                        (k == Outcome::Kind::Denied || k == Outcome::Kind::Refused ||
+                         k == Outcome::Kind::Unreachable || k == Outcome::Kind::Failed);
+    const skin::Palette& p = skin_->palette();
+    message_.setColour(juce::Label::textColourId, juce::Colour(failed ? p.badFg : p.muted));
 }
 
 void ActivationComponent::showBuy(const View& v) {

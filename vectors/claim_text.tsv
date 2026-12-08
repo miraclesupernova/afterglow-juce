@@ -1,0 +1,20 @@
+# encoded	decoded, percent-encoded again with every byte outside printable ASCII escaped, or INVALID
+Jane Doe	Jane Doe
+Zo%C3%AB %22Zo%22 %26 %3CCo%3E 100%25	Zo%C3%AB "Zo" & <Co> 100%25
+%F0%9F%8E%B9 Keys	%F0%9F%8E%B9 Keys
+%5C	\
+%c3%ab	INVALID
+%41	INVALID
+%2	INVALID
+%	INVALID
+100%	INVALID
+%ZZ	INVALID
+%C3	INVALID
+%C0%AF	INVALID
+%ED%A0%80	INVALID
+line%0Abreak	INVALID
+%C2%85	INVALID
+a&b	INVALID
+<b>	INVALID
+<DEL>	INVALID
+%E2%80%AE evil	%E2%80%AE evil

@@ -39,6 +39,9 @@ class ActivationComponent : public juce::Component,
                             public juce::FileDragAndDropTarget,
                             private juce::ChangeListener {
   public:
+    /// The widest the screens' column grows; past it, the column stays centred.
+    static constexpr int kMaxColumnWidth = 640;
+
     explicit ActivationComponent(LicenseController& controller);
     ~ActivationComponent() override;
 
@@ -83,8 +86,10 @@ class ActivationComponent : public juce::Component,
     const ScreenText& text() const { return text_ ? *text_ : ScreenText::english(); }
     /// Puts the words on the buttons, fields and hints.
     void applyText();
-    /// Gives the labels the skin's colours.
+    /// Gives the labels, the fields' placeholders and the link the skin's colours.
     void applyColours();
+    /// Colours the message: the error colour for a refusal or failure, else muted.
+    void colourMessage(const View& v);
 
     LicenseController& controller_;
     std::unique_ptr<SkinLookAndFeel> skin_ = std::make_unique<SkinLookAndFeel>();

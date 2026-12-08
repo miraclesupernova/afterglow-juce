@@ -90,7 +90,20 @@ struct Claims {
     /// A trial's own end, Unix seconds; 0 when absent. exp is at most the offline grace away,
     /// so for a longer trial only this says how many days are left.
     std::int64_t trialUntil = 0;
+    /// Whom the licence is for, as the seller gave it, in UTF-8: on a valid token only, and
+    /// empty when the licence has no owner, the seller gave no name, or the claim is not a
+    /// well-formed encoding (claimText()). They only inform: show them, never decide by them.
+    std::string customerName;
+    std::string customerEmail;
 };
+
+/// A customer_name or customer_email claim as text, or nothing. The claim is percent-encoded so
+/// the payload stays printable ASCII without escapes: a byte stands for itself when it is
+/// printable ASCII other than " % & < > and backslash, and every other byte is %XX in
+/// upper-case hex. Anything else (a stray %, lower-case hex, an escaped byte that stands for
+/// itself, a byte that should have been escaped) is refused, as is text that is not UTF-8 or
+/// holds a control character, so one text has one spelling (vectors/claim_text.tsv).
+std::optional<std::string> claimText(std::string_view encoded);
 
 /// What a client knows the token must be about.
 struct Expect {

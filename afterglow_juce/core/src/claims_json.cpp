@@ -7,6 +7,7 @@
 #include "claims_json.hpp"
 
 #include "claims_reader.hpp"
+#include "utf8.hpp"
 
 #include <algorithm>
 #include <cstddef>
@@ -51,8 +52,12 @@ constexpr Field kFields[] = {
     {"grace_until", Kind::Integer, false},
     {"owned", Kind::Bool, false},
     {"trial_until", Kind::Integer, false},
+    {"customer_name", Kind::String, false},
+    {"customer_email", Kind::String, false},
 };
 constexpr std::size_t kFieldCount = sizeof kFields / sizeof kFields[0];
+// assign() gives the last field the switch's default: a new claim needs its own case there.
+static_assert(kFieldCount == 25, "a new claim needs its case in assign()");
 
 /// The claim listing the claims a reader must understand to accept the token.
 constexpr std::string_view kCrit = "crit";
@@ -137,8 +142,15 @@ void assign(Claims& c, std::size_t field, const Value& v) {
     case 21:
         c.owned = v.flag;
         break;
-    default:
+    case 22:
         c.trialUntil = v.number;
+        break;
+    // The owner's text, shown only: a malformed one shows nothing.
+    case 23:
+        c.customerName = claimText(v.text).value_or("");
+        break;
+    default:
+        c.customerEmail = claimText(v.text).value_or("");
         break;
     }
 }
@@ -238,3 +250,66 @@ std::optional<Claims> parseClaims(std::string_view raw) {
 }
 
 } // namespace afterglow::detail
+
+namespace afterglow {
+namespace {
+
+bool literalClaimByte(unsigned char b) {
+    return b >= 0x20 && b <= 0x7E && b != '"' && b != '%' && b != '&' && b != '<' && b != '>' &&
+           b != '\\';
+}
+
+int upperHexDigit(char c) {
+    if (c >= '0' && c <= '9') {
+        return c - '0';
+    }
+    return c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1;
+}
+
+/// A C0 or C1 control character, or DEL, in well-formed UTF-8.
+bool hasControl(std::string_view s) {
+    for (std::size_t i = 0; i < s.size(); ++i) {
+        const auto b = static_cast<unsigned char>(s[i]);
+        if (b < 0x20 || b == 0x7F) {
+            return true;
+        }
+        // U+0080 to U+009F are C2 80 to C2 9F.
+        if (b == 0xC2 && i + 1 < s.size() && static_cast<unsigned char>(s[i + 1]) <= 0x9F) {
+            return true;
+        }
+    }
+    return false;
+}
+
+} // namespace
+
+std::optional<std::string> claimText(std::string_view encoded) {
+    std::string out;
+    out.reserve(encoded.size());
+    for (std::size_t i = 0; i < encoded.size(); ++i) {
+        const auto b = static_cast<unsigned char>(encoded[i]);
+        if (b != '%') {
+            if (!literalClaimByte(b)) {
+                return std::nullopt;
+            }
+            out.push_back(static_cast<char>(b));
+            continue;
+        }
+        if (i + 2 >= encoded.size()) {
+            return std::nullopt;
+        }
+        const int hi = upperHexDigit(encoded[i + 1]);
+        const int lo = upperHexDigit(encoded[i + 2]);
+        if (hi < 0 || lo < 0 || literalClaimByte(static_cast<unsigned char>(hi * 16 + lo))) {
+            return std::nullopt;
+        }
+        out.push_back(static_cast<char>(hi * 16 + lo));
+        i += 2;
+    }
+    if (!utf8::valid(out) || hasControl(out)) {
+        return std::nullopt;
+    }
+    return out;
+}
+
+} // namespace afterglow

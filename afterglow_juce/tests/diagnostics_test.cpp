@@ -91,15 +91,18 @@ TEST_CASE("diagnostics: the report says what support needs", "[diagnostics]") {
 // could be used as this computer.
 TEST_CASE("diagnostics: never a secret or a personal value", "[diagnostics]") {
     Rig r;
-    r.api.addLicense("SERIAL-1");
+    r.api.addLicense("SERIAL-1").ownerClaims =
+        R"(,"customer_name":"Ada Lovelace","customer_email":"ada@example.com")";
     r.activate("SERIAL-1");
     const auto file = afterglow::decodeLicenseCache(*r.file->blob);
     REQUIRE(file);
     REQUIRE_FALSE(file->credential.empty());
+    REQUIRE(r.controller.licensedTo()); // the owner is in hand, and stays out of the report
     const juce::String report = r.controller.diagnostics();
     for (const std::string& never :
          {file->credential, file->token, std::string("SERIAL-1"), std::string(kMachineA),
-          std::string("Zoë"), r.api.config().publishableKey}) {
+          std::string("Zoë"), std::string("Ada Lovelace"), std::string("ada@example.com"),
+          r.api.config().publishableKey}) {
         INFO(never);
         CHECK_FALSE(report.contains(juce::String(never)));
     }

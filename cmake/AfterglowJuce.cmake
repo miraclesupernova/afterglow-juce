@@ -3,7 +3,8 @@
 #
 # AFTERGLOW_JUCE_VERSION picks a release from the table below, each pinned by the SHA-256 of its
 # tarball so a moved tag cannot change what we build. CI builds and tests the oldest and the
-# newest release of each major version; the oldest it passes on is the oldest supported
+# newest release of each major version, plus 9.0.3, a release a plugin ships on; the oldest it
+# passes on is the oldest supported
 # (afterglow_juce/JuceCompat.h). To reuse a checkout, set FETCHCONTENT_SOURCE_DIR_JUCE.
 #
 # JUCE has no CLAP format; clap-juce-extensions adds it, pinned by commit (it needs its git
@@ -16,6 +17,7 @@ set(_afterglow_juce_sha256_7.0.3 6d530f4eaec9a1a07e03f56f94867ec2647cee2516e4d45
 set(_afterglow_juce_sha256_7.0.14-security 13ba116cbb226b4ea3f00c321102886f51656583082ef9e61203b3245c5a94c8)
 set(_afterglow_juce_sha256_8.0.0 0f526ca44fe1944869efedc26ce1d80a67de60a56678735614c58a1781004c83)
 set(_afterglow_juce_sha256_8.0.17-security d37bab9f2330c50f42ba979575f6b55d5d3b23fa94221c2e57cac3abb69ac6d9)
+set(_afterglow_juce_sha256_9.0.3 a81e5508b8a0efa483917794ebeaff56aed3075730c405a947734413f40c1aba)
 set(_afterglow_juce_sha256_9.0.6 103e6c9d5f17f19bc7b5485a890573609d326513aad4db6b045181f4936ef424)
 
 set(_afterglow_juce_sha256 "${_afterglow_juce_sha256_${AFTERGLOW_JUCE_VERSION}}")
@@ -35,7 +37,7 @@ elseif(_afterglow_juce_sha256)
 else()
     message(FATAL_ERROR
         "AFTERGLOW_JUCE_VERSION '${AFTERGLOW_JUCE_VERSION}' isn't one the SDK pins: use one of "
-        "7.0.3, 7.0.14-security, 8.0.0, 8.0.17-security or 9.0.6, add its tarball's SHA-256 to "
+        "7.0.3, 7.0.14-security, 8.0.0, 8.0.17-security, 9.0.3 or 9.0.6, add its tarball's SHA-256 to "
         "cmake/AfterglowJuce.cmake, or point FETCHCONTENT_SOURCE_DIR_JUCE at a checkout.")
 endif()
 

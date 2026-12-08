@@ -410,6 +410,64 @@ TEST_CASE("controller: entitlements follow the licence state, not only the token
     }
 }
 
+// "Licensed to": the owner the seller gave, from the signed token, so a relaunch without a
+// connection still says it; a licence nobody owns says nothing.
+TEST_CASE("controller: the view says whom the licence is for", "[controller]") {
+    Rig r;
+    r.api.addLicense("SERIAL-1").ownerClaims =
+        R"(,"customer_name":"Zo%C3%AB O'Brien %26 Co","customer_email":"zoe@example.com")";
+    r.api.addLicense("SERIAL-2");
+    r.controller->start();
+    REQUIRE(waitFor([&] { return r.state() == LicenseState::Unlicensed; }));
+    CHECK_FALSE(r.controller->licensedTo()); // no licence yet
+    r.controller->activate("SERIAL-1");
+    REQUIRE(waitFor([&] { return r.state() == LicenseState::Licensed; }));
+    const auto holder = r.controller->licensedTo();
+    REQUIRE(holder);
+    CHECK(holder->name == juce::String::fromUTF8("Zo\xC3\xAB O'Brien & Co"));
+    CHECK(holder->email == "zoe@example.com");
+    CHECK(holder->toString() ==
+          juce::String::fromUTF8("Zo\xC3\xAB O'Brien & Co (zoe@example.com)"));
+    r.controller.reset(); // the host closes; it opens again without a connection
+    r.api.down = true;
+    r.controller = std::make_unique<LicenseController>(
+        [&r] { return std::make_unique<FakeBackend>(r.api, r.machine, r.api, r.file); });
+    r.controller->start();
+    REQUIRE(waitFor([&] { return r.state() == LicenseState::Licensed; }));
+    REQUIRE(r.controller->licensedTo());
+    CHECK(r.controller->licensedTo()->email == "zoe@example.com");
+    r.api.down = false;
+    r.controller->deactivate();
+    REQUIRE(waitFor([&] { return r.state() == LicenseState::Unlicensed; }));
+    CHECK_FALSE(r.controller->licensedTo());
+    r.controller->activate("SERIAL-2"); // nobody owns it
+    REQUIRE(waitFor([&] { return r.state() == LicenseState::Licensed; }));
+    CHECK_FALSE(r.controller->licensedTo());
+}
+
+// Only while the licence is in use, and either half alone reads on its own.
+TEST_CASE("controller: the holder follows the licence state", "[controller]") {
+    afterglow::juce_adapter::View v;
+    afterglow::Claims claims;
+    claims.valid = true;
+    claims.customerEmail = "zoe@example.com";
+    v.claims = claims;
+    v.snapshot.state = LicenseState::Licensed;
+    REQUIRE(v.licensedTo());
+    CHECK(v.licensedTo()->toString() == "zoe@example.com");
+    v.claims->customerName = "Zoe";
+    v.claims->customerEmail.clear();
+    CHECK(v.licensedTo()->toString() == "Zoe");
+    for (const auto state : {LicenseState::Expired, LicenseState::Revoked, LicenseState::Unlicensed,
+                             LicenseState::FloatingLeaseLost, LicenseState::Loading}) {
+        v.snapshot.state = state;
+        CHECK_FALSE(v.licensedTo());
+    }
+    v.snapshot.state = LicenseState::Licensed;
+    v.claims->valid = false;
+    CHECK_FALSE(v.licensedTo());
+}
+
 // A subscription's licence: what it paid for, then owned for good (the token's claims).
 TEST_CASE("controller: the view says what a subscription paid for", "[controller]") {
     Rig r;

@@ -8,11 +8,19 @@ namespace afterglow::juce_adapter {
 /// A top-level window holding an ActivationComponent. Own it where the controller's owner
 /// lives (the AudioProcessor, or the app), so it closes with them: a window left open after
 /// the last plugin instance closes would run code from a binary the host may unload.
+/// The customer may resize it between kMinWidth by kMinHeight and kMaxWidth by kMaxHeight; the
+/// screens lay themselves out at any size in between.
 /// Message thread only.
 class ActivationWindow final : public juce::DocumentWindow {
   public:
+    /// The screens' size when the plugin chooses none.
     static constexpr int kWidth = 480;
     static constexpr int kHeight = 400;
+    /// The smallest and largest the screens may be: every screen fits the smallest.
+    static constexpr int kMinWidth = 440;
+    static constexpr int kMinHeight = 380;
+    static constexpr int kMaxWidth = 960;
+    static constexpr int kMaxHeight = 800;
 
     /// Made hidden: open() shows it. controller must outlive the window.
     explicit ActivationWindow(LicenseController& controller, const juce::String& title = "Licence");
@@ -21,10 +29,17 @@ class ActivationWindow final : public juce::DocumentWindow {
     ActivationWindow(const ActivationWindow&) = delete;
     ActivationWindow& operator=(const ActivationWindow&) = delete;
 
-    /// Shows the window in front, centred the first time; again later, where it was left.
+    /// Shows the window in front, centred the first time; again later, where it was left, at
+    /// the size it was left.
     void open();
     /// The close button hides the window; open() shows it again.
     void closeButtonPressed() override;
+    /// The screens' size, kept within the limits: before the first open(), the size it opens
+    /// at.
+    void setScreenSize(int width, int height);
+    /// The plugin's look (ActivationComponent::setBranding()), on the window around the
+    /// screens too.
+    void setBranding(Branding branding);
     /// The screens inside, to set their page opener or clipboard.
     ActivationComponent& screens() noexcept { return *screens_; }
 

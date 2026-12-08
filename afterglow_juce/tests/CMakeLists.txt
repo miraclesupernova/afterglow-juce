@@ -8,6 +8,7 @@ target_sources(afterglow_juce_tests PRIVATE
     controller_migration_test.cpp
     diagnostics_test.cpp
     branding_test.cpp
+    look_and_size_test.cpp
     screen_text_test.cpp
     transport_test.cpp
     gate_test.cpp

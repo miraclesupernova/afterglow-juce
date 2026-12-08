@@ -16,6 +16,13 @@ SkinLookAndFeel::SkinLookAndFeel(const skin::Palette& p) : palette_(p) {
     setColour(juce::TextEditor::focusedOutlineColourId, c(p.focus));
     setColour(juce::TextEditor::highlightColourId, c(p.accent).withAlpha(0.35F));
     setColour(juce::CaretComponent::caretColourId, c(p.accent));
+    // The beta and news boxes: LookAndFeel_V4's own would keep its dark scheme on a light screen.
+    setColour(juce::ToggleButton::textColourId, c(p.text));
+    setColour(juce::ToggleButton::tickColourId, c(p.accent));
+    setColour(juce::ToggleButton::tickDisabledColourId, c(p.line));
+    setColour(juce::TooltipWindow::backgroundColourId, c(p.raised));
+    setColour(juce::TooltipWindow::textColourId, c(p.text));
+    setColour(juce::TooltipWindow::outlineColourId, c(p.line));
 }
 
 juce::Font SkinLookAndFeel::font(TextRole role) const {

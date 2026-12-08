@@ -12,6 +12,7 @@ Files are tab-separated, one case per line. A line starting with `#` and a space
 |---|---|---|
 | `serials.tsv` | serial parsing | `serial_test.cpp` |
 | `tokens.tsv` | signed tokens | `token_test.cpp` (Monocypher's SHA-512 Ed25519) |
+| `claim_text.tsv` | the owner's claims (`customer_name`, `customer_email`) decoded | `token_test.cpp` |
 | `offline.tsv` | offline request and licence files | `offline_file_test.cpp` |
 | `fingerprints.tsv` | device IDs from the system's machine ID | `fingerprint_test.cpp` |
 | `device_ids.tsv` | device IDs from the seller's own ID and from the computer's name | `device_ids_test.cpp` |
@@ -30,11 +31,12 @@ every case the way the server's verifier does:
   an offline file's token with `offline: true` and an expiry years out, a token
   with `ent` (entitlement codes, sorted and space-separated, as OAuth's `scope`),
   `updates_until` and `max_major`, a subscription's `subscription`, `paid_through`,
-  `grace_until` and `owned`, a trial's `trial_until`, a token issued at the skew limit, and a
+  `grace_until` and `owned`, a trial's `trial_until`, the licence's owner in `customer_name` and
+  `customer_email`, a token issued at the skew limit, and a
   payload with spaces between its JSON tokens or before the object (JSON allows them; only
-  after the object are they refused). Those eleven (`lease_until`, `trial`, `offline`, `ent`,
+  after the object are they refused). Those thirteen (`lease_until`, `trial`, `offline`, `ent`,
   `updates_until`, `max_major`, `subscription`, `paid_through`, `grace_until`, `owned`,
-  `trial_until`) are
+  `trial_until`, `customer_name`, `customer_email`) are
   the only optional claims.
 - **Ignore** a claim you don't know, whatever its JSON value (nested at most 8 deep), unless
   the token's `crit` names it; a near-miss spelling (`Trial`, `DEV`) is such a claim, not the
@@ -134,3 +136,14 @@ bytes. The rules: trim ASCII whitespace, drop one pair
 of braces, upper-case ASCII, require 16 to 128 hex digits and dashes (at least 16 hex digits),
 refuse placeholders, then `agd1_` + hex(SHA-512("afterglow-device-v1\n" + account + "\n" +
 platform + "\n" + ID))[first 16 bytes].
+
+## Claim text
+
+`customer_name` and `customer_email` carry text, which may be any UTF-8, in a payload that must stay
+printable ASCII without a backslash. Each is percent-encoded: a byte stands for itself when it is
+printable ASCII other than `"`, `%`, `&`, `<`, `>` and `\`, and every other byte is `%` and two
+upper-case hex digits. `claim_text.tsv` is `encoded<TAB>decoded`, where decoded is written with `%`
+and every byte past `~` escaped (so the file stays ASCII), or `INVALID`; `<DEL>` stands for byte
+0x7F. Refuse a stray `%`, lower-case hex, an escape of a byte that stands for itself, a raw byte
+that should have been escaped, and text that is not UTF-8 or holds a control character (C0, DEL or
+C1). A refused claim reads as empty: the token itself stays good, since the claims only inform.

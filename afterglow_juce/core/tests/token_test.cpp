@@ -57,6 +57,25 @@ Vectors load() {
     return v;
 }
 
+// Percent-encodes text: as the server encodes the owner's claims (claim), or as
+// claim_text.tsv writes decoded text (only % and bytes past ~ escaped).
+std::string percentEncode(const std::string& text, bool claim) {
+    static const char* hex = "0123456789ABCDEF";
+    static const std::string kEscaped = "\"%&<>\\";
+    std::string out;
+    for (const char ch : text) {
+        const auto b = static_cast<unsigned char>(ch);
+        const bool plain = claim ? b >= 0x20 && b <= 0x7E && kEscaped.find(ch) == std::string::npos
+                                 : b != '%' && b <= 0x7E;
+        if (plain) {
+            out.push_back(ch);
+        } else {
+            out += {'%', hex[b >> 4], hex[b & 0x0F]};
+        }
+    }
+    return out;
+}
+
 // Encodes claims as the server does: claim order fixed, optional claims left out when unset.
 std::string serverJson(const Claims& c) {
     auto str = [](const char* k, const std::string& v) {
@@ -95,6 +114,10 @@ std::string serverJson(const Claims& c) {
         s += "," + flag("owned", true);
     if (c.trialUntil != 0)
         s += "," + num("trial_until", c.trialUntil);
+    if (!c.customerName.empty())
+        s += "," + str("customer_name", percentEncode(c.customerName, true));
+    if (!c.customerEmail.empty())
+        s += "," + str("customer_email", percentEncode(c.customerEmail, true));
     return s + "}";
 }
 
@@ -146,7 +169,47 @@ TEST_CASE("tokens.tsv: accepted tokens give the server's claims, the rest are re
             ++accepted;
         }
     }
-    CHECK(accepted == 21);
+    CHECK(accepted == 22);
+}
+
+TEST_CASE("the owner's claims read as the server wrote them", "[token]") {
+    const Fixture f;
+    const auto c = afterglow::verifyFor(f.token("owner"), f.keys, f.now, f.want);
+    REQUIRE(c);
+    CHECK(c->customerName == "Zo\xC3\xAB \"Zo\" O'Brien & <Co> 100%");
+    CHECK(c->customerEmail == "zoe+plugins@example.com");
+    const auto plain = afterglow::verifyFor(f.token("valid"), f.keys, f.now, f.want);
+    REQUIRE(plain);
+    CHECK(plain->customerName.empty());
+    CHECK(plain->customerEmail.empty());
+}
+
+TEST_CASE("claim_text.tsv: each encoding decodes as the server's, or is refused", "[token]") {
+    std::ifstream in(std::string(AFTERGLOW_VECTORS_DIR) + "/claim_text.tsv");
+    REQUIRE(in);
+    int cases = 0;
+    for (std::string line; std::getline(in, line);) {
+        if (line.rfind("# ", 0) == 0) {
+            continue;
+        }
+        const auto tab = line.find('\t');
+        REQUIRE(tab != std::string::npos);
+        std::string encoded = line.substr(0, tab);
+        if (encoded == "<DEL>") {
+            encoded = "\x7F";
+        }
+        const std::string want = line.substr(tab + 1);
+        INFO("encoded: " << encoded);
+        const auto got = afterglow::claimText(encoded);
+        if (want == "INVALID") {
+            CHECK_FALSE(got);
+        } else {
+            REQUIRE(got);
+            CHECK(percentEncode(*got, false) == want);
+        }
+        ++cases;
+    }
+    CHECK(cases >= 19);
 }
 
 TEST_CASE("a stored token is checked without a nonce, never without its licence", "[token]") {

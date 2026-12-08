@@ -177,6 +177,7 @@ std::string FakeApi::token(const Request& r, const std::string& sub, const std::
     if (valid && l != nullptr && l->maxMajor != 0) {
         p += ",\"max_major\":" + std::to_string(l->maxMajor);
     }
+    p += valid && l != nullptr ? l->ownerClaims : std::string();
     if (l != nullptr && !sub.empty() && l->subscription) { // any token about the licence
         p += ",\"subscription\":true";
         p += l->owned ? std::string(",\"owned\":true")

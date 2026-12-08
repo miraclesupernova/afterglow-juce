@@ -10,7 +10,9 @@ ActivationWindow::ActivationWindow(LicenseController& controller, const juce::St
     setUsingNativeTitleBar(true);
     screens_->setSize(kWidth, kHeight);
     setContentOwned(screens_, true);
-    setResizable(false, false);
+    // The system's own edges resize it: no corner grip drawn over the screens' foot.
+    setResizable(true, false);
+    setResizeLimits(kMinWidth, kMinHeight, kMaxWidth, kMaxHeight);
 }
 
 ActivationWindow::~ActivationWindow() {
@@ -28,6 +30,16 @@ void ActivationWindow::open() {
 
 void ActivationWindow::closeButtonPressed() {
     setVisible(false);
+}
+
+void ActivationWindow::setScreenSize(int width, int height) {
+    setContentComponentSize(std::clamp(width, kMinWidth, kMaxWidth),
+                            std::clamp(height, kMinHeight, kMaxHeight));
+}
+
+void ActivationWindow::setBranding(Branding branding) {
+    setBackgroundColour(juce::Colour(brandedPalette(branding).bg));
+    screens_->setBranding(std::move(branding));
 }
 
 } // namespace afterglow::juce_adapter

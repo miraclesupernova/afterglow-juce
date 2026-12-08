@@ -56,6 +56,20 @@ enum class Action {
     Download, ///< Asks for the update's link; its progress is View::download, not an outcome.
 };
 
+/// Whom the licence in use is for, as the seller gave it: for a plugin's own "Licensed to"
+/// line. Personal data: show it to the customer, never log it or send it anywhere.
+struct LicenseHolder {
+    juce::String name;  ///< Empty when the seller gave no name.
+    juce::String email; ///< Empty when the email was too long to carry.
+    /// "Jane Doe (jane@example.com)", or whichever of the two there is.
+    juce::String toString() const {
+        if (name.isEmpty() || email.isEmpty()) {
+            return name.isEmpty() ? email : name;
+        }
+        return name + " (" + email + ")";
+    }
+};
+
 struct View {
     Snapshot snapshot;
     std::optional<Claims> claims; ///< The verified token in hand.
@@ -131,6 +145,18 @@ struct View {
     bool ownedOutright() const noexcept { return claims && claims->owned; }
     /// buyUrl if it is an https link, else empty: the screens open nothing else.
     std::string buyLink() const;
+    /// Whom the licence in use is for, from its signed token, so it works offline and after an
+    /// offline activation too. Nothing when no licence is in use (its state lets no new
+    /// session play), for a trial or a licence the seller gave no owner, and for one whose
+    /// owner's data was erased; an older server sends no owner either.
+    std::optional<LicenseHolder> licensedTo() const {
+        if (!claims || !claims->valid || !allowsNewSession(snapshot) ||
+            (claims->customerName.empty() && claims->customerEmail.empty())) {
+            return std::nullopt;
+        }
+        return LicenseHolder{juce::String::fromUTF8(claims->customerName.c_str()),
+                             juce::String::fromUTF8(claims->customerEmail.c_str())};
+    }
 
     /// Whether the licence in use grants entitlement code (coverage.hpp): false without one, or
     /// when its state lets no new session play (expired, revoked, unlicensed). The plugin
@@ -211,6 +237,10 @@ class LicenseController : public juce::ChangeBroadcaster, private juce::Thread {
         JUCE_ASSERT_MESSAGE_THREAD
         return view_;
     }
+
+    /// Whom the licence in use is for (View::licensedTo()), for a "Licensed to" line in the
+    /// plugin's own settings. Message thread only; listen for changes to show a new one.
+    std::optional<LicenseHolder> licensedTo() const { return view().licensedTo(); }
 
     /// Commands for the UI: queued, run on the worker in order. Message thread.
     void activate(const juce::String& serial);
