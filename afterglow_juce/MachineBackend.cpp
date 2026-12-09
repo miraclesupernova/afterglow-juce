@@ -73,7 +73,8 @@ class MachineBackend final : public Backend {
         buyUrl_ = config.buyUrl.trim().toStdString();
         findLegacy_ = std::move(config.findLicenseToMigrate);
         sink_ = std::move(config.onDiagnostic);
-        build_ = thisComputer();
+        const DeviceDetails computer = thisComputer(); // once: reading it takes system calls
+        build_ = computer;
         build_.name.clear(); // the computer's name is personal: diagnostics never show it
         if (config.apiBase != juce::String(kProductionApiBase.data(), kProductionApiBase.size())) {
             apiBase_ = config.apiBase.toStdString();
@@ -83,10 +84,10 @@ class MachineBackend final : public Backend {
         transport_.setDeadlineMs(timeouts.deadlineMs);
         recording_ = std::make_unique<RecordingTransport>(transport_, *clock_);
         if (config.sendDeviceDetails) {
-            config.api.device = thisComputer();
+            config.api.device = computer;
         } else {
             // A version is not personal, and the update check needs it.
-            config.api.device.pluginVersion = thisComputer().pluginVersion;
+            config.api.device.pluginVersion = computer.pluginVersion;
         }
         licensing_ = std::make_unique<Licensing>(
             std::move(config.api),

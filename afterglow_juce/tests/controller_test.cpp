@@ -290,11 +290,26 @@ TEST_CASE("this computer: its name and OS, as JUCE sees them", "[device]") {
     const afterglow::DeviceDetails d = afterglow::juce_adapter::thisComputer();
     CHECK_FALSE(d.os.empty());
     CHECK(d.os == juce::SystemStats::getOperatingSystemName().toStdString());
-    CHECK(d.name == juce::SystemStats::getComputerName().toStdString());
+    CHECK_FALSE(d.name.empty());
+#if !JUCE_MAC // a Mac names itself as its owner set it, in Sharing
+    CHECK(d.name == afterglow::juce_adapter::shortComputerName(
+                        juce::SystemStats::getComputerName().toStdString()));
+#endif
+    CHECK(d.name.find(".lan") == std::string::npos);
 #if !JUCE_MODULE_AVAILABLE_juce_audio_processors
     CHECK(d.host.empty()); // the tests are no plugin: no host, no format
     CHECK(d.format.empty());
 #endif
+}
+
+TEST_CASE("a host name loses its domain; a name its owner typed stays whole", "[device]") {
+    using afterglow::juce_adapter::shortComputerName;
+    CHECK(shortComputerName("MacBookPro.lan") == "MacBookPro");
+    CHECK(shortComputerName("studio.example.com") == "studio");
+    CHECK(shortComputerName("DESKTOP-4F2K") == "DESKTOP-4F2K");
+    CHECK(shortComputerName("Ana's Mac 2.0") == "Ana's Mac 2.0");
+    CHECK(shortComputerName(".hidden") == ".hidden");
+    CHECK(shortComputerName("") == "");
 }
 
 // An update offer belongs to the licence it was checked for: removing that licence takes the

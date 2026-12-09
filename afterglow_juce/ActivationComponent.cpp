@@ -264,6 +264,7 @@ void ActivationComponent::showSignIn(const View& v) {
         hidden->setVisible(false);
     }
     news_.setVisible(false);
+    includes_.setVisible(false); // the trial's, which isn't on offer while a code waits
     for (auto* hidden : {&activate_, &trial_, &saveRequest_, &loadFile_, &signIn_, &buy_}) {
         hidden->setVisible(false);
     }

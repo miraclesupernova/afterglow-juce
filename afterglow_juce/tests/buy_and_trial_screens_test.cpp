@@ -116,6 +116,29 @@ TEST_CASE("screens: a long trial counts its own days, with Buy", "[screens]") {
     fitsAndSnapshot(screens, "trial");
 }
 
+// Signing in hides the trial and what it includes: the code's screen has its own rows, and
+// the includes line left showing lay under its buttons.
+TEST_CASE("screens: signing in hides what the trial includes", "[screens]") {
+    FakeClock server{1'795'780'800};
+    FakeClock machine{1'795'780'800};
+    FakeApi api{server};
+    api.trialSeconds = std::int64_t{30} * 86'400;
+    LicenseController controller([&] { return std::make_unique<FakeBackend>(api, machine, api); });
+    ActivationComponent screens(controller);
+    afterglow::juce_adapter::Branding branding;
+    branding.trialIncludes = {"Every preset", "Full quality export"};
+    screens.setBranding(branding);
+    screens.setSize(620, 360);
+    controller.start();
+    REQUIRE(waitFor([&] { return controller.view().snapshot.state == LicenseState::Unlicensed; }));
+    CHECK(waitFor([&] { return shows(screens, "Every preset"); })); // the trial on offer
+    controller.signInWithAccount(); // not the button: the test opens no browser
+    REQUIRE(waitFor([&] { return controller.view().signIn.has_value(); }));
+    CHECK(waitFor([&] { return visibleButtons(screens) == 3; }));
+    CHECK_FALSE(shows(screens, "Every preset"));
+    fitsAndSnapshot(screens, "signing-in-with-a-trial");
+}
+
 // A licence file dragged over the screen: it says it will take it, and stops saying so when
 // the file leaves or lands.
 TEST_CASE("screens: a licence file dragged over the screen shows it will be taken", "[screens]") {

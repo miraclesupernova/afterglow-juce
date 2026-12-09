@@ -125,7 +125,12 @@ struct TransportTimeouts {
 };
 TransportTimeouts transportTimeouts(const PluginConfig& config) noexcept;
 
-/// This computer as JUCE sees it: its name and OS; the host and the plugin format where the
+/// A network host name without its domain: "MacBook-Pro.lan" is "MacBook-Pro". A name with a
+/// space in it (one its owner typed) is kept whole.
+std::string shortComputerName(const std::string& hostName);
+
+/// This computer as its owner and JUCE see it: its name (on a Mac, the one set in Sharing;
+/// elsewhere the host name without its domain) and OS; the host and the plugin format where the
 /// plugin build has juce_audio_processors (every plugin does); the build's version. Fields
 /// JUCE cannot tell are empty.
 DeviceDetails thisComputer();

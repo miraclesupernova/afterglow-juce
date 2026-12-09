@@ -12,7 +12,7 @@
 
   ID:                 afterglow_juce
   vendor:             afterglow
-  version:            0.9.0
+  version:            0.9.1
   name:               Afterglow licensing
   description:        Activation, validation, offline files and floating leases for Afterglow.
   website:            https://afterglow.audio
@@ -21,7 +21,7 @@
 
   dependencies:       juce_core, juce_events, juce_gui_basics, juce_audio_basics
   searchpaths:        core/include platform/include
-  OSXFrameworks:      CoreFoundation Foundation IOKit
+  OSXFrameworks:      CoreFoundation Foundation IOKit SystemConfiguration
   windowsLibs:        bcrypt advapi32 userenv
 
  END_JUCE_MODULE_DECLARATION
