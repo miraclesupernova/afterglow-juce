@@ -244,7 +244,7 @@ TEST_CASE("diagnostics: Copy diagnostics, on every screen", "[diagnostics][scree
     Rig r;
     r.api.addLicense("SERIAL-1");
     ActivationComponent screen(r.controller);
-    screen.setSize(480, 360);
+    screen.setSize(520, 500);
     juce::String copied;
     screen.setClipboard([&](const juce::String& text) { copied = text; });
     const auto copyButton = [&]() -> juce::Button* {

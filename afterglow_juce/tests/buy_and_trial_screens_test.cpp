@@ -8,8 +8,63 @@
 
 using afterglow::LicenseState;
 using afterglow::juce_adapter::ActivationComponent;
+using afterglow::juce_adapter::Branding;
+using afterglow::juce_adapter::forEachScreenState;
 using afterglow::juce_adapter::LicenseController;
+using afterglow::juce_adapter::ScreenPreviewOptions;
+using afterglow::juce_adapter::detail::ScreenLabel;
 using namespace afterglow::test;
+
+// A line of what the trial includes that wraps takes the rows it needs, and the ticks stay
+// beside the first row of each line, not every 22 pixels.
+TEST_CASE("screens: a trial line that wraps keeps its rows and its tick", "[screens]") {
+    Branding b;
+    b.trialIncludes = {"Every preset",
+                       "Full quality export of every stem, bus and print, with no watermark "
+                       "and no limit on length",
+                       "Stems"};
+    ScreenPreviewOptions o;
+    o.sizes = {{440, 500}};
+    bool seen = false;
+    forEachScreenState(b, o, [&](const juce::String& state, ActivationComponent& s) {
+        if (state != "trial-tab") {
+            return;
+        }
+        seen = true;
+        ScreenLabel* lines = nullptr;
+        for (auto* c : s.getChildren()) {
+            if (auto* l = dynamic_cast<ScreenLabel*>(c);
+                l != nullptr && l->isVisible() && l->getText().startsWith("Every preset")) {
+                lines = l;
+            }
+        }
+        REQUIRE(lines != nullptr);
+        const int rows = lines->heightFor(lines->getWidth()) / 22;
+        REQUIRE(rows > 3); // the long line wraps at this width
+        CHECK(lines->getHeight() >= rows * 22 - 2);
+        CHECK(misfits(s).empty());
+        // The ticks, by their green: one beside row 0, row 1 and the last row, none beside
+        // the long line's second row.
+        const auto image = s.createComponentSnapshot(s.getLocalBounds(), true, 1.0F);
+        const auto tickAt = [&](int row) {
+            const auto r = lines->getBounds();
+            for (int y = r.getY() + row * 22 + 3; y < r.getY() + row * 22 + 17; ++y) {
+                for (int x = r.getX() - 22; x < r.getX() - 8; ++x) {
+                    const auto p = image.getPixelAt(x, y);
+                    if (p.getGreen() > 150 && p.getRed() < 140) {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        };
+        CHECK(tickAt(0));
+        CHECK(tickAt(1));
+        CHECK_FALSE(tickAt(2));
+        CHECK(tickAt(rows - 1));
+    });
+    REQUIRE(seen);
+}
 
 // The seller's buy link: https only, since the screens open it in the browser.
 TEST_CASE("View::buyLink opens only an https link with a host") {
@@ -47,7 +102,7 @@ TEST_CASE("screens: Buy opens the seller's page, Renew once a licence lapsed", "
     ActivationComponent screens(controller);
     std::vector<juce::String> opened;
     screens.setPageOpener([&](const juce::String& u) { opened.push_back(u); });
-    screens.setSize(620, 360);
+    screens.setSize(520, 500);
     controller.start();
     REQUIRE(waitFor([&] { return controller.view().snapshot.state == LicenseState::Unlicensed; }));
     REQUIRE(waitFor([&] { return visibleButtonTexts(screens).count("Buy") == 1; }));
@@ -77,7 +132,7 @@ TEST_CASE("screens: Buy opens the seller's page, Renew once a licence lapsed", "
             return b;
         });
         ActivationComponent none(plain);
-        none.setSize(620, 360);
+        none.setSize(520, 500);
         plain.start();
         REQUIRE(waitFor([&] { return plain.view().snapshot.state != LicenseState::Loading; }));
         waitFor([] { return false; }, 50);
@@ -102,7 +157,7 @@ TEST_CASE("screens: a long trial counts its own days, with Buy", "[screens]") {
     afterglow::juce_adapter::Branding branding;
     branding.trialIncludes = {"Every preset", "Full quality export"};
     screens.setBranding(branding);
-    screens.setSize(620, 360);
+    screens.setSize(520, 500);
     controller.start();
     REQUIRE(waitFor([&] { return controller.view().snapshot.state == LicenseState::Unlicensed; }));
     controller.startTrial("me@example.com");
@@ -111,7 +166,9 @@ TEST_CASE("screens: a long trial counts its own days, with Buy", "[screens]") {
     CHECK(controller.view().claims->trialUntil > controller.view().claims->exp);
     CHECK(waitFor([&] { return shows(screens, "Trial: 30 days left"); }));
     CHECK(shows(screens, "Your trial ends on "));
-    CHECK(shows(screens, "Every preset"));
+    // What the trial includes is on the Free trial tab, before it starts; the running trial's
+    // card has its end and its actions.
+    CHECK_FALSE(shows(screens, "Every preset"));
     CHECK(visibleButtonTexts(screens).count("Buy") == 1);
     fitsAndSnapshot(screens, "trial");
 }
@@ -128,9 +185,10 @@ TEST_CASE("screens: signing in hides what the trial includes", "[screens]") {
     afterglow::juce_adapter::Branding branding;
     branding.trialIncludes = {"Every preset", "Full quality export"};
     screens.setBranding(branding);
-    screens.setSize(620, 360);
+    screens.setSize(520, 500);
     controller.start();
     REQUIRE(waitFor([&] { return controller.view().snapshot.state == LicenseState::Unlicensed; }));
+    pickTab(screens, "Free trial");
     CHECK(waitFor([&] { return shows(screens, "Every preset"); })); // the trial on offer
     controller.signInWithAccount(); // not the button: the test opens no browser
     REQUIRE(waitFor([&] { return controller.view().signIn.has_value(); }));
@@ -147,23 +205,43 @@ TEST_CASE("screens: a licence file dragged over the screen shows it will be take
     FakeApi api{server};
     LicenseController controller([&] { return std::make_unique<FakeBackend>(api, machine, api); });
     ActivationComponent screens(controller);
-    screens.setSize(620, 360);
+    screens.setSize(520, 500);
     controller.start();
     REQUIRE(waitFor([&] { return controller.view().snapshot.state == LicenseState::Unlicensed; }));
     const juce::StringArray file{"/Users/me/Desktop/emberline.agl"};
     CHECK(screens.isInterestedInFileDrag(file));
     CHECK_FALSE(screens.isInterestedInFileDrag(juce::StringArray{"/Users/me/notes.txt"}));
     screens.fileDragEnter(file, 10, 10);
-    CHECK(shows(screens, "Drop the licence file to load it."));
+    CHECK(shows(screens, "Drop to load the licence file"));
+    // The overlay takes the body's place: no field or action left under it.
+    CHECK(visibleButtons(screens) == 0);
+    CHECK(tabNames(screens).isEmpty());
     fitsAndSnapshot(screens, "dropping");
     screens.fileDragExit(file);
-    CHECK_FALSE(shows(screens, "Drop the licence file to load it."));
+    CHECK_FALSE(shows(screens, "Drop to load the licence file"));
+    CHECK(visibleButtons(screens) == 2);
+
+    // A dropped file that isn't a licence for this computer: the overlay goes, a refusal says
+    // why, and the screen stays as it was.
+    juce::TemporaryFile bad(".agl");
+    REQUIRE(bad.getFile().replaceWithText("not a licence"));
+    const juce::StringArray dropped{bad.getFile().getFullPathName()};
+    screens.fileDragEnter(dropped, 10, 10);
+    screens.filesDropped(dropped, 10, 10);
+    CHECK_FALSE(shows(screens, "Drop to load the licence file"));
+    REQUIRE(waitFor([&] {
+        return shows(screens, "Save a request file first") ||
+               shows(screens, "That file couldn't be read") ||
+               shows(screens, "That licence file doesn't answer");
+    }));
+    CHECK(controller.view().snapshot.state == LicenseState::Unlicensed);
+    fitsAndSnapshot(screens, "dropped-a-bad-file");
 }
 
 // Every state Buy and Renew appear in fits the licence window (480 by 400) and the size the
 // guide gives an editor's screen (620 by 320): nothing overlaps, nothing falls off the edge.
 TEST_CASE("screens: Buy, Renew and the trial fit the sizes the screens are shown at", "[screens]") {
-    for (const auto& size : {std::pair{480, 400}, std::pair{620, 320}}) {
+    for (const auto& size : {std::pair{520, 500}, std::pair{440, 380}}) {
         const int width = size.first;
         const int height = size.second;
         FakeClock server{1'795'780'800};
@@ -197,7 +275,9 @@ TEST_CASE("screens: Buy, Renew and the trial fit the sizes the screens are shown
         controller.start();
         REQUIRE(waitFor([&] { return visibleButtonTexts(screens).count("Buy") == 1; }));
         fits("unlicensed");
-        for (auto* child : screens.getChildren()) { // the news box shows with an address
+        pickTab(screens, "Free trial");
+        fits("unlicensed, the trial's tab");
+        for (auto* child : screens.getChildren()) { // the news box counts with an address
             if (auto* e = dynamic_cast<juce::TextEditor*>(child);
                 e != nullptr && e->getTextToShowWhenEmpty().startsWith("Email")) {
                 e->setText("me@example.com", true);
@@ -234,7 +314,7 @@ TEST_CASE("screens: a clock set behind offers no Renew", "[screens]") {
         return b;
     });
     ActivationComponent screens(controller);
-    screens.setSize(620, 360);
+    screens.setSize(520, 500);
     controller.start();
     REQUIRE(waitFor([&] { return controller.view().snapshot.state == LicenseState::Unlicensed; }));
     controller.activate("SERIAL-1");
@@ -259,7 +339,7 @@ TEST_CASE("screens: a trial offline past the grace needs a connection, not a pur
     api.trialSeconds = std::int64_t{30} * 86'400;
     LicenseController controller([&] { return std::make_unique<FakeBackend>(api, machine, api); });
     ActivationComponent screens(controller);
-    screens.setSize(620, 360);
+    screens.setSize(520, 500);
     controller.start();
     REQUIRE(waitFor([&] { return controller.view().snapshot.state == LicenseState::Unlicensed; }));
     controller.startTrial("me@example.com");
@@ -288,8 +368,9 @@ TEST_CASE("screens: a trial offline past the grace needs a connection, not a pur
     CHECK(visibleButtonTexts(screens).count("Check now") == 0);
 }
 
-// The trial screen's news box: unticked, shown once an email is typed, and sent with the email
-// only once ticked.
+// The trial tab's news box: unticked, and sent with the email only once ticked. It shows from
+// the start (the design keeps the tab's height steady); without an address there is nothing to
+// send it with.
 TEST_CASE("screens: the trial's news box comes with an email, unticked, sent only when ticked",
           "[screens]") {
     FakeClock server{1'795'780'800};
@@ -297,9 +378,10 @@ TEST_CASE("screens: the trial's news box comes with an email, unticked, sent onl
     FakeApi api{server};
     LicenseController controller([&] { return std::make_unique<FakeBackend>(api, machine, api); });
     ActivationComponent screens(controller);
-    screens.setSize(480, 360);
+    screens.setSize(520, 500);
     controller.start();
     REQUIRE(waitFor([&] { return controller.view().snapshot.state == LicenseState::Unlicensed; }));
+    pickTab(screens, "Free trial");
     juce::ToggleButton* news = nullptr;
     juce::TextEditor* email = nullptr;
     for (auto* child : screens.getChildren()) {
@@ -315,9 +397,8 @@ TEST_CASE("screens: the trial's news box comes with an email, unticked, sent onl
     REQUIRE(news != nullptr);
     REQUIRE(email != nullptr);
     CHECK(waitFor([&] { return email->isVisible(); }));
-    CHECK_FALSE(news->isVisible()); // no address yet: nothing to send news to
+    CHECK(news->isVisible());
     email->setText("me@example.com", true);
-    CHECK(waitFor([&] { return news->isVisible(); })); // the editor tells of a change async
     CHECK_FALSE(news->getToggleState());
     fitsAndSnapshot(screens, "trial-offer");
     news->setToggleState(true, juce::sendNotification);

@@ -22,6 +22,11 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #endif
 
+// The SDK's own sources reach its internals (afterglow::juce_adapter::detail) unqualified.
+namespace afterglow::juce_adapter {
+using namespace detail;
+} // namespace afterglow::juce_adapter
+
 #include "DeviceDetails.cpp"
 #include "JuceTransport.cpp"
 #include "CallLog.cpp"
@@ -31,14 +36,29 @@
 #include "LicenseControllerUpdates.cpp"
 #include "View.cpp"
 #include "ScreenText.cpp"
+#include "ThemeDerive.cpp"
 #include "Branding.cpp"
+#include "BrandingContrast.cpp"
+#include "Logo.cpp"
 #include "Messages.cpp"
 #include "Diagnostics.cpp"
+#include "Icons.cpp"
+#include "SkinFonts.cpp"
 #include "SkinLookAndFeel.cpp"
 #include "PoweredByLink.cpp"
+#include "ScreenParts.cpp"
+#include "SegmentedControl.cpp"
 #include "UpdateRow.cpp"
+#include "ConfirmSheet.cpp"
+#include "ScreenModel.cpp"
 #include "ActivationComponent.cpp"
+#include "ActivationStates.cpp"
+#include "ActivationLook.cpp"
+#include "ActivationPaint.cpp"
 #include "ActivationLayout.cpp"
+#include "ActivationBodies.cpp"
+#include "ActivationKeys.cpp"
 #include "ActivationFiles.cpp"
 #include "ActivationWindow.cpp"
+#include "ScreenPreview.cpp"
 // clang-format on

@@ -32,7 +32,8 @@ void ActivationComponent::chooseLicenseFile() {
 }
 
 bool ActivationComponent::isInterestedInFileDrag(const juce::StringArray& files) {
-    return files.size() == 1 && files[0].endsWithIgnoreCase(".agl");
+    // Not while the sheet asks: a dropped licence would change the state it asks about.
+    return !sheet_.isVisible() && files.size() == 1 && files[0].endsWithIgnoreCase(".agl");
 }
 
 void ActivationComponent::fileDragEnter(const juce::StringArray&, int, int) {

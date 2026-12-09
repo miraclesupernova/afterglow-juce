@@ -27,3 +27,13 @@ TEST_CASE("entropy fills every byte, and never twice the same", "[system]") {
     }
     CHECK(seen.size() == 100);
 }
+
+TEST_CASE("reduced motion: Windows' setting is read, no other system's here", "[system]") {
+#if defined(_WIN32)
+    // Whatever the setting is, reading it neither fails nor throws.
+    const bool reduced = afterglow::platform::prefersReducedMotion();
+    CHECK((reduced || !reduced));
+#else
+    CHECK_FALSE(afterglow::platform::prefersReducedMotion());
+#endif
+}

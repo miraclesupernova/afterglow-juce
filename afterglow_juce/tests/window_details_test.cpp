@@ -1,0 +1,130 @@
+// The licence window's smaller promises: "Link copied" stays until the code changes, the
+// window has a title for screen readers, an Activate that did nothing leaves no spinner
+// waiting on its button, and a refused serial's red outline goes with the next action.
+#include "juce_harness.hpp"
+#include "screen_probe.hpp"
+
+#include <atomic>
+#include <catch2/catch_test_macros.hpp>
+#include <functional>
+
+using afterglow::LicenseState;
+using afterglow::juce_adapter::ActivationComponent;
+using afterglow::juce_adapter::Branding;
+using afterglow::juce_adapter::buttonBusy;
+using afterglow::juce_adapter::fieldError;
+using afterglow::juce_adapter::forEachScreenState;
+using afterglow::juce_adapter::LicenseController;
+using afterglow::juce_adapter::ScreenPreviewOptions;
+using namespace afterglow::test;
+
+namespace {
+
+void inState(const char* wanted, const std::function<void(ActivationComponent&)>& check) {
+    ScreenPreviewOptions o;
+    o.sizes = {{520, 500}};
+    bool seen = false;
+    forEachScreenState(Branding{}, o, [&](const juce::String& state, ActivationComponent& s) {
+        if (state == wanted) {
+            seen = true;
+            check(s);
+        }
+    });
+    REQUIRE(seen);
+}
+
+juce::TextEditor* serialField(juce::Component& s) {
+    for (auto* child : s.getChildren()) {
+        if (auto* e = dynamic_cast<juce::TextEditor*>(child);
+            e != nullptr && e->isVisible() && e->getTitle().startsWith("Serial")) {
+            return e;
+        }
+    }
+    return nullptr;
+}
+
+/// A controller on the fake API, unlicensed, with its window.
+struct Unlicensed {
+    FakeClock server{1'795'780'800};
+    FakeClock machine{1'795'780'800};
+    FakeApi api{server};
+    LicenseController controller{
+        [this] { return std::make_unique<FakeBackend>(api, machine, api); }};
+    ActivationComponent screens{controller};
+
+    Unlicensed() {
+        screens.setSize(520, 500);
+        controller.start();
+        REQUIRE(
+            waitFor([&] { return controller.view().snapshot.state == LicenseState::Unlicensed; }));
+    }
+};
+
+} // namespace
+
+TEST_CASE("details: Link copied stays through the next refresh", "[screens][details]") {
+    inState("sign-in", [](ActivationComponent& s) {
+        juce::String copied;
+        s.setClipboard([&copied](const juce::String& text) { copied = text; });
+        button(s, "Copy link").onClick();
+        CHECK(copied.isNotEmpty());
+        CHECK(shows(s, "Link copied"));
+        s.setText(nullptr); // a refresh, as any change of the controller's makes
+        CHECK(shows(s, "Link copied"));
+    });
+}
+
+TEST_CASE("details: the window has a title for screen readers", "[screens][details][a11y]") {
+    Branding b;
+    b.productName = "Meridian";
+    ScreenPreviewOptions o;
+    o.sizes = {{520, 500}};
+    forEachScreenState(b, o, [&](const juce::String& state, ActivationComponent& s) {
+        if (state == "unlicensed") {
+            CHECK(s.getTitle() == "Meridian licence");
+        }
+    });
+}
+
+// The press set the button as the one at work; with an empty field Activate does nothing, so
+// another action's work must not spin on it.
+TEST_CASE("details: an Activate that did nothing leaves no spinner", "[screens][details]") {
+    Unlicensed u;
+    std::atomic<bool> hold{false};
+    u.api.tamper = [&hold](std::string&) {
+        for (int i = 0; i < 400 && hold.load(); ++i) {
+            juce::Thread::sleep(5);
+        }
+    };
+    auto& activate = button(u.screens, "Activate");
+    activate.setState(juce::Button::buttonDown);
+    activate.setState(juce::Button::buttonNormal);
+    activate.onClick(); // the field is empty
+    hold = true;
+    u.controller.startTrial("", false);
+    REQUIRE(waitFor([&] { return u.controller.view().busy; }));
+    waitFor([] { return false; }, 100); // the window's refreshes
+    CHECK_FALSE(buttonBusy(activate));
+    hold = false;
+    REQUIRE(waitFor([&] { return !u.controller.view().busy; }));
+}
+
+// A refused serial outlines the field in red; a trial started from the next tab is another
+// action, and the outline is gone when the customer comes back.
+TEST_CASE("details: a refused serial's outline goes with another action", "[screens][details]") {
+    Unlicensed u;
+    auto* field = serialField(u.screens);
+    REQUIRE(field != nullptr);
+    field->setText("AGW-WRONG-WRONG-WRONG-WRONG");
+    waitFor([] { return false; }, 50); // the field tells the window of the change later
+    button(u.screens, "Activate").onClick();
+    REQUIRE(waitFor([&] { return fieldError(*field); }));
+    pickTab(u.screens, "Free trial");
+    button(u.screens, "Start trial").onClick();
+    REQUIRE(waitFor([&] {
+        return u.controller.view().snapshot.state == LicenseState::Trial ||
+               u.controller.view().lastAction == afterglow::juce_adapter::Action::Trial;
+    }));
+    REQUIRE(waitFor([&] { return !u.controller.view().busy; }));
+    CHECK_FALSE(fieldError(*field));
+}

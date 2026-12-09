@@ -45,6 +45,12 @@ struct UpdateLine {
 };
 UpdateLine updateLine(const View& view, const ScreenText& text = ScreenText::english());
 
+/// A date as the window writes it, "9 Dec 2026", in text's words.
+juce::String formatDate(std::int64_t unixSeconds, const ScreenText& text = ScreenText::english());
+/// A date and time, "9 Dec 2026 18:15".
+juce::String formatDateTime(std::int64_t unixSeconds,
+                            const ScreenText& text = ScreenText::english());
+
 /// The label of the button that removes the licence from this computer, in English.
 inline const char* const kRemoveLabel = "Remove from this computer";
 

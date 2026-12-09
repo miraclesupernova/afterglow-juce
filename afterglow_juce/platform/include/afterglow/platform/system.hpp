@@ -1,5 +1,6 @@
 /// @file system.hpp
-/// The Clock and Entropy ports on the operating system.
+/// The Clock and Entropy ports on the operating system, and a system setting the licence
+/// window reads.
 #pragma once
 
 #include <afterglow/ports.hpp>
@@ -18,5 +19,9 @@ class SystemEntropy final : public Entropy {
   public:
     bool fill(std::uint8_t* out, std::size_t size) override;
 };
+
+/// Whether Windows asks apps to keep motion down ("Show animations in Windows" turned off).
+/// False on other systems: macOS's Reduce motion is read by the JUCE module, with AppKit.
+bool prefersReducedMotion() noexcept;
 
 } // namespace afterglow::platform

@@ -32,13 +32,15 @@ bool fromSellerOnly(const View& v, const UpdateOffer& offer) {
 
 UpdateRow::UpdateRow(juce::Component& parent, LicenseController& controller)
     : controller_(controller) {
-    line_.setJustificationType(juce::Justification::centredLeft);
-    line_.setMinimumHorizontalScale(1.0F); // wraps to two lines rather than squeezing
     parent.addChildComponent(line_);
     parent.addChildComponent(primary_);
     parent.addChildComponent(secondary_);
     primary_.onClick = [this] { clicked(primaryDoes_); };
     secondary_.onClick = [this] { clicked(secondaryDoes_); };
+    setButtonRole(secondary_, ButtonRole::secondary);
+    for (auto* b : {&primary_, &secondary_}) {
+        b->setMouseCursor(juce::MouseCursor::PointingHandCursor);
+    }
 }
 
 void UpdateRow::clicked(Do what) {
@@ -74,14 +76,14 @@ void UpdateRow::clicked(Do what) {
 
 void UpdateRow::set(const juce::String& words, Do first, const juce::String& firstWords, Do second,
                     const juce::String& secondWords) {
-    line_.setText(words, juce::dontSendNotification);
+    line_.setWords(words);
     primary_.setButtonText(firstWords);
     secondary_.setButtonText(secondWords);
     primaryDoes_ = first;
     secondaryDoes_ = second;
 }
 
-void UpdateRow::show(const View& v, const ScreenText& t, bool inUse) {
+void UpdateRow::show(const View& v, const ScreenText& t, bool inUse, bool primary) {
     const DownloadView& d = v.download;
     primaryDoes_ = secondaryDoes_ = Do::Nothing;
     if (d.active()) {
@@ -101,6 +103,13 @@ void UpdateRow::show(const View& v, const ScreenText& t, bool inUse) {
     primary_.setVisible(primaryDoes_ != Do::Nothing);
     secondary_.setVisible(secondaryDoes_ != Do::Nothing);
     primary_.setEnabled(primaryDoes_ == Do::Cancel || !v.busy);
+    // Download (or its retry) is the primary when nothing else is; the rest stay secondary.
+    const bool lead = primary && (primaryDoes_ == Do::Download || primaryDoes_ == Do::OpenPage);
+    setButtonRole(primary_, lead ? ButtonRole::primary : ButtonRole::secondary);
+    setButtonIcon(primary_, primaryDoes_ == Do::Download   ? Icon::download
+                            : primaryDoes_ == Do::OpenPage ? Icon::external
+                            : primaryDoes_ == Do::OpenBuy  ? Icon::bag
+                                                           : Icon::none);
     secondary_.setEnabled(!v.busy);
 }
 
@@ -144,38 +153,34 @@ void UpdateRow::showOffer(const View& v, const UpdateOffer& offer, const ScreenT
 }
 
 void UpdateRow::layOut(juce::Rectangle<int>& area) {
+    if (isVisible()) {
+        constexpr int gap = 8;
+        area.setTop(std::min(area.getBottom(), layOutFrom(area, 28, gap, gap) + gap));
+    }
+}
+
+int UpdateRow::layOutFrom(juce::Rectangle<int> area, int rowHeight, int gap, int across) {
     if (!isVisible()) {
-        return;
+        return area.getY();
     }
-    const auto width = [](juce::TextButton& b) {
-        return b.isVisible() ? std::max(110, b.getBestWidthForHeight(28)) : 0;
-    };
-    const int buttons = width(primary_) + width(secondary_) + (secondary_.isVisible() ? 8 : 0);
-    const int text =
-        juce::roundToInt(std::ceil(compat::textWidth(line_.getFont(), line_.getText()))) +
-        line_.getBorderSize().getLeftAndRight();
-    if (text + 8 + buttons > area.getWidth()) {
-        // The words on lines of their own (a long file name takes three), the buttons under.
-        const int lines =
-            std::clamp((text + area.getWidth() - 1) / std::max(1, area.getWidth()), 1, 3);
-        line_.setBounds(area.removeFromTop(lines == 1 ? 24 : 18 * lines + 4));
-        area.removeFromTop(8);
-        auto r = area.removeFromTop(28);
-        area.removeFromTop(8);
-        primary_.setBounds(r.removeFromLeft(width(primary_)));
-        r.removeFromLeft(8);
-        secondary_.setBounds(r.removeFromLeft(width(secondary_)));
-        return;
+    line_.setBounds(area.removeFromTop(line_.heightFor(area.getWidth())));
+    area.removeFromTop(gap);
+    auto r = area.removeFromTop(rowHeight);
+    bool placed = false; // a button is on the row: the next needs room beside it
+    for (auto* b : {&primary_, &secondary_}) {
+        if (!b->isVisible()) {
+            continue;
+        }
+        const int width = b->getBestWidthForHeight(rowHeight);
+        if (placed && width > r.getWidth()) {
+            area.removeFromTop(gap);
+            r = area.removeFromTop(rowHeight);
+        }
+        b->setBounds(r.removeFromLeft(std::min(r.getWidth(), width)));
+        r.removeFromLeft(across);
+        placed = true;
     }
-    auto r = area.removeFromTop(28);
-    area.removeFromTop(8);
-    secondary_.setBounds(r.removeFromRight(width(secondary_)));
-    if (secondary_.isVisible()) {
-        r.removeFromRight(8);
-    }
-    primary_.setBounds(r.removeFromRight(width(primary_)));
-    r.removeFromRight(8);
-    line_.setBounds(r);
+    return r.getBottom();
 }
 
 } // namespace afterglow::juce_adapter

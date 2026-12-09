@@ -1,5 +1,6 @@
 /// @file system_posix.cpp
-/// The kernel's random bytes on macOS and Linux.
+/// The kernel's random bytes on macOS and Linux. Neither asks for less motion here: macOS's
+/// setting is read with AppKit, in the JUCE module.
 #include "afterglow/platform/system.hpp"
 
 #include <algorithm>
@@ -26,6 +27,10 @@ bool SystemEntropy::fill(std::uint8_t* out, std::size_t size) {
     }
     return true;
 #endif
+}
+
+bool prefersReducedMotion() noexcept {
+    return false;
 }
 
 } // namespace afterglow::platform

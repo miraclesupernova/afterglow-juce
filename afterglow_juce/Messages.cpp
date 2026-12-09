@@ -20,6 +20,12 @@ juce::String date(std::int64_t unix, const T& t) {
                                {"month", t(month)},
                                {"year", juce::String(time.getYear())}});
 }
+juce::String dayMonth(std::int64_t unix, const T& t) {
+    const juce::Time time(unix * 1000);
+    const auto month = static_cast<Msg>(static_cast<int>(Msg::Month1) + time.getMonth());
+    return t(Msg::FormatDayMonth,
+             {{"day", juce::String(time.getDayOfMonth())}, {"month", t(month)}});
+}
 juce::String clock(std::int64_t unix, const T& t) {
     const juce::Time time(unix * 1000);
     return t(Msg::FormatTime,
@@ -120,7 +126,8 @@ juce::String headline(const View& v, std::int64_t nowUnix, const T& t) {
     case LicenseState::Licensed:
         return t(Msg::HeadlineLicensed);
     case LicenseState::GracePeriod:
-        return c ? t(Msg::HeadlineGraceUntil, {{"date", date(c->exp, t)}}) : t(Msg::HeadlineGrace);
+        return c ? t(Msg::HeadlineGraceUntil, {{"date", dayMonth(c->exp, t)}})
+                 : t(Msg::HeadlineGrace);
     case LicenseState::Expired:
         return expiredHeadline(v, nowUnix, t);
     case LicenseState::Revoked:
@@ -328,6 +335,14 @@ UpdateLine updateLine(const View& v, const T& t) {
                 t(Msg::UpdateSeeUpgrade)};
     }
     return {};
+}
+
+juce::String formatDate(std::int64_t unix, const T& t) {
+    return date(unix, t);
+}
+
+juce::String formatDateTime(std::int64_t unix, const T& t) {
+    return dateAndClock(unix, t);
 }
 
 } // namespace afterglow::juce_adapter

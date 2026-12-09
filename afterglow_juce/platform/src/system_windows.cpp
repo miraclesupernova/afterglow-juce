@@ -1,5 +1,5 @@
 /// @file system_windows.cpp
-/// The system's random bytes on Windows.
+/// The system's random bytes on Windows, and its animation setting.
 #include "afterglow/platform/system.hpp"
 #include "windows_io.hpp"
 
@@ -21,6 +21,11 @@ bool SystemEntropy::fill(std::uint8_t* out, std::size_t size) {
         done += n;
     }
     return true;
+}
+
+bool prefersReducedMotion() noexcept {
+    BOOL animate = TRUE;
+    return ::SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &animate, 0) != 0 && !animate;
 }
 
 } // namespace afterglow::platform

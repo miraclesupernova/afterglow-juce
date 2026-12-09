@@ -26,6 +26,35 @@ namespace afterglow::juce_adapter::compat {
 #endif
 }
 
+/// A font of a named family, height and style flags.
+[[nodiscard]] inline juce::Font font(const juce::String& family, float height,
+                                     int styleFlags = juce::Font::plain) {
+#if JUCE_VERSION >= 0x080000
+    return juce::Font{juce::FontOptions{family, height, styleFlags}};
+#else
+    return juce::Font{family, height, styleFlags};
+#endif
+}
+
+/// A font of a named family in one of its styles ("Medium", "Semibold" ...), at a height.
+[[nodiscard]] inline juce::Font font(const juce::String& family, const juce::String& style,
+                                     float height) {
+#if JUCE_VERSION >= 0x080000
+    return juce::Font{juce::FontOptions{family, style, height}};
+#else
+    return juce::Font{family, style, height};
+#endif
+}
+
+/// A font of a typeface (one made from the plugin's own font data) at a height.
+[[nodiscard]] inline juce::Font font(const juce::Typeface::Ptr& typeface, float height) {
+#if JUCE_VERSION >= 0x080000
+    return juce::Font{juce::FontOptions{typeface}.withHeight(height)};
+#else
+    return juce::Font{typeface}.withHeight(height);
+#endif
+}
+
 /// The width of text in a font. JUCE 8.0.2 moved it to GlyphArrangement and deprecated the
 /// Font member; JUCE 9 removed it.
 [[nodiscard]] inline float textWidth(const juce::Font& font, const juce::String& text) {

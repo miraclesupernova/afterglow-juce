@@ -14,8 +14,8 @@ namespace afterglow::juce_adapter {
 class ActivationWindow final : public juce::DocumentWindow {
   public:
     /// The screens' size when the plugin chooses none.
-    static constexpr int kWidth = 480;
-    static constexpr int kHeight = 400;
+    static constexpr int kWidth = 520;
+    static constexpr int kHeight = 500;
     /// The smallest and largest the screens may be: every screen fits the smallest.
     static constexpr int kMinWidth = 440;
     static constexpr int kMinHeight = 380;

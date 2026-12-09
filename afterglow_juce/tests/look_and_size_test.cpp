@@ -159,7 +159,7 @@ TEST_CASE("look: a full scheme takes every slot", "[branding]") {
     CHECK(juce::Colour(p.text) == *c.text);
     CHECK(juce::Colour(p.muted) == *c.mutedText);
     CHECK(juce::Colour(p.primary) == *c.accent); // as given, not derived from b.accent
-    CHECK(juce::Colour(p.focus) == *c.accent);
+    CHECK(juce::Colour(p.focus) == *c.accent);   // the ring in the accent as given
     CHECK(juce::Colour(p.onPrimary) == *c.accentText);
     CHECK(juce::Colour(p.line) == *c.border);
     CHECK(juce::Colour(p.badFg) == *c.error);
@@ -177,11 +177,13 @@ TEST_CASE("look: an accent without its text gets black or white", "[branding]") 
     b.colours.accent = juce::Colour(0xFF101060); // dark: white
     CHECK(juce::Colour(afterglow::juce_adapter::brandedPalette(b).onPrimary) ==
           b.colours.accent->contrasting(1.0F));
-    // Without a scheme the theme's link colours stay: muted, brightening to the text.
+    // Without a scheme the theme's link: Afterglow's amber, brightening toward the text.
     const Branding plain;
     const auto p = afterglow::juce_adapter::brandedPalette(plain);
-    CHECK(afterglow::juce_adapter::linkColours(plain, p).rest == juce::Colour(p.muted));
-    CHECK(afterglow::juce_adapter::linkColours(plain, p).hover == juce::Colour(p.text));
+    const juce::Colour amber = afterglow::juce_adapter::themeFor(plain).link;
+    CHECK(afterglow::juce_adapter::linkColours(plain, p).rest == amber);
+    CHECK(afterglow::juce_adapter::linkColours(plain, p).hover ==
+          amber.interpolatedWith(juce::Colour(p.text), 0.5F));
 }
 
 // Nothing to recolour after the fact: each part of each screen draws in the scheme's colours,

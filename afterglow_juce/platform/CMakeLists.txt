@@ -6,15 +6,15 @@ if(NOT (APPLE OR UNIX OR WIN32))
     return()
 endif()
 
-set(platform_sources src/paths.cpp src/clock.cpp src/replace.cpp)
+set(platform_sources src/paths.cpp src/clock.cpp src/replace.cpp src/module_icon.cpp)
 if(WIN32)
     list(APPEND platform_sources src/paths_windows.cpp src/windows_io.cpp src/file_storage_windows.cpp src/replace_windows.cpp src/new_file_windows.cpp
-        src/file_lock_windows.cpp src/machine_id_windows.cpp src/system_windows.cpp)
+        src/file_lock_windows.cpp src/machine_id_windows.cpp src/system_windows.cpp src/module_icon_windows.cpp)
 else()
     list(APPEND platform_sources src/paths_posix.cpp src/posix_io.cpp src/file_storage_posix.cpp src/new_file_posix.cpp
         src/file_lock_posix.cpp src/system_posix.cpp)
     if(APPLE)
-        list(APPEND platform_sources src/machine_id_mac.cpp)
+        list(APPEND platform_sources src/machine_id_mac.cpp src/module_icon_mac.cpp)
     else()
         list(APPEND platform_sources src/machine_id_linux.cpp)
     endif()
@@ -28,9 +28,9 @@ if(APPLE)
     target_link_libraries(afterglow_platform PRIVATE "-framework IOKit" "-framework CoreFoundation")
 elseif(WIN32)
     # A static library passes these on to the plugin that links it: BCryptGenRandom (bcrypt),
-    # the registry and the process token (advapi32), and GetUserProfileDirectory and
-    # ExpandEnvironmentStringsForUser (userenv).
-    target_link_libraries(afterglow_platform PRIVATE bcrypt advapi32 userenv)
+    # the registry and the process token (advapi32), GetUserProfileDirectory and
+    # ExpandEnvironmentStringsForUser (userenv), and SystemParametersInfoW (user32).
+    target_link_libraries(afterglow_platform PRIVATE bcrypt advapi32 userenv user32)
 endif()
 set_target_properties(afterglow_platform PROPERTIES
     POSITION_INDEPENDENT_CODE ON
@@ -46,7 +46,9 @@ if(AFTERGLOW_BUILD_TESTS)
         tests/file_lock_test.cpp
         tests/machine_id_test.cpp
         tests/system_test.cpp
-        tests/new_file_test.cpp)
+        tests/new_file_test.cpp
+        tests/module_icon_test.cpp
+        tests/module_icon_fuzz_test.cpp)
     if(WIN32)
         # The lock and paths tests start this binary again (to hold the lock in another
         # process, to resolve the licence folder under another environment), so it has its

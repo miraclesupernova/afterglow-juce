@@ -71,8 +71,7 @@ TEST_CASE("words: every state has a headline, every outcome code a sentence", "[
     CHECK(afterglow::juce_adapter::headline(v, 0) == "Your trial has ended"); // an older server
     v.claims->valid = false;
     v.clockBehind = true;
-    CHECK(afterglow::juce_adapter::headline(v, 0) ==
-          "This computer's clock is behind: set it right, or connect once");
+    CHECK(afterglow::juce_adapter::headline(v, 0) == "This computer's clock is behind");
     v.claims.reset();
     CHECK(afterglow::juce_adapter::headline(v, 0).startsWith("This computer's clock is behind"));
     v.clockBehind = false;
@@ -138,7 +137,7 @@ TEST_CASE("words: an action's success says what it did; a seat given back says s
     CHECK(detailsLine(v, now).contains("only the seller can remove it"));
     v.borrowHeldUntil = 0;
     v.seatGivenBack = false;
-    CHECK(headline(v, now) == "No shared seat free right now");
+    CHECK(headline(v, now) == "No seat free");
 
     v.lastAction = Action::Release;
     v.last = Outcome{};

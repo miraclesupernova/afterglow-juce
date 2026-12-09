@@ -24,23 +24,24 @@
     X(FormatThen, "format.then", "{first} {second}") \
     X(DaysLeftOne, "days_left.one", "1 day left") \
     X(DaysLeftOther, "days_left.other", "{days} days left") \
-    X(HeadlineMigrating, "headline.migrating", "Looking for your licence from an earlier version...") \
+    X(HeadlineMigrating, "headline.migrating", "Looking for an earlier licence...") \
     X(HeadlineLoading, "headline.loading", "Checking your licence...") \
+    X(HeadlineSigningIn, "headline.signing_in", "Signing in") \
     X(HeadlineUnlicensed, "headline.unlicensed", "Not activated on this computer") \
     X(HeadlineTrialDays, "headline.trial_days", "Trial: {days_left}") \
     X(HeadlineTrial, "headline.trial", "Trial") \
     X(HeadlineLicensed, "headline.licensed", "Licensed") \
-    X(HeadlineGraceUntil, "headline.grace_until", "Offline: keeps working until {date}") \
-    X(HeadlineGrace, "headline.grace", "Offline: working from the saved licence") \
-    X(HeadlineClockBehind, "headline.clock_behind", "This computer's clock is behind: set it right, or connect once") \
+    X(HeadlineGraceUntil, "headline.grace_until", "Offline until {date}") \
+    X(HeadlineGrace, "headline.grace", "Working offline") \
+    X(HeadlineClockBehind, "headline.clock_behind", "This computer's clock is behind") \
     X(HeadlineTrialEnded, "headline.trial_ended", "Your trial has ended") \
-    X(HeadlineTrialOffline, "headline.trial_offline", "Your trial needs a connection: connect, then check again") \
+    X(HeadlineTrialOffline, "headline.trial_offline", "Your trial needs a connection") \
     X(HeadlineSubscriptionLapsed, "headline.subscription_lapsed", "Your subscription has lapsed") \
     X(HeadlineExpired, "headline.expired", "Your licence has expired") \
-    X(HeadlineRevoked, "headline.revoked", "This licence is suspended or revoked: please contact the seller") \
+    X(HeadlineRevoked, "headline.revoked", "Revoked") \
     X(HeadlineFloating, "headline.floating", "Licensed: using a shared seat") \
-    X(HeadlineSeatGivenBack, "headline.seat_given_back", "Seat given back: the plugin is silent") \
-    X(HeadlineNoSeat, "headline.no_seat", "No shared seat free right now") \
+    X(HeadlineSeatGivenBack, "headline.seat_given_back", "Seat given back") \
+    X(HeadlineNoSeat, "headline.no_seat", "No seat free") \
     X(OutcomeUnreachable, "outcome.unreachable", "Couldn't reach the licence server. Check your connection and try again.") \
     X(OutcomeNotSaved, "outcome.not_saved", "Activated, but the licence file couldn't be saved yet. It will be retried.") \
     X(OutcomeRequestSaved, "outcome.request_saved", "Request saved. On a computer that's online, open the seller's activation page with your serial and this file, then load the licence file you get here.") \
@@ -141,8 +142,52 @@
     X(MessageConfirmRemove, "message.confirm_remove", "This forgets the licence on this computer: to use it here again, you'll need your serial or to sign in with your account.") \
     X(MessageLinkCopied, "message.link_copied", "Link copied. Open it in a browser, on this computer or another.") \
     X(MessageDiagnosticsCopied, "message.diagnostics_copied", "Copied. Paste it into your message to support.") \
-    X(MessageDropFile, "message.drop_file", "Drop the licence file to load it.") \
+    X(MessageDropFile, "message.drop_file", "Drop to load the licence file") \
     X(MessageSignInHint, "message.sign_in_hint", "Approve this computer in your browser, signed in with the email you bought with. Check that the page shows this code.") \
     X(BadgePoweredBy, "badge.powered_by", "Powered by {afterglow}") \
-    X(NoticeChanged, "notice.changed", "Your licence changed: {headline}. Plugins already open keep working until they are reloaded.")
+    X(NoticeChanged, "notice.changed", "Your licence changed: {headline}. Plugins already open keep working until they are reloaded.") \
+    X(CaptionActivate, "caption.activate", "Activate this computer") \
+    X(CaptionTrial, "caption.trial", "Free trial") \
+    X(CaptionOffline, "caption.offline", "Offline activation") \
+    X(CaptionUpdates, "caption.updates", "Updates") \
+    X(HintDropFile, "hint.drop_file", "or drop a licence file here") \
+    X(FormatDayMonth, "format.day_month", "{day} {month}") \
+    X(FormatJoined, "format.joined", "{first} \xC2\xB7 {second}") \
+    X(EyebrowProductVersion, "eyebrow.product_version", "{product} \xC2\xB7 version {version}") \
+    X(EyebrowVersion, "eyebrow.version", "Version {version}") \
+    X(ProductUnnamed, "product.unnamed", "This plugin") \
+    X(WindowTitle, "window.title", "{product} licence") \
+    X(TabActivate, "tab.activate", "Activate") \
+    X(TabTrial, "tab.trial", "Free trial") \
+    X(TabOffline, "tab.offline", "Offline") \
+    X(TabsTitle, "tabs.title", "Ways to activate") \
+    X(HintSerial, "hint.serial", "Your serial is in your order email.") \
+    X(HintActivating, "hint.activating", "Checking with the licence server.") \
+    X(ButtonActivating, "button.activating", "Activating...") \
+    X(DividerOr, "divider.or", "or") \
+    X(ErrorSerialRefused, "error.serial_refused", "That serial wasn't accepted. Check it against your order email, or copy the diagnostics for support.") \
+    X(StepSaveRequest, "step.save_request", "Save a request file and take it to a computer that's online.") \
+    X(StepLoadFile, "step.load_file", "Load the licence file you get back.") \
+    X(MessageDropFileHint, "message.drop_file_hint", "{product} checks the file, then activates this computer.") \
+    X(SignInWaiting, "sign_in.waiting", "Waiting for approval") \
+    X(CardLicensedTo, "card.licensed_to", "Licensed to {holder}") \
+    X(LinkAlreadyBought, "link.already_bought", "Already bought?") \
+    X(LinkActivateSerial, "link.activate_serial", "Activate with your serial") \
+    X(LinkHaveAnother, "link.have_another", "Have another serial?") \
+    X(ButtonOtherSerial, "button.other_serial", "Use a different serial") \
+    X(ButtonRemoveConfirm, "button.remove_confirm", "Remove") \
+    X(SheetRemoveTitle, "sheet.remove_title", "Remove from this computer?") \
+    X(SheetRemoveBody, "sheet.remove_body", "{product} stops working here and the seat is freed for another computer. You can activate it again later.") \
+    X(CalloutGraceUntil, "callout.grace_until", "{product} works offline for now. Connect this computer to the internet before {date} so it can check your licence.") \
+    X(CalloutGrace, "callout.grace", "{product} works offline for now. Connect this computer to the internet so it can check your licence.") \
+    X(CalloutExpired, "callout.expired", "Your licence has ended. Renew it to use it on this computer again.") \
+    X(CalloutSubscriptionEnded, "callout.subscription_ended", "Your subscription ended on {date}. Renew it to use it on this computer again.") \
+    X(CalloutSubscriptionLapsed, "callout.subscription_lapsed", "Your subscription has lapsed. Renew it to use it on this computer again.") \
+    X(CalloutTrialEnded, "callout.trial_ended", "Your trial has ended. Buy a licence to keep using it on this computer.") \
+    X(CalloutTrialOffline, "callout.trial_offline", "Your trial goes on once this computer checks in. Connect it to the internet, then choose Check now.") \
+    X(CalloutClockBehind, "callout.clock_behind", "This computer's date and time are behind. Set them right, or connect to the internet once, then choose Check now.") \
+    X(CalloutRevoked, "callout.revoked", "This licence was suspended or revoked and no longer works on this computer. If you think this is a mistake, copy the diagnostics and contact support.") \
+    X(CalloutNoSeat, "callout.no_seat", "All the seats on this licence are in use on other computers. Remove it from one of them, or buy another seat.") \
+    X(CalloutSeatGivenBack, "callout.seat_given_back", "This computer gave its seat back. Choose Take a seat to use it here again.") \
+    X(CalloutErrorCode, "callout.error_code", "Error {code}")
 // clang-format on

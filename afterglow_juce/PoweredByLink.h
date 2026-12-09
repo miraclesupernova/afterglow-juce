@@ -14,12 +14,16 @@ class PoweredByLink final : public juce::HyperlinkButton {
     PoweredByLink();
     /// The colours at rest and under the pointer.
     void setColours(juce::Colour rest, juce::Colour hover);
+    /// Its font, kTextHeight tall in the screens' body typeface: a dotted underline at rest,
+    /// solid when lit.
+    void setBaseFont(const juce::Font& font);
     /// The width of its word, with nothing around it.
     int textWidth() const;
     void paintButton(juce::Graphics& g, bool highlighted, bool down) override;
 
   private:
     juce::Colour hover_;
+    juce::Font base_ = compat::font(kTextHeight);
 };
 
 } // namespace afterglow::juce_adapter

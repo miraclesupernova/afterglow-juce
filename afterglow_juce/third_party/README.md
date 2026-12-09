@@ -26,3 +26,20 @@ same four files and the licence, rename the prefix, and run the tests (the token
 cover the Ed25519 path).
 
 No OpenSSL and no AES: offline licence files are signed, not encrypted.
+
+## Lucide icons (`lucide/`)
+
+The licence window's icons: the SVG path data of the Lucide icons its design names (alert,
+bag, check, clock, copy, download, external link, file down, file up, key, refresh, trash,
+user, users, warning, wifi off, x circle and the waveform of the default logo), on Lucide's 24
+by 24 grid. `Icons.cpp` parses them with `juce::Drawable::parseSVGPath` and strokes them at
+the window's sizes; no SVG file or font is loaded at run time.
+
+- **Source:** `https://lucide.dev`, the icons' published SVGs. Only the path data is copied;
+  a circle is written as two arcs so one parser reads every icon.
+- **Licence:** ISC (`lucide/LICENSE`), which asks that the copyright notice and permission
+  notice travel with copies. They are in `lucide/LICENSE` and at the top of
+  `lucide/lucide_icons.h`.
+
+To add an icon: copy its path data from lucide.dev into `lucide_icons.h`, add it to `Icon`
+in `../Icons.h`, and draw it in a test.

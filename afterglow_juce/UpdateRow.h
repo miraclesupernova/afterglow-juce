@@ -31,13 +31,23 @@ class UpdateRow {
     };
 
     /// Shows a download under way, else, while the licence is in use (inUse), what view
-    /// offers, in text's words; hides everything when there is neither.
-    void show(const View& view, const ScreenText& text, bool inUse);
+    /// offers, in text's words; hides everything when there is neither. primary: its first
+    /// button may be the window's primary (the state has no other).
+    void show(const View& view, const ScreenText& text, bool inUse, bool primary = false);
     bool isVisible() const { return line_.isVisible(); }
-    /// Lays the parts out from the top of area, taking the rows they need.
+    /// Lays the parts out from the top of area, taking the rows they need (and a gap under
+    /// them) from it: the line, then the buttons. Leaves area alone when hidden.
     void layOut(juce::Rectangle<int>& area);
+    /// Lays the parts out from the top of area: the line, then gap, then the buttons,
+    /// rowHeight tall and across apart; a button that doesn't fit beside the first goes on a
+    /// row of its own, gap under it. Returns the bottom of what it placed (area's top when
+    /// hidden).
+    int layOutFrom(juce::Rectangle<int> area, int rowHeight = 36, int gap = 8, int across = 8);
     /// The line, for the screen's colours.
     juce::Label& line() noexcept { return line_; }
+    /// The buttons, for the screen's focus order and its primary.
+    juce::TextButton& first() noexcept { return primary_; }
+    juce::TextButton& second() noexcept { return secondary_; }
 
   private:
     enum class Do { Nothing, Download, Cancel, OpenPage, OpenBuy, Reveal, Skip };
@@ -47,7 +57,7 @@ class UpdateRow {
              const juce::String& secondWords);
 
     LicenseController& controller_;
-    juce::Label line_;
+    detail::ScreenLabel line_{TextRole::body};
     juce::TextButton primary_, secondary_;
     Do primaryDoes_ = Do::Nothing, secondaryDoes_ = Do::Nothing;
     std::string page_; ///< The download page of the offer shown.

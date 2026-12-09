@@ -35,6 +35,10 @@
 
 namespace afterglow::juce_adapter {
 
+namespace detail {
+class ScreenPreview; // the previews' access to made-up Views (ScreenPreview.h)
+} // namespace detail
+
 /// What the UI shows: a copy made on the worker, read on the message thread.
 /// What the customer last asked for, so the screen can say how it went ("Checked at 14:32").
 enum class Action {
@@ -278,6 +282,7 @@ class LicenseController : public juce::ChangeBroadcaster, private juce::Thread {
     static constexpr const char* kFileNotRead = "LICENSE_FILE_NOT_READ";
 
   private:
+    friend class detail::ScreenPreview; // shows made-up Views for previewScreens()
     using Command = std::function<Outcome(Licensing&, std::int64_t nowMs)>;
 
     /// The default constructor's backend factory.

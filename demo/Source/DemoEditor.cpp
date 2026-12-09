@@ -17,7 +17,7 @@ DemoEditor::DemoEditor(DemoProcessor& owner)
     addAndMakeVisible(licensedTo_);
     license_.addChangeListener(this);
     changeListenerCallback(nullptr);
-    setSize(620, 384);
+    setSize(520, 500 + 48 + 24); // the screens at the licence window's default size, 520 by 500
 }
 
 DemoEditor::~DemoEditor() {

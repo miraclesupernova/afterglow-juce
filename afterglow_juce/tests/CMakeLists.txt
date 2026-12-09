@@ -17,7 +17,17 @@ target_sources(afterglow_juce_tests PRIVATE
     screens_test.cpp
     buy_and_trial_screens_test.cpp
     download_screens_test.cpp
-    update_download_test.cpp)
+    update_download_test.cpp
+    preview_test.cpp
+    theme_test.cpp
+    logo_test.cpp
+    window_routes_test.cpp
+    window_sheet_test.cpp
+    icon_fuzz_test.cpp
+    public_names_test.cpp
+    update_row_test.cpp
+    window_focus_test.cpp
+    window_details_test.cpp)
 target_compile_definitions(afterglow_juce_tests PRIVATE
     JUCE_WEB_BROWSER=0 JUCE_MODAL_LOOPS_PERMITTED=1 JUCE_STANDALONE_APPLICATION=1
     AFTERGLOW_VECTORS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../../vectors")
@@ -37,6 +47,23 @@ catch_discover_tests(afterglow_juce_tests PROPERTIES TIMEOUT 60)
 get_target_property(afterglow_juce_test_sources afterglow_juce_tests SOURCES)
 list(TRANSFORM afterglow_juce_test_sources PREPEND ${CMAKE_CURRENT_SOURCE_DIR}/)
 afterglow_werror(afterglow_juce_tests ${afterglow_juce_test_sources})
+
+# afterglow_juce_licence_logo() on a program of its own: its logo would be every other test's.
+juce_add_console_app(afterglow_juce_logo_tests PRODUCT_NAME "afterglow_juce_logo_tests" NEEDS_CURL TRUE)
+target_sources(afterglow_juce_logo_tests PRIVATE test_main.cpp build_logo_test.cpp)
+target_compile_definitions(afterglow_juce_logo_tests PRIVATE
+    JUCE_WEB_BROWSER=0 JUCE_MODAL_LOOPS_PERMITTED=1 JUCE_STANDALONE_APPLICATION=1)
+target_link_libraries(afterglow_juce_logo_tests PRIVATE
+    afterglow_juce juce::juce_gui_basics Catch2::Catch2
+    juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
+afterglow_juce_licence_logo(afterglow_juce_logo_tests fixtures/licence_logo.svg)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    target_sources(afterglow_juce_logo_tests PRIVATE x11_atoms.cpp)
+    target_link_libraries(afterglow_juce_logo_tests PRIVATE X11::X11)
+endif()
+catch_discover_tests(afterglow_juce_logo_tests PROPERTIES TIMEOUT 60)
+afterglow_werror(afterglow_juce_logo_tests ${CMAKE_CURRENT_SOURCE_DIR}/test_main.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/build_logo_test.cpp)
 
 # CurlCheck.h, compiled as a Linux build would compile it, on every system: the compiler is run
 # on each file directly, every time (one of them must not compile).

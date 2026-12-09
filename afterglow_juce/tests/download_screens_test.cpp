@@ -158,7 +158,7 @@ TEST_CASE("download screens: the installer is saved, checked, under its own name
     REQUIRE(waitFor([&] { return visibleButtonTexts(*shop.screens).count("Show file") == 1; }));
     CHECK(shows(*shop.screens, "Version 1.4.0 is in "));
     fitsAndSnapshot(*shop.screens, "update-download-saved");
-    shop.screens->setSize(620, 320);
+    shop.screens->setSize(520, 500);
     fitsAndSnapshot(*shop.screens, "update-download-saved-wide");
     button(*shop.screens, "Show file").onClick();
     CHECK(shop.revealed == std::vector<juce::File>{saved});

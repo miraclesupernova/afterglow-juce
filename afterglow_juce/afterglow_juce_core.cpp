@@ -34,6 +34,7 @@
 #include "platform/src/paths.cpp"
 #include "platform/src/clock.cpp"
 #include "platform/src/replace.cpp"
+#include "platform/src/module_icon.cpp"
 #if defined(_WIN32)
 #include "platform/src/paths_windows.cpp"
 #include "platform/src/windows_io.cpp"
@@ -43,6 +44,7 @@
 #include "platform/src/file_lock_windows.cpp"
 #include "platform/src/machine_id_windows.cpp"
 #include "platform/src/system_windows.cpp"
+#include "platform/src/module_icon_windows.cpp"
 #else
 #include "platform/src/paths_posix.cpp"
 #include "platform/src/posix_io.cpp"
@@ -52,6 +54,7 @@
 #include "platform/src/system_posix.cpp"
 #if defined(__APPLE__)
 #include "platform/src/machine_id_mac.cpp"
+#include "platform/src/module_icon_mac.cpp"
 #else
 #include "platform/src/machine_id_linux.cpp"
 #endif

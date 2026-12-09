@@ -171,6 +171,5 @@ TEST_CASE("migration: a licence file in hand at the start is never replaced",
 TEST_CASE("migration: the screen says it is looking while it sends", "[controller][migration]") {
     afterglow::juce_adapter::View v;
     v.migrating = true;
-    CHECK(afterglow::juce_adapter::headline(v, kNow) ==
-          "Looking for your licence from an earlier version...");
+    CHECK(afterglow::juce_adapter::headline(v, kNow) == "Looking for an earlier licence...");
 }

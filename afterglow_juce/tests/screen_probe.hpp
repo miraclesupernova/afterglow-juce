@@ -30,8 +30,30 @@ inline int visibleButtons(juce::Component& c) {
     return n;
 }
 
-/// The window's button with text, to click as a person would.
+/// The window's visible button with text, to click as a person would: in the window or in a
+/// sheet over it.
+inline juce::TextButton* findButton(juce::Component& c, const juce::String& text) {
+    for (auto* child : c.getChildren()) {
+        if (!child->isVisible()) {
+            continue;
+        }
+        if (auto* b = dynamic_cast<juce::TextButton*>(child);
+            b != nullptr && b->getButtonText() == text) {
+            return b;
+        }
+        if (auto* inner = findButton(*child, text)) {
+            return inner;
+        }
+    }
+    return nullptr;
+}
+
+/// The visible button with text, else the window's own button with it however it shows: a
+/// test may click twice before the screen catches up.
 inline juce::Button& button(juce::Component& c, const juce::String& text) {
+    if (auto* b = findButton(c, text)) {
+        return *b;
+    }
     for (auto* child : c.getChildren()) {
         if (auto* b = dynamic_cast<juce::TextButton*>(child);
             b != nullptr && b->getButtonText() == text) {
@@ -40,6 +62,33 @@ inline juce::Button& button(juce::Component& c, const juce::String& text) {
     }
     FAIL("no button " << text);
     throw std::logic_error("unreachable");
+}
+
+/// The segmented control's segments, in order: the ways to activate on offer.
+inline juce::StringArray tabNames(juce::Component& c) {
+    juce::StringArray out;
+    for (auto* child : c.getChildren()) {
+        if (dynamic_cast<afterglow::juce_adapter::detail::SegmentedControl*>(child) != nullptr &&
+            child->isVisible()) {
+            for (auto* segment : child->getChildren()) {
+                out.add(segment->getName());
+            }
+        }
+    }
+    return out;
+}
+
+/// Picks a tab by its words, as a click on it would.
+inline void pickTab(juce::Component& c, const juce::String& name) {
+    for (auto* child : c.getChildren()) {
+        if (auto* tabs = dynamic_cast<afterglow::juce_adapter::detail::SegmentedControl*>(child)) {
+            const int at = tabNames(c).indexOf(name);
+            REQUIRE(at >= 0);
+            tabs->select(at, true);
+            return;
+        }
+    }
+    FAIL("no tabs");
 }
 
 /// The texts of the visible buttons, in no order.
@@ -83,9 +132,12 @@ inline std::vector<juce::String> misfits(juce::Component& c) {
     };
     std::vector<juce::Component*> shown;
     for (auto* child : c.getChildren()) {
-        // An empty label draws nothing, wherever it sits.
+        // An empty label draws nothing, wherever it sits; the confirm sheet is meant to lie
+        // over the window, and its own parts are checked where it is shown.
         auto* l = dynamic_cast<juce::Label*>(child);
-        if (child->isVisible() && (l == nullptr || l->getText().isNotEmpty())) {
+        const bool sheet =
+            dynamic_cast<afterglow::juce_adapter::detail::ConfirmSheet*>(child) != nullptr;
+        if (child->isVisible() && !sheet && (l == nullptr || l->getText().isNotEmpty())) {
             shown.push_back(child);
         }
     }

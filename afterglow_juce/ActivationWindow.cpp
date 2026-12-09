@@ -3,7 +3,7 @@
 namespace afterglow::juce_adapter {
 
 ActivationWindow::ActivationWindow(LicenseController& controller, const juce::String& title)
-    : juce::DocumentWindow(title, juce::Colour(skin::kDark.bg),
+    : juce::DocumentWindow(title, themeFor(Branding{}).bg,
                            juce::DocumentWindow::closeButton |
                                juce::DocumentWindow::minimiseButton),
       screens_(new ActivationComponent(controller)) {
@@ -54,8 +54,8 @@ void ActivationWindow::setScreenSize(int width, int height) {
 }
 
 void ActivationWindow::setBranding(Branding branding) {
-    setBackgroundColour(juce::Colour(brandedPalette(branding).bg));
     screens_->setBranding(std::move(branding));
+    setBackgroundColour(screens_->skin().theme().bg); // the theme the screens derived
 }
 
 } // namespace afterglow::juce_adapter

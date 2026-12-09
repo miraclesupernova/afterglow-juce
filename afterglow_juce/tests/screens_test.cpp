@@ -22,11 +22,12 @@ TEST_CASE("screens: not activated, then licensed", "[screens]") {
     api.addLicense("SERIAL-1");
     LicenseController controller([&] { return std::make_unique<FakeBackend>(api, machine, api); });
     ActivationComponent screens(controller);
-    screens.setSize(480, 360);
+    screens.setSize(520, 500);
     controller.start();
     REQUIRE(waitFor([&] { return controller.view().snapshot.state == LicenseState::Unlicensed; }));
-    // Activate, trial, sign in, save request, load file.
-    CHECK(waitFor([&] { return visibleButtons(screens) == 5; }));
+    // The Activate tab: Activate and Sign in; the trial and the files have tabs of their own.
+    CHECK(waitFor([&] { return visibleButtons(screens) == 2; }));
+    CHECK(tabNames(screens) == juce::StringArray{"Activate", "Free trial", "Offline"});
     // The serial field shows the format Afterglow's serials have (vectors/serials.tsv).
     bool agwHint = false;
     for (auto* child : screens.getChildren()) {
@@ -55,7 +56,7 @@ TEST_CASE("screens: signing in with an account shows the code, then the licence"
     api.addLicense("SERIAL-1");
     LicenseController controller([&] { return std::make_unique<FakeBackend>(api, machine, api); });
     ActivationComponent screens(controller);
-    screens.setSize(480, 360);
+    screens.setSize(520, 500);
     controller.start();
     REQUIRE(waitFor([&] { return controller.view().snapshot.state == LicenseState::Unlicensed; }));
     controller.signInWithAccount(); // not the button: the test opens no browser
@@ -85,8 +86,8 @@ TEST_CASE("screens: the page opens once, only from the window that asked", "[scr
     std::vector<juce::String> openedA, openedB;
     a.setPageOpener([&](const juce::String& u) { openedA.push_back(u); });
     b.setPageOpener([&](const juce::String& u) { openedB.push_back(u); });
-    a.setSize(480, 360);
-    b.setSize(480, 360);
+    a.setSize(520, 500);
+    b.setSize(520, 500);
     controller.start();
     REQUIRE(waitFor([&] { return controller.view().snapshot.state == LicenseState::Unlicensed; }));
 
@@ -126,7 +127,7 @@ TEST_CASE("screens: a floating seat, given back, taken again, then removed", "[s
     api.addLicense("SERIAL-F").floating = true;
     LicenseController controller([&] { return std::make_unique<FakeBackend>(api, machine, api); });
     ActivationComponent screens(controller);
-    screens.setSize(620, 360);
+    screens.setSize(520, 500);
     controller.start();
     REQUIRE(waitFor([&] { return controller.view().snapshot.state == LicenseState::Unlicensed; }));
     controller.activate("SERIAL-F");
@@ -142,8 +143,10 @@ TEST_CASE("screens: a floating seat, given back, taken again, then removed", "[s
     REQUIRE(waitFor([&] { return controller.view().seatGivenBack && !controller.view().busy; }));
     waitFor([] { return false; }, 50);
     CHECK(controller.view().snapshot.state == LicenseState::FloatingLeaseLost);
-    CHECK(visibleButtonTexts(screens) ==
-          std::set<juce::String>{"Take a seat", "Remove from this computer"});
+    // A seat to take again, or another serial: a new session can't play without a seat.
+    CHECK(visibleButtonTexts(screens) == std::set<juce::String>{"Take a seat",
+                                                                "Remove from this computer",
+                                                                "Use a different serial"});
     fitsAndSnapshot(screens, "floating-given-back");
 
     button(screens, "Take a seat").onClick();
@@ -153,7 +156,7 @@ TEST_CASE("screens: a floating seat, given back, taken again, then removed", "[s
     button(screens, "Remove from this computer").onClick(); // asks first
     waitFor([] { return false; }, 100);
     CHECK(controller.view().snapshot.state == LicenseState::FloatingLeased);
-    button(screens, "Click again to remove").onClick();
+    button(screens, "Remove").onClick(); // the sheet's: Cancel has the focus, Remove removes
     REQUIRE(waitFor([&] { return controller.view().snapshot.state == LicenseState::Unlicensed; }));
 }
 
@@ -168,7 +171,7 @@ void borrowUntilItsEnd(std::int64_t start) {
     api.addLicense("SERIAL-F").floating = true;
     LicenseController controller([&] { return std::make_unique<FakeBackend>(api, machine, api); });
     ActivationComponent screens(controller);
-    screens.setSize(620, 360);
+    screens.setSize(520, 500);
     controller.start();
     REQUIRE(waitFor([&] { return controller.view().snapshot.state == LicenseState::Unlicensed; }));
     controller.activate("SERIAL-F");
@@ -189,7 +192,8 @@ void borrowUntilItsEnd(std::int64_t start) {
     waitFor([] { return false; }, 50);
     CHECK(controller.view().last.seatFreesAtUnix == controller.view().borrowHeldUntil);
     CHECK(resultMessage(controller.view()).startsWith("Given back early: others can use the seat"));
-    CHECK(visibleButtonTexts(screens) == std::set<juce::String>{"Take a seat"});
+    CHECK(visibleButtonTexts(screens) ==
+          std::set<juce::String>{"Take a seat", "Use a different serial"});
 
     // A second before the end, as a command (one that changes nothing) dates the View...
     const std::int64_t end = controller.view().borrowHeldUntil;
@@ -199,13 +203,15 @@ void borrowUntilItsEnd(std::int64_t start) {
     REQUIRE(
         waitFor([&] { return controller.view().nowUnix == end - 1 && !controller.view().busy; }));
     waitFor([] { return false; }, 50);
-    CHECK(visibleButtonTexts(screens) == std::set<juce::String>{"Take a seat"});
+    CHECK(visibleButtonTexts(screens) ==
+          std::set<juce::String>{"Take a seat", "Use a different serial"});
     // ...and at the end, with no command: the worker wakes for it and publishes.
     server.advance(1);
     machine.advance(1);
     CHECK(waitFor([&] {
-        return visibleButtonTexts(screens) ==
-               std::set<juce::String>{"Take a seat", "Remove from this computer"};
+        return visibleButtonTexts(screens) == std::set<juce::String>{"Take a seat",
+                                                                     "Remove from this computer",
+                                                                     "Use a different serial"};
     }));
     CHECK(controller.view().nowUnix >= end);
 }
@@ -230,7 +236,7 @@ TEST_CASE("screens: a policy without borrowing says so, and the button goes", "[
     licence.borrowing = false;
     LicenseController controller([&] { return std::make_unique<FakeBackend>(api, machine, api); });
     ActivationComponent screens(controller);
-    screens.setSize(620, 360);
+    screens.setSize(520, 500);
     controller.start();
     REQUIRE(waitFor([&] { return controller.view().snapshot.state == LicenseState::Unlicensed; }));
     controller.activate("SERIAL-F");
@@ -267,7 +273,7 @@ TEST_CASE("screens: Check now says when it checked", "[screens]") {
     api.addLicense("SERIAL-1");
     LicenseController controller([&] { return std::make_unique<FakeBackend>(api, machine, api); });
     ActivationComponent screens(controller);
-    screens.setSize(620, 360);
+    screens.setSize(520, 500);
     controller.start();
     REQUIRE(waitFor([&] { return controller.view().snapshot.state == LicenseState::Unlicensed; }));
     controller.activate("SERIAL-1");
@@ -295,7 +301,7 @@ TEST_CASE("screens: an update offered opens the portal page", "[screens]") {
     ActivationComponent screens(controller);
     std::vector<juce::String> opened;
     screens.setPageOpener([&](const juce::String& u) { opened.push_back(u); });
-    screens.setSize(620, 360);
+    screens.setSize(520, 500);
     controller.start();
     REQUIRE(waitFor([&] { return controller.view().snapshot.state == LicenseState::Unlicensed; }));
     controller.activate("SERIAL-1");
@@ -315,7 +321,7 @@ TEST_CASE("screens: a trial on a product without one says so", "[screens]") {
     api.trialOffered = false;
     LicenseController controller([&] { return std::make_unique<FakeBackend>(api, machine, api); });
     ActivationComponent screens(controller);
-    screens.setSize(480, 360);
+    screens.setSize(520, 500);
     controller.start();
     REQUIRE(waitFor([&] { return controller.view().snapshot.state == LicenseState::Unlicensed; }));
     controller.startTrial("me@example.com");
@@ -348,10 +354,14 @@ TEST_CASE("screens: a product without a trial offers none", "[screens]") {
         return b;
     });
     ActivationComponent screens(controller);
-    screens.setSize(480, 360);
+    screens.setSize(520, 500);
     controller.start();
     REQUIRE(waitFor([&] { return controller.view().snapshot.state == LicenseState::Unlicensed; }));
-    CHECK(waitFor([&] { return visibleButtons(screens) == 4; })); // activate, sign in, 2 files
+    CHECK(waitFor([&] { return visibleButtons(screens) == 2; })); // activate, sign in
+    CHECK(tabNames(screens) == juce::StringArray{"Activate", "Offline"});
+    pickTab(screens, "Offline");
+    CHECK(visibleButtonTexts(screens) ==
+          std::set<juce::String>{"Save request file...", "Load licence file..."});
     CHECK(visibleButtonTexts(screens).count("Start trial") == 0);
     fitsAndSnapshot(screens, "no-trial");
 }
@@ -368,7 +378,7 @@ TEST_CASE("screens: an expired licence checks again, and a renewal lifts it", "[
     lic.paidThrough = lic.expiresAt;
     LicenseController controller([&] { return std::make_unique<FakeBackend>(api, machine, api); });
     ActivationComponent screens(controller);
-    screens.setSize(620, 360);
+    screens.setSize(520, 500);
     controller.start();
     REQUIRE(waitFor([&] { return controller.view().snapshot.state == LicenseState::Unlicensed; }));
     controller.activate("SERIAL-1");
@@ -403,7 +413,7 @@ TEST_CASE("screens: an ended trial offers no Check now", "[screens]") {
     api.trialSeconds = 3600;
     LicenseController controller([&] { return std::make_unique<FakeBackend>(api, machine, api); });
     ActivationComponent screens(controller);
-    screens.setSize(620, 360);
+    screens.setSize(520, 500);
     controller.start();
     REQUIRE(waitFor([&] { return controller.view().snapshot.state == LicenseState::Unlicensed; }));
     controller.startTrial("me@example.com");

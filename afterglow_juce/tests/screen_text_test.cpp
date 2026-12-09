@@ -32,6 +32,16 @@ const ScreenText::Overrides kGerman{
 };
 } // namespace
 
+// The catalogue is a translator's template: no message the window never shows.
+TEST_CASE("screen text: nothing in the catalogue goes unshown", "[text]") {
+    for (const auto& e : ScreenText::catalogue()) {
+        INFO(e.id);
+        CHECK(e.id != "meter.title");
+        CHECK(e.id != "card.seat");
+        CHECK(e.id != "sign_in.code");
+    }
+}
+
 // The IDs are what translations are keyed by: unique, and spelled one way.
 TEST_CASE("screen text: the catalogue", "[text]") {
     const auto& entries = ScreenText::catalogue();
