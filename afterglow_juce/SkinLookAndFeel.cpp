@@ -252,8 +252,8 @@ void SkinLookAndFeel::drawToggleButton(juce::Graphics& g, juce::ToggleButton& bu
                                        bool highlighted, bool down) {
     const Theme& t = theme_;
     const auto size = static_cast<float>(t.controls.checkbox);
-    const auto box =
-        juce::Rectangle<float>(0.0F, std::round((button.getHeight() - size) / 2.0F), size, size);
+    const auto box = juce::Rectangle<float>(
+        0.0F, std::round((static_cast<float>(button.getHeight()) - size) / 2.0F), size, size);
     const float alpha = button.isEnabled() ? 1.0F : 0.45F;
     const float radius = t.radii.checkbox;
     if (button.getToggleState()) {

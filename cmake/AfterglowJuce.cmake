@@ -83,5 +83,8 @@ function(afterglow_werror target)
     set_property(SOURCE ${ARGN} ${PROJECT_SOURCE_DIR}/afterglow_juce/afterglow_juce.cpp
         ${PROJECT_SOURCE_DIR}/afterglow_juce/afterglow_juce.mm
         ${PROJECT_SOURCE_DIR}/afterglow_juce/afterglow_juce_core.cpp
-        TARGET_DIRECTORY ${target} APPEND PROPERTY COMPILE_OPTIONS -Werror)
+        TARGET_DIRECTORY ${target} APPEND PROPERTY COMPILE_OPTIONS -Werror
+        # Newer Apple clang warns of an int made a float under JUCE's flags; older clang only
+        # when asked, so ask, and every Xcode fails on it alike.
+        $<$<CXX_COMPILER_ID:AppleClang,Clang>:-Wimplicit-int-float-conversion>)
 endfunction()

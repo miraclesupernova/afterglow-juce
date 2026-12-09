@@ -16,7 +16,7 @@ class PoweredByLink final : public juce::HyperlinkButton {
     void setColours(juce::Colour rest, juce::Colour hover);
     /// Its font, kTextHeight tall in the screens' body typeface: a dotted underline at rest,
     /// solid when lit.
-    void setBaseFont(const juce::Font& font);
+    void setBaseFont(const juce::Font& baseFont);
     /// The width of its word, with nothing around it.
     int textWidth() const;
     void paintButton(juce::Graphics& g, bool highlighted, bool down) override;

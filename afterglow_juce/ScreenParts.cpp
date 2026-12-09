@@ -78,7 +78,13 @@ juce::AttributedString ScreenLabel::layoutText(float width) const {
     const juce::Font base = roleFont(*this, role_);
     const int pitch = pitch_ > 0 ? pitch_ : SkinLookAndFeel::lineHeight(role_);
     a.setLineSpacing(std::max(0.0F, static_cast<float>(pitch) - base.getHeight()));
-    const auto& spans = spans_.empty() ? std::vector<Span>{{getText(), role_}} : spans_;
+    // Named, not a temporary in the conditional: that copied spans_ and GCC warned of a
+    // dangling reference.
+    std::vector<Span> words;
+    if (spans_.empty()) {
+        words.push_back({getText(), role_});
+    }
+    const auto& spans = spans_.empty() ? words : spans_;
     for (const auto& s : spans) {
         juce::Font f = s.role == role_ ? base : roleFont(*this, s.role);
         if (s.role == TextRole::mono) { // a code in words: the words' size

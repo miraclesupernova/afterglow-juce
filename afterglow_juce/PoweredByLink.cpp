@@ -15,8 +15,8 @@ void PoweredByLink::setColours(juce::Colour rest, juce::Colour hover) {
     repaint();
 }
 
-void PoweredByLink::setBaseFont(const juce::Font& font) {
-    base_ = font;
+void PoweredByLink::setBaseFont(const juce::Font& baseFont) {
+    base_ = baseFont;
     setFont(base_, false);
     repaint();
 }

@@ -469,12 +469,32 @@ TEST_CASE("theme: system fonts, or the plugin's", "[theme]") {
     CHECK(body.getTypefaceName() == "Segoe UI");
 #endif
     CHECK(plain.monoFont(13.0F).getTypefaceName() != body.getTypefaceName());
+    // Courier New where the system has it (macOS, Windows), else a family it does have: one
+    // it lacks gives way to the system's (the next test).
+    const auto installed = juce::Font::findAllTypefaceNames();
+    REQUIRE_FALSE(installed.isEmpty());
+    const juce::String family =
+        installed.contains("Courier New") ? juce::String("Courier New") : installed[0];
     Branding b;
-    b.fonts.body.family = "Courier New";
+    b.fonts.body.family = family;
     const SkinLookAndFeel own(b);
-    CHECK(own.uiFont(13.0F, 400).getTypefaceName() == "Courier New");
-    CHECK(own.uiFont(20.0F, 600).getTypefaceName() == "Courier New"); // headlines too
+    CHECK(own.uiFont(13.0F, 400).getTypefaceName() == family);
+    CHECK(own.uiFont(20.0F, 600).getTypefaceName() == family); // headlines too
     CHECK(own.monoFont(13.0F).getTypefaceName() == plain.monoFont(13.0F).getTypefaceName());
+}
+
+// A family the system lacks still gives a font that measures: JUCE 8.0.0 and 8.0.1 on Windows
+// make no typeface for one, and measuring that crashed.
+TEST_CASE("theme: a plugin's family the system lacks still measures", "[theme]") {
+    Branding b;
+    b.fonts.body.family = "Afterglow No Such Family";
+    const SkinLookAndFeel own(b);
+    for (const int weight : {400, 500, 600}) {
+        const auto f = own.uiFont(13.0F, weight);
+        CHECK(f.getTypefacePtr() != nullptr);
+        CHECK(f.getHeight() > 0.0F);
+        CHECK(afterglow::juce_adapter::compat::textWidth(f, "Activate") > 0.0F);
+    }
 }
 
 // Every state at the window's smallest, default and largest sizes, in the neutral themes and a
@@ -526,9 +546,10 @@ TEST_CASE("layout: every state fits every size, in every look", "[theme][screens
 TEST_CASE("layout: the headline is where it was, in every state", "[theme][screens]") {
     using afterglow::juce_adapter::ActivationWindow;
     using afterglow::juce_adapter::detail::ScreenLabel;
-    for (const auto size : {std::pair{ActivationWindow::kMinWidth, ActivationWindow::kMinHeight},
-                            std::pair{ActivationWindow::kWidth, ActivationWindow::kHeight},
-                            std::pair{ActivationWindow::kMaxWidth, ActivationWindow::kMaxHeight}}) {
+    for (const auto& size :
+         {std::pair{ActivationWindow::kMinWidth, ActivationWindow::kMinHeight},
+          std::pair{ActivationWindow::kWidth, ActivationWindow::kHeight},
+          std::pair{ActivationWindow::kMaxWidth, ActivationWindow::kMaxHeight}}) {
         ScreenPreviewOptions o;
         o.sizes = {size};
         std::set<int> tops;

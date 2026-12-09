@@ -61,8 +61,16 @@ juce::Font familyFont(const juce::String& family, float size, int weight) {
         return compat::font(named.getTypefacePtr(), size).withPointHeight(size);
     }
     // A family that lists no styles (the system font on some systems): bold for semibold.
-    return compat::font(family, size, weight >= 600 ? juce::Font::bold : juce::Font::plain)
-        .withPointHeight(size);
+    const auto listed =
+        compat::font(family, size, weight >= 600 ? juce::Font::bold : juce::Font::plain);
+    // A family the system doesn't have (a plugin's Avenir Next on Windows): JUCE 8.0.0 and
+    // 8.0.1 on Windows give it no typeface at all, and then crash measuring it (Font::getHeight
+    // reads the missing typeface); other JUCE versions and systems substitute a font they have.
+    // The system's UI font stands in instead.
+    if (listed.getTypefacePtr() == nullptr && family != systemUiFamily()) {
+        return familyFont(systemUiFamily(), size, weight);
+    }
+    return listed.withPointHeight(size);
 }
 
 juce::Font typefaceFont(const juce::Typeface::Ptr& typeface, float size) {
