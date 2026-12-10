@@ -10,11 +10,20 @@ bool activated(LicenseState s) {
            s == LicenseState::FloatingLeaseLost;
 }
 
+/// Marks a body part as one this state shows (or not). refresh() applies the marks once, at
+/// the end (commitBody), so a part that stays on screen is never hidden and shown again: that
+/// took the keyboard focus from the field being typed in, and any text still being composed.
+const juce::Identifier kWanted{"afterglow.wanted"};
+
+void want(juce::Component& c, bool on = true) {
+    c.getProperties().set(kWanted, on);
+}
+
 void show(juce::Button& b, ButtonRole role, Icon icon = Icon::none, bool small = false) {
     setButtonRole(b, role);
     setButtonIcon(b, icon);
     setButtonSmall(b, small);
-    b.setVisible(true);
+    want(b);
 }
 
 /// The code spelled out for a screen reader: "K Q 7 dash 4 M X" rather than a word.
@@ -56,9 +65,9 @@ void ActivationComponent::showTabs(const View& v, bool on) {
     }
     tabs_.select(at);
     const bool idle = !v.busy && s != LicenseState::Loading;
-    tabs_.setVisible(on);
+    want(tabs_, on);
     tabs_.setEnabled(idle);
-    section_.setVisible(on);
+    want(section_, on);
     switch (tab()) {
     case Tab::activate: {
         section_.setWords(t(Msg::CaptionActivate));
@@ -67,9 +76,9 @@ void ActivationComponent::showTabs(const View& v, bool on) {
         show(activate_, ButtonRole::primary);
         setButtonBusy(activate_, activating);
         activate_.setEnabled(idle || activating); // busy, not disabled: it shows the work
-        serial_.setVisible(true);
+        want(serial_);
         serial_.setEnabled(idle);
-        hint_.setVisible(true);
+        want(hint_);
         orOffered_ = true; // shown by the layout, where it fits
         show(signIn_, ButtonRole::secondary, Icon::user);
         if (!v.buyLink().empty()) {
@@ -82,17 +91,17 @@ void ActivationComponent::showTabs(const View& v, bool on) {
         section_.setWords(t(Msg::CaptionTrial));
         includes_.setWords(branding_.trialIncludes.joinIntoString("\n"));
         includes_.setLinePitch(22); // 20 of text and 2 apart, as the ticks are drawn
-        includes_.setVisible(!branding_.trialIncludes.isEmpty());
-        email_.setVisible(true);
+        want(includes_, !branding_.trialIncludes.isEmpty());
+        want(email_);
         // Unticked until the customer ticks it; it counts only with an address to send to.
-        news_.setVisible(true);
+        want(news_);
         news_.setEnabled(idle);
         show(trial_, ButtonRole::primary);
         break;
     case Tab::offline:
         section_.setWords(t(Msg::CaptionOffline));
-        step1_.setVisible(true);
-        step2_.setVisible(true);
+        want(step1_);
+        want(step2_);
         // Once a request is saved, loading the file that comes back is the next step.
         show(saveRequest_, requestSaved_ ? ButtonRole::secondary : ButtonRole::primary,
              Icon::fileDown);
@@ -114,7 +123,7 @@ void ActivationComponent::showSignIn(const View& v) {
     code_.setWords(code);
     code_.setSpokenTitle(spelled(code));
     for (auto* l : {&code_, &codeCaption_, &signInText_}) {
-        l->setVisible(true);
+        want(*l);
     }
     show(openPage_, ButtonRole::primary, Icon::external);
     show(copyLink_, ButtonRole::secondary, Icon::copy);
@@ -167,8 +176,8 @@ void ActivationComponent::showCard(const View& v) {
         caption.insert(caption.end(), licence.begin(), licence.end());
     }
     cardCaption_.setSpans(caption);
-    cardLine_.setVisible(true);
-    cardCaption_.setVisible(!caption.empty());
+    want(cardLine_);
+    want(cardCaption_, !caption.empty());
     const bool floating = s == LicenseState::FloatingLeased;
     if (!floating) {
         show(check_, ButtonRole::secondary, Icon::refresh, true);
@@ -193,14 +202,15 @@ void ActivationComponent::showCard(const View& v) {
         }
         linkLead_.setWords(t(Msg::LinkAlreadyBought));
         serialLink_.setButtonText(t(Msg::LinkActivateSerial));
-        linkLead_.setVisible(true);
-        serialLink_.setVisible(true);
+        want(linkLead_);
+        want(serialLink_);
     }
-    updatesTitle_.setVisible(true);
-    beta_.setVisible(true);
+    want(updatesTitle_);
+    want(beta_);
     beta_.setEnabled(!v.busy);
     beta_.setToggleState(v.betaUpdates, juce::dontSendNotification);
     update_.show(v, t, true, !primaryTaken);
+    updateShown_ = true;
     for (auto* b : {&check_, &release_, &borrow_, &deactivate_, &buy_}) {
         b->setEnabled(!v.busy);
         setButtonBusy(*b, v.busy && pending_ == b);
@@ -213,16 +223,16 @@ void ActivationComponent::showProblem(const View& v) {
     const std::int64_t now = v.nowUnix;
     calloutText_.setWords(model_.callout.text);
     calloutCaption_.setSpans(model_.callout.caption);
-    calloutText_.setVisible(true);
-    calloutCaption_.setVisible(!model_.callout.caption.empty());
+    want(calloutText_);
+    want(calloutCaption_, !model_.callout.caption.empty());
     const bool trial = v.claims && v.claims->trial;
     const bool canBuy = !v.buyLink().empty() && !v.clockBehind;
     // The way to the tabs, as a link under the actions: "Already bought?" for a trial.
     const auto offerSerialLink = [&] {
         linkLead_.setWords(t(trial ? Msg::LinkAlreadyBought : Msg::LinkHaveAnother));
         serialLink_.setButtonText(t(trial ? Msg::LinkActivateSerial : Msg::ButtonOtherSerial));
-        linkLead_.setVisible(true);
-        serialLink_.setVisible(true);
+        want(linkLead_);
+        want(serialLink_);
     };
     // Renew: a licence (not a trial) that expired, a lapsed subscription among them.
     buy_.setButtonText(t(s == LicenseState::Expired && !trial ? Msg::ButtonRenew : Msg::ButtonBuy));
@@ -278,11 +288,12 @@ void ActivationComponent::showProblem(const View& v) {
         show(deactivate_, ButtonRole::danger);
     }
     if (on) {
-        updatesTitle_.setVisible(true);
-        beta_.setVisible(true);
+        want(updatesTitle_);
+        want(beta_);
         beta_.setEnabled(!v.busy);
         beta_.setToggleState(v.betaUpdates, juce::dontSendNotification);
         update_.show(v, t, true, false);
+        updateShown_ = true;
     }
     for (auto* b : {&check_, &lease_, &buy_, &deactivate_, &otherSerial_, &serialLink_}) {
         b->setEnabled(!v.busy);
@@ -290,21 +301,28 @@ void ActivationComponent::showProblem(const View& v) {
     }
 }
 
-/// Every part of every body hidden, before the state's are shown.
+/// Every part of every body, as the state's show functions mark them (want) and commitBody
+/// shows or hides them.
+std::vector<juce::Component*> ActivationComponent::bodyParts() {
+    return {&section_,     &updatesTitle_,   &hint_,       &includes_,    &step1_,
+            &step2_,       &dropHint_,       &or_,         &cardLine_,    &cardCaption_,
+
+            &calloutText_, &calloutCaption_, &linkLead_,   &codeCaption_, &code_,
+            &signInText_,  &tabs_,
+
+            &beta_,        &news_,           &serial_,     &email_,       &activate_,
+            &trial_,       &check_,          &deactivate_, &release_,     &lease_,
+            &borrow_,      &saveRequest_,    &loadFile_,   &signIn_,      &openPage_,
+            &copyLink_,    &cancelSignIn_,   &buy_,        &otherSerial_, &serialLink_};
+}
+
+/// Every part of every body marked unwanted, before the state's are marked. Nothing is hidden
+/// here: commitBody does that, for the parts the state left unwanted.
 void ActivationComponent::hideBody() {
     orOffered_ = dropOffered_ = false;
-    for (juce::Component* c : std::initializer_list<juce::Component*>{
-             &section_,     &updatesTitle_,   &hint_,       &includes_,    &step1_,
-             &step2_,       &dropHint_,       &or_,         &cardLine_,    &cardCaption_,
-
-             &calloutText_, &calloutCaption_, &linkLead_,   &codeCaption_, &code_,
-             &signInText_,  &tabs_,
-
-             &beta_,        &news_,           &serial_,     &email_,       &activate_,
-             &trial_,       &check_,          &deactivate_, &release_,     &lease_,
-             &borrow_,      &saveRequest_,    &loadFile_,   &signIn_,      &openPage_,
-             &copyLink_,    &cancelSignIn_,   &buy_,        &otherSerial_, &serialLink_}) {
-        c->setVisible(false);
+    updateShown_ = false;
+    for (juce::Component* c : bodyParts()) {
+        want(*c, false);
     }
     for (auto* b :
          {&activate_, &trial_, &check_, &deactivate_, &release_, &lease_, &borrow_, &saveRequest_,
@@ -314,7 +332,20 @@ void ActivationComponent::hideBody() {
         setButtonBusy(*b, false);
     }
     setButtonRole(serialLink_, ButtonRole::link);
-    update_.show(controller_.view(), text(), false);
+}
+
+/// The marks applied: each part shown or hidden only where that changes it, so the field being
+/// typed in (and a button the keyboard is on) keeps the focus through every refresh.
+void ActivationComponent::commitBody() {
+    for (juce::Component* c : bodyParts()) {
+        const bool on = static_cast<bool>(c->getProperties()[kWanted]);
+        if (c->isVisible() != on) {
+            c->setVisible(on);
+        }
+    }
+    if (!updateShown_) {
+        update_.show(controller_.view(), text(), false);
+    }
 }
 
 } // namespace afterglow::juce_adapter

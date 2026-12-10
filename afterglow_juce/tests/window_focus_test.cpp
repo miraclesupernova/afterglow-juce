@@ -11,9 +11,11 @@
 #include <catch2/catch_test_macros.hpp>
 #include <functional>
 
+using afterglow::LicenseState;
 using afterglow::juce_adapter::ActivationComponent;
 using afterglow::juce_adapter::Branding;
 using afterglow::juce_adapter::forEachScreenState;
+using afterglow::juce_adapter::LicenseController;
 using afterglow::juce_adapter::ScreenPreviewOptions;
 using afterglow::juce_adapter::SkinLookAndFeel;
 using namespace afterglow::test;
@@ -115,4 +117,60 @@ TEST_CASE("focus: a focus a click's action moved shows no ring", "[screens][focu
         CHECK(fieldShowing);
         CHECK_FALSE(ringShows(s));
     });
+}
+
+// Every key typed in a field refreshes the window (the news box counts with an address, a serial
+// is tidied as it is typed). The refresh must leave the field alone: hidden and shown again, it
+// lost the keyboard focus after one key, and any text still being composed with it.
+TEST_CASE("focus: a field keeps the focus through the refresh each key makes", "[screens][focus]") {
+    FakeClock server{1'795'780'800};
+    FakeClock machine{1'795'780'800};
+    FakeApi api{server};
+    LicenseController controller([&] { return std::make_unique<FakeBackend>(api, machine, api); });
+    ActivationComponent screens(controller);
+    screens.setSize(520, 500);
+    controller.start();
+    REQUIRE(waitFor([&] { return controller.view().snapshot.state == LicenseState::Unlicensed; }));
+    screens.addToDesktop(0);
+    screens.setVisible(true);
+
+    struct Flips : juce::ComponentListener {
+        int count = 0;
+        void componentVisibilityChanged(juce::Component&) override { ++count; }
+    };
+    // The one field the tab shows (the serial on Activate, the email on Free trial).
+    const auto typeInto = [&](const juce::String& tab, const juce::String& typed) {
+        pickTab(screens, tab);
+        juce::TextEditor* field = nullptr;
+        REQUIRE(waitFor([&] {
+            for (auto* c : screens.getChildren()) {
+                if (auto* e = dynamic_cast<juce::TextEditor*>(c); e != nullptr && e->isShowing()) {
+                    field = e;
+                }
+            }
+            return field != nullptr;
+        }));
+        Flips flips;
+        field->addComponentListener(&flips);
+        field->grabKeyboardFocus();
+        const bool focused = field->hasKeyboardFocus(false);
+        for (const auto ch : typed) {
+            field->insertTextAtCaret(juce::String::charToString(ch));
+            juce::MessageManager::getInstance()->runDispatchLoopUntil(20); // its refresh
+            CHECK(flips.count == 0);
+            if (focused) {
+                CHECK(field->hasKeyboardFocus(false));
+            }
+        }
+        field->removeComponentListener(&flips);
+        CHECK(field->isShowing());
+        return focused;
+    };
+    const bool emailFocused = typeInto("Free trial", "me@example.com");
+    const bool serialFocused = typeInto("Activate", "ABCD");
+    screens.removeFromDesktop();
+    if (!emailFocused || !serialFocused) {
+        SKIP("the session gives the window no keyboard focus: the fields kept their place, "
+             "but their focus is unchecked");
+    }
 }

@@ -298,6 +298,7 @@ void ActivationComponent::refresh() {
     if (dropping_) { // the overlay takes the body's place
         hideBody();
     }
+    commitBody();
     if (!v.signIn) {
         openedCode_.clear();
         if (!v.busy) {

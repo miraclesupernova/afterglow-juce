@@ -120,7 +120,11 @@ class ActivationComponent : public juce::Component,
     const Theme& theme() const { return skin_->theme(); }
     void applyText();
     void applyColours();
+    /// The body's parts marked unwanted (ActivationStates.cpp), before a state marks its own.
     void hideBody();
+    /// The marks applied, changing only what changed: a refresh never takes the focus.
+    void commitBody();
+    std::vector<juce::Component*> bodyParts();
     juce::Button* primaryButton();
 
     // Layout (ActivationLayout.cpp, ActivationBodies.cpp): each from the top of area, returning
@@ -211,6 +215,7 @@ class ActivationComponent : public juce::Component,
     bool dropping_ = false;       ///< A licence file is over the window.
     bool orOffered_ = false;      ///< The Activate tab offers the "or" line, room allowing.
     bool dropOffered_ = false;    ///< The Offline tab offers its drop zone, room allowing.
+    bool updateShown_ = false;    ///< A state showed the update row this refresh.
     bool startedHere_ = false;    ///< This window asked for the code: it opens the browser.
     std::string openedCode_;      ///< The code whose page this window opened.
     bool enteringSerial_ = false; ///< Another serial, from a problem or a trial: the tabs.

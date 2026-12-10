@@ -5,7 +5,7 @@
 # and the platform adapters as libraries (no JUCE), their tests, and with AFTERGLOW_BUILD_JUCE,
 # JUCE, the module's tests and the demo plugin.
 cmake_minimum_required(VERSION 3.24)
-project(afterglow_sdk VERSION 0.10.2 LANGUAGES C CXX)
+project(afterglow_sdk VERSION 0.10.3 LANGUAGES C CXX)
 
 # afterglow_juce_licence_logo(): the licence window's logo from a file, for a plugin's build.
 include(${CMAKE_CURRENT_SOURCE_DIR}/afterglow_juce/cmake/AfterglowLicenceLogo.cmake)
