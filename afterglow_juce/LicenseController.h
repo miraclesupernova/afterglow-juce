@@ -154,7 +154,7 @@ struct View {
     /// session play), for a trial or a licence the seller gave no owner, and for one whose
     /// owner's data was erased; an older server sends no owner either.
     std::optional<LicenseHolder> licensedTo() const {
-        if (!claims || !claims->valid || !allowsNewSession(snapshot) ||
+        if (!claims || !claims->valid || claims->trial || !allowsNewSession(snapshot) ||
             (claims->customerName.empty() && claims->customerEmail.empty())) {
             return std::nullopt;
         }

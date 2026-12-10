@@ -1,6 +1,7 @@
 // The theme: its tokens as the design gives them, derived from an accent and a background,
 // changed token by token, and checked for contrast; and the window's practice with it: one
 // primary, 32-pixel targets, the focus ring, Tab order, the confirm sheet's keys, the fonts.
+// The layout in every state and look is layout_test.cpp's.
 #include "juce_harness.hpp"
 #include "screen_probe.hpp"
 
@@ -22,6 +23,7 @@ using afterglow::juce_adapter::SkinLookAndFeel;
 using afterglow::juce_adapter::Theme;
 using afterglow::juce_adapter::themeFor;
 using afterglow::juce_adapter::themeIssues;
+using afterglow::test::visible;
 
 namespace {
 
@@ -75,16 +77,6 @@ const Token kTokens[] = {
     {"accent_edge", &Theme::accentEdge, "#EDEDEF", "#18181B", "#C9A96E"},
 };
 // clang-format on
-
-template <typename T> std::vector<T*> visible(juce::Component& c) {
-    std::vector<T*> out;
-    for (auto* child : c.getChildren()) {
-        if (auto* t = dynamic_cast<T*>(child); t != nullptr && t->isVisible()) {
-            out.push_back(t);
-        }
-    }
-    return out;
-}
 
 juce::String focusName(juce::Component* c) {
     if (auto* b = dynamic_cast<juce::Button*>(c)) {
@@ -494,77 +486,5 @@ TEST_CASE("theme: a plugin's family the system lacks still measures", "[theme]")
         CHECK(f.getTypefacePtr() != nullptr);
         CHECK(f.getHeight() > 0.0F);
         CHECK(afterglow::juce_adapter::compat::textWidth(f, "Activate") > 0.0F);
-    }
-}
-
-// Every state at the window's smallest, default and largest sizes, in the neutral themes and a
-// branded one: nothing overlaps, falls off the screen or is narrower than its words.
-TEST_CASE("layout: every state fits every size, in every look", "[theme][screens]") {
-    using afterglow::juce_adapter::ActivationWindow;
-    std::vector<std::pair<const char*, Branding>> looks;
-    Branding plain;
-    plain.trialIncludes = {"Every preset and effect", "Unlimited exports",
-                           "Free updates for a year"};
-    looks.emplace_back("dark", plain);
-    Branding light = plain;
-    light.appearance = Branding::Appearance::light;
-    looks.emplace_back("light", light);
-    Branding gold = plain;
-    gold.accent = hex("#C9A96E");
-    gold.background = hex("#1C2127");
-    gold.fonts.body.family = "Avenir Next";
-    looks.emplace_back("gold", gold);
-    ScreenPreviewOptions o;
-    o.sizes = {{ActivationWindow::kMinWidth, ActivationWindow::kMinHeight},
-               {ActivationWindow::kWidth, ActivationWindow::kHeight},
-               {ActivationWindow::kMaxWidth, ActivationWindow::kMaxHeight}};
-    for (const auto& [lookName, look] : looks) {
-        const char* name = lookName;
-        forEachScreenState(look, o, [&](const juce::String& state, ActivationComponent& s) {
-            INFO(name << ", " << state << ", " << s.getWidth() << " by " << s.getHeight());
-            const auto wrong = afterglow::test::misfits(s);
-            for (const auto& w : wrong) {
-                UNSCOPED_INFO(w);
-            }
-            CHECK(wrong.empty());
-            for (auto* e : visible<juce::TextEditor>(s)) {
-                if (e->getText().isNotEmpty()) {
-                    continue;
-                }
-                // A field's example shows whole: its words, indent and border.
-                const float needs = afterglow::juce_adapter::compat::textWidth(
-                                        e->getFont(), e->getTextToShowWhenEmpty()) +
-                                    static_cast<float>(e->getLeftIndent()) + 2.0F;
-                INFO(e->getTextToShowWhenEmpty() << " needs " << needs);
-                CHECK(needs <= static_cast<float>(e->getWidth()));
-            }
-        });
-    }
-}
-
-// The headline stays put as the licence changes: the same top in every state at a size.
-TEST_CASE("layout: the headline is where it was, in every state", "[theme][screens]") {
-    using afterglow::juce_adapter::ActivationWindow;
-    using afterglow::juce_adapter::detail::ScreenLabel;
-    for (const auto& size :
-         {std::pair{ActivationWindow::kMinWidth, ActivationWindow::kMinHeight},
-          std::pair{ActivationWindow::kWidth, ActivationWindow::kHeight},
-          std::pair{ActivationWindow::kMaxWidth, ActivationWindow::kMaxHeight}}) {
-        ScreenPreviewOptions o;
-        o.sizes = {size};
-        std::set<int> tops;
-        forEachScreenState(Branding{}, o, [&](const juce::String& state, ActivationComponent& s) {
-            int top = -1;
-            for (auto* l : visible<ScreenLabel>(s)) {
-                if (l->role() == afterglow::juce_adapter::TextRole::headline) {
-                    top = l->getY();
-                }
-            }
-            INFO(state << " at " << size.first << " by " << size.second << ": " << top);
-            CHECK(top > 0);
-            tops.insert(top);
-        });
-        INFO(size.first << " by " << size.second);
-        CHECK(tops.size() == 1);
     }
 }

@@ -412,5 +412,6 @@ TEST_CASE("screens: the trial's news box comes with an email, unticked, sent onl
     }
     CHECK(body.find("\"marketing_consent\":true") != std::string::npos);
     CHECK(body.find("\"email\":\"me@example.com\"") != std::string::npos);
-    CHECK_FALSE(news->isVisible());
+    // The screens follow the state at their next refresh: wait for it, as for the state.
+    CHECK(waitFor([&] { return !news->isVisible(); }));
 }

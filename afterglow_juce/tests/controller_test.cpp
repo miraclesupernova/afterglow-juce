@@ -481,6 +481,11 @@ TEST_CASE("controller: the holder follows the licence state", "[controller]") {
     v.snapshot.state = LicenseState::Licensed;
     v.claims->valid = false;
     CHECK_FALSE(v.licensedTo());
+    // A trial is nobody's licence, whatever its token carries (the trial's email, say).
+    v.claims->valid = true;
+    v.claims->trial = true;
+    v.snapshot.state = LicenseState::Trial;
+    CHECK_FALSE(v.licensedTo());
 }
 
 // A subscription's licence: what it paid for, then owned for good (the token's claims).

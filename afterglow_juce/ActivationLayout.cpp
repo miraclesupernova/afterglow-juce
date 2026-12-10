@@ -88,8 +88,12 @@ void ActivationComponent::layOutHeader(const ScreenFrame& f) {
     const int x = f.pad + logo + 14;
     const int w = getWidth() - f.pad - x;
     eyebrow_.setBounds(x, f.pad, w, 16);
-    // The headline at the same y in every state: one line, cut short with an ellipsis.
-    headline_.setBounds(x, f.pad + 16, w, 28);
+    // The headline at the same y in every state: one line, cut short with an ellipsis. The
+    // product line and the headline together are the logo's height; with no product line the
+    // headline alone is centred on the logo, not left at its foot.
+    const int headlineH = 28;
+    const int top = eyebrow_.isVisible() ? f.pad + 16 : f.pad + (logo - headlineH) / 2;
+    headline_.setBounds(x, top, w, headlineH);
 }
 
 void ActivationComponent::layOutFoot(const ScreenFrame& f) {

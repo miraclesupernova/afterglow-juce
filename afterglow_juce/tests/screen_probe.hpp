@@ -22,6 +22,17 @@ inline bool licenceAction(juce::Component* child) {
            b->getButtonText() != afterglow::juce_adapter::kCopyDiagnosticsLabel;
 }
 
+/// c's visible children of type T.
+template <typename T> std::vector<T*> visible(juce::Component& c) {
+    std::vector<T*> out;
+    for (auto* child : c.getChildren()) {
+        if (auto* t = dynamic_cast<T*>(child); t != nullptr && t->isVisible()) {
+            out.push_back(t);
+        }
+    }
+    return out;
+}
+
 inline int visibleButtons(juce::Component& c) {
     int n = 0;
     for (auto* child : c.getChildren()) {
