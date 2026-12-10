@@ -104,26 +104,15 @@ TEST_CASE("focus: a focus a click's action moved shows no ring", "[screens][focu
         if (!click(s, link)) {
             SKIP("the session delivers no mouse events to the window");
         }
-        // The link took the window to the serial field. Whether the field also has the keyboard
-        // focus depends on the window being the system's active one, which a headless session
-        // (CI's virtual display) may not grant, and on X11 the focus arrives a moment later, as
-        // an event: wait for it, and check it only where it came.
+        // The link took the window to the serial field (where the keyboard focus lands after a
+        // synthetic click depends on the platform and JUCE version; the routes tests cover the
+        // field). What matters here: the click hid the ring, though its action moved the focus.
         bool fieldShowing = false;
         for (auto* c : s.getChildren()) {
             fieldShowing =
                 fieldShowing || (dynamic_cast<juce::TextEditor*>(c) != nullptr && c->isShowing());
         }
         CHECK(fieldShowing);
-        const auto until = juce::Time::getMillisecondCounter() + 1000;
-        while (juce::Component::getCurrentlyFocusedComponent() == nullptr &&
-               juce::Time::getMillisecondCounter() < until) {
-            juce::MessageManager::getInstance()->runDispatchLoopUntil(20);
-        }
-        if (auto* focused = juce::Component::getCurrentlyFocusedComponent()) {
-            CHECK(dynamic_cast<juce::TextEditor*>(focused) != nullptr); // not another control
-        } else {
-            WARN("the window was never given the keyboard focus: the field's focus not checked");
-        }
         CHECK_FALSE(ringShows(s));
     });
 }
