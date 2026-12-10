@@ -388,7 +388,8 @@ TEST_CASE("screens: an expired licence checks again, and a renewal lifts it", "[
     controller.checkNow();
     REQUIRE(waitFor([&] { return controller.view().snapshot.state == LicenseState::Expired; }));
     CHECK(waitFor([&] { return visibleButtonTexts(screens).count("Check now") == 1; }));
-    CHECK(shows(screens, "Your subscription has lapsed"));
+    // The words follow the buttons a refresh later: wait for them, as for the buttons.
+    CHECK(waitFor([&] { return shows(screens, "Your subscription has lapsed"); }));
     fitsAndSnapshot(screens, "expired-check-now");
     server.advance(60);
     machine.advance(60);

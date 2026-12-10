@@ -303,10 +303,10 @@ TEST_CASE("diagnostics: times in UTC, and the call line", "[diagnostics]") {
     CallRecord c;
     c.atUnix = kNow;
     c.method = "POST";
-    c.path = "/v1/client/validations";
+    c.path = "/v1/client/activations";
     c.ms = 30'012;
     CHECK(afterglow::juce_adapter::callLine(c) ==
-          "2026-11-27T12:00:00Z POST /v1/client/validations no answer 30012 ms");
+          "2026-11-27T12:00:00Z POST /v1/client/activations no answer 30012 ms");
     c.status = 200;
     c.requestId = "agr_0123456789abcdef";
     CHECK(afterglow::juce_adapter::callLine(c).endsWith(" 200 30012 ms agr_0123456789abcdef"));

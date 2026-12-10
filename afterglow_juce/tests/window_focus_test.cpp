@@ -101,11 +101,22 @@ TEST_CASE("focus: a focus a click's action moved shows no ring", "[screens][focu
         pressTab(s);
         REQUIRE(ringShows(s));
         auto& link = button(s, "Activate with your serial");
-        if (!click(s, link) || juce::Component::getCurrentlyFocusedComponent() == nullptr) {
-            SKIP("the session delivers no mouse events or focus to the window");
+        if (!click(s, link)) {
+            SKIP("the session delivers no mouse events to the window");
         }
-        CHECK(dynamic_cast<juce::TextEditor*>(juce::Component::getCurrentlyFocusedComponent()) !=
-              nullptr);
+        // The link took the window to the serial field. Whether the field also has the keyboard
+        // focus depends on the window being the system's active one, which a headless session
+        // (CI's virtual display) doesn't grant: checked only where it is.
+        bool fieldShowing = false;
+        for (auto* c : s.getChildren()) {
+            fieldShowing =
+                fieldShowing || (dynamic_cast<juce::TextEditor*>(c) != nullptr && c->isShowing());
+        }
+        CHECK(fieldShowing);
+        if (s.getPeer()->isFocused()) {
+            CHECK(dynamic_cast<juce::TextEditor*>(
+                      juce::Component::getCurrentlyFocusedComponent()) != nullptr);
+        }
         CHECK_FALSE(ringShows(s));
     });
 }

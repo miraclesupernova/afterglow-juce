@@ -19,7 +19,7 @@ juce::String diagnosticsReport(const View& view, std::int64_t nowUnix);
 
 /// A Unix time as "2026-12-07T10:15:02Z"; "-" for 0.
 juce::String isoTime(std::int64_t unixSeconds);
-/// One server call: "2026-12-07T10:15:02Z POST /v1/client/validations 200 312 ms agr_...".
+/// One server call: "2026-12-07T10:15:02Z POST /v1/client/activations 200 312 ms agr_...".
 juce::String callLine(const CallRecord& call);
 /// A change of licence state: "2026-12-07T10:15:02Z state Unlicensed -> Licensed (VALID)".
 /// from is empty for the first state of a run.
