@@ -243,6 +243,23 @@ TEST_CASE("floating: an ordinary seat given back is free for others now", "[floa
     CHECK((*f)->deactivate(w.ms).kind == Outcome::Kind::Ok);
 }
 
+// The server signs the refusal like any answer, but it refuses the borrow, not the licence.
+TEST_CASE("floating: a borrow the policy doesn't allow keeps the seat in hand", "[floating]") {
+    World w;
+    w.api.addLicense("FLOAT-1", true).borrowing = false;
+    auto f = leased(w, w.machine());
+    const auto until = (*f)->claims()->leaseUntil;
+    const Outcome out = (*f)->borrow(kDay, w.ms);
+    CHECK(out.kind == Outcome::Kind::Refused);
+    CHECK(out.code == "BORROWING_NOT_ALLOWED");
+    CHECK((*f)->claims()->valid);
+    CHECK((*f)->claims()->leaseUntil == until);
+    CHECK((*f)->borrowHeldUntil() == 0);
+    CHECK(f->state() == S::FloatingLeased);
+    w.run(*f, kHour);
+    CHECK(f->state() == S::FloatingLeased);
+}
+
 TEST_CASE("floating: a seat given back whose file can't be written says so", "[floating]") {
     World w;
     w.api.addLicense("FLOAT-1", true);

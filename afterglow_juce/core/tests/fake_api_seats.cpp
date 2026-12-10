@@ -44,7 +44,7 @@ HttpResponse FakeApi::lease(const Request& r, bool borrow) {
     // As the server (seatLength): after the credential and a valid answer, so a caller without
     // the credential learns nothing of the policy, and before a seat is looked for.
     if (borrow && !l.borrowing) {
-        return error(409, "BORROWING_NOT_ALLOWED");
+        return answer(r, l.id, "BORROWING_NOT_ALLOWED", &l, 0); // a signed refusal, no seat
     }
     if (leasesHeldByOthers(l.id, r.device) >= l.seats) {
         return answer(r, l.id, "NO_SEATS_AVAILABLE", &l, 0);

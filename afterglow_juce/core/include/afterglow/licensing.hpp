@@ -111,7 +111,9 @@ struct Outcome {
     enum class Kind {
         Ok,          ///< Done: a valid token, or a release or deactivation.
         Denied,      ///< The server answered with a denial; code says which.
-        Refused,     ///< The server refused the request (4xx); code is its error code.
+        Refused,     ///< The server refused the request (4xx, or a seat its policy doesn't
+                     ///< give: BORROWING_NOT_ALLOWED, LICENSE_NOT_FLOATING); code says which.
+                     ///< The licence in hand stays as it is.
         Unreachable, ///< No usable answer; try again later.
         Failed,      ///< A local failure; code is one of outcome::.
         Idle,        ///< Nothing was due.

@@ -26,6 +26,13 @@ std::string_view noClient(const ApiConfig& config) {
     return validConfig(config) ? outcome::kNoDeviceId : outcome::kBadConfig;
 }
 
+/// A signed refusal of a seat's request, not of the licence: a borrow the policy doesn't allow,
+/// or a floating seat of a licence that has none.
+bool refusesRequestOnly(const Claims& c) {
+    return !detail::isValid(c) &&
+           (c.code == "BORROWING_NOT_ALLOWED" || c.code == "LICENSE_NOT_FLOATING");
+}
+
 /// An answer without a token, as an Outcome.
 void describe(const Answer& a, Outcome& out) {
     switch (a.kind) {
@@ -172,6 +179,12 @@ void Licensing::answer(Op op, const Answer& a, std::int64_t sentAt, std::int64_t
     out.code = a.claims.code;
     if (newSeat && !valid) {
         return; // a wrong serial or a used trial leaves the licence in hand alone
+    }
+    if ((op == Op::Lease || op == Op::Borrow) && refusesRequestOnly(a.claims)) {
+        out.kind = Outcome::Kind::Refused; // the licence in hand stays as it is
+        ++failures_;
+        lastFailureAt_ = serverNow();
+        return;
     }
     // A live answer was signed after the request left: this clock then, less its iat, is the
     // skew. Measured from when it arrived instead, an answer held on the way for days would
