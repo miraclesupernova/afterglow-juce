@@ -222,7 +222,8 @@ TEST_CASE("download screens: cancel ends it and leaves nothing", "[download]") {
     button(*shop.screens, "Download 1.4.0").onClick();
     REQUIRE(waitFor([&] { return shop.controller->view().download.received > 0; }));
     REQUIRE(waitFor([&] { return visibleButtonTexts(*shop.screens).count("Cancel") == 1; }));
-    CHECK(shows(*shop.screens, "Downloading version 1.4.0: 4%"));
+    // The screen draws the received bytes on its next refresh, not with them.
+    CHECK(waitFor([&] { return shows(*shop.screens, "Downloading version 1.4.0: 4%"); }));
     CHECK(visibleButtonTexts(*shop.screens).count("Skip this version") == 0);
     fitsAndSnapshot(*shop.screens, "update-downloading");
     button(*shop.screens, "Cancel").onClick();
