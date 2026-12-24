@@ -3,44 +3,7 @@
 
 namespace afterglow::juce_adapter {
 
-/// The window's spacing at its size: the compact frame at 440 by 380, the roomy one from 520
-/// by 500, in between in proportion. The headline's y follows the size, never the state.
-struct ScreenFrame {
-    int pad = 24, headerGap = 20, footer = 52, footerGap = 16, section = 20, row = 12;
-    int tabsGap = 20;    ///< Between the tabs' groups: the section gap, less when compact.
-    int calloutGap = 20; ///< Under a problem's callout, under the sign-in code.
-    bool wide = true;    ///< The body is wide enough for a field and its button on one row.
-    juce::Rectangle<int> body;
-};
-
 namespace {
-
-int lerp(int a, int b, float t) {
-    return juce::roundToInt(static_cast<float>(a) + static_cast<float>(b - a) * t);
-}
-
-ScreenFrame frameFor(const Theme& theme, int width, int height, int maxColumn) {
-    const float tall = std::clamp(static_cast<float>(height - 380) / 120.0F, 0.0F, 1.0F);
-    const float big =
-        std::min(tall, std::clamp(static_cast<float>(width - 440) / 80.0F, 0.0F, 1.0F));
-    const Theme::Frame& c = theme.compact;
-    const Theme::Frame& r = theme.roomy;
-    ScreenFrame f;
-    f.pad = lerp(c.pad, r.pad, big);
-    f.headerGap = lerp(c.headerGap, r.headerGap, tall);
-    f.footer = lerp(c.footer, r.footer, tall);
-    f.footerGap = lerp(c.footerGap, r.footerGap, tall);
-    f.section = lerp(c.section, r.section, tall);
-    f.row = lerp(c.row, r.row, tall);
-    f.tabsGap = lerp(c.section - 4, r.section, tall);
-    f.calloutGap = lerp(16, 20, tall);
-    const int top = f.pad + theme.controls.logo + f.headerGap;
-    const int bottom = height - f.footer - f.footerGap;
-    const int w = std::min(width - 2 * f.pad, maxColumn);
-    f.body = {(width - w) / 2, top, w, std::max(0, bottom - top)};
-    f.wide = w >= 440;
-    return f;
-}
 
 int bestWidth(juce::Button& b, int height) {
     if (auto* t = dynamic_cast<juce::TextButton*>(&b)) {
@@ -53,7 +16,7 @@ int bestWidth(juce::Button& b, int height) {
 
 void ActivationComponent::resized() {
     const Theme& t = theme();
-    const ScreenFrame f = frameFor(t, getWidth(), getHeight(), kMaxColumnWidth);
+    const ScreenFrame f = screenFrame(t, getWidth(), getHeight(), kMaxColumnWidth);
     body_ = f.body;
     for (auto* r : {&card_, &callout_, &noticeBox_, &codeBox_, &dropZone_, &orLine_, &stepOne_,
                     &stepTwo_, &messageIcon_}) {
@@ -82,18 +45,7 @@ void ActivationComponent::resized() {
 }
 
 void ActivationComponent::layOutHeader(const ScreenFrame& f) {
-    const Theme& t = theme();
-    const int logo = t.controls.logo;
-    logoArea_ = {f.pad, f.pad, logo, logo};
-    const int x = f.pad + logo + 14;
-    const int w = getWidth() - f.pad - x;
-    eyebrow_.setBounds(x, f.pad, w, 16);
-    // The headline at the same y in every state: one line, cut short with an ellipsis. The
-    // product line and the headline together are the logo's height; with no product line the
-    // headline alone is centred on the logo, not left at its foot.
-    const int headlineH = 28;
-    const int top = eyebrow_.isVisible() ? f.pad + 16 : f.pad + (logo - headlineH) / 2;
-    headline_.setBounds(x, top, w, headlineH);
+    logoArea_ = placeHeader(f, theme(), getWidth(), eyebrow_, headline_);
 }
 
 void ActivationComponent::layOutFoot(const ScreenFrame& f) {
@@ -107,18 +59,9 @@ void ActivationComponent::layOutFoot(const ScreenFrame& f) {
     const int dw = diagnostics_.getBestWidthForHeight(small);
     diagnostics_.setBounds(f.pad, y, dw, small);
     // "Powered by Afterglow" at the right, its link 32 pixels tall to hit.
-    int right = getWidth() - (f.pad - 4);
-    const auto width = [](ScreenLabel& l) { return l.getText().isEmpty() ? 0 : l.naturalWidth(); };
-    const int after = width(badgeAfter_);
-    badgeAfter_.setBounds(right - after, y + 8, after, 16);
-    right -= after;
-    const int link = badgeLink_.textWidth() + 4;
-    badgeLink_.setBounds(right - link, y, link, small);
-    right -= link;
-    const int before = width(badgeBefore_);
-    badgeBefore_.setBounds(right - before, y + 8, before, 16);
+    const int badge = poweredBy_.place(getWidth() - (f.pad - 4), y, small);
     const int noteX = diagnostics_.getRight() + 10;
-    copiedNote_.setBounds(noteX, y + 8, std::max(0, right - before - 10 - noteX), 16);
+    copiedNote_.setBounds(noteX, y + 8, std::max(0, badge - 10 - noteX), 16);
 }
 
 /// Lays out the notice, the state's body and the message under it; returns the message's bottom.

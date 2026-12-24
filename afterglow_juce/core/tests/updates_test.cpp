@@ -134,3 +134,22 @@ TEST_CASE("updates: a build that did not say its version is not asked about", "[
     CHECK(u.code == "NO_VERSION");
     CHECK(w.api.calls("/updates") == 0);
 }
+
+// JUCE projects often carry a two-number version. The server reads three, and refuses
+// anything else: the build's version is completed before it asks.
+TEST_CASE("updates: a build with a short version is still offered its update", "[updates]") {
+    for (const char* version : {"1.2", "1", "1.2.0"}) {
+        INFO(version);
+        World w;
+        w.api.addLicense("SERIAL-1");
+        auto& m = w.machine();
+        m.pluginVersion = version;
+        auto f = m.format();
+        (*f)->load(w.ms);
+        REQUIRE((*f)->activate("SERIAL-1", w.ms).kind == afterglow::Outcome::Kind::Ok);
+        const afterglow::UpdateCheck u = (*f)->checkForUpdates();
+        CHECK(u.code == "UP_TO_DATE");
+        CHECK(u.kind != UpdateCheck::Kind::Refused);
+        CHECK(w.api.calls("/updates") == 1);
+    }
+}

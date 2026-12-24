@@ -220,3 +220,27 @@ TEST_CASE("account sign-in: an approval whose token doesn't verify ends it, sayi
     w.run(*f, kMinute, 5);
     CHECK(polls(w.api) == 1); // not polled again into "expired"
 }
+
+// A hotel's or a cafe's network answers every request with its own sign-in page, often with
+// a 200. That is no answer about the grant: the code stays on screen and the polls go on.
+TEST_CASE("account: a page that is not the server's does not end the sign-in", "[account]") {
+    World w;
+    w.api.addLicense("SERIAL-1");
+    auto f = w.machine().format();
+    const std::string code = signingIn(w, *f);
+    for (const char* page : {"<html><body>Sign in to the Wi-Fi</body></html>", "",
+                             R"({"portal":"https://wifi.example/login"})", R"({"token":17})"}) {
+        INFO(page);
+        w.api.inTheWay = afterglow::HttpResponse{200, page};
+        w.pass(5);
+        const Outcome out = (*f)->tick(w.ms);
+        CHECK(out.kind == Outcome::Kind::Unreachable);
+        CHECK(out.code.empty());
+        CHECK((*f)->accountSignIn());
+    }
+    w.api.inTheWay.reset(); // through the portal
+    w.api.approveGrant(code, "SERIAL-1");
+    w.pass(5);
+    CHECK((*f)->tick(w.ms).kind == Outcome::Kind::Ok);
+    CHECK(f->state() == S::Licensed);
+}

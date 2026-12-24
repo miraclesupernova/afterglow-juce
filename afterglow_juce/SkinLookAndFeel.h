@@ -46,6 +46,9 @@ bool buttonSmall(const juce::Button& button);
 /// Shows the spinner in place of a button's icon while its action runs.
 void setButtonBusy(juce::Button& button, bool busy);
 bool buttonBusy(const juce::Button& button);
+/// Where a busy button's spinner stands, 0 to 1 of a turn, for a window that steps it itself. A
+/// button never given one turns by the computer's clock.
+void setSpinnerTurn(juce::Button& button, float turn);
 /// Puts a text field in its error state: its outline in the bad tone.
 void setFieldError(juce::TextEditor& field, bool error);
 bool fieldError(const juce::TextEditor& field);

@@ -1,6 +1,22 @@
 // ActivationWindow: the screens in a window of their own. Included by afterglow_juce.cpp.
 
 namespace afterglow::juce_adapter {
+namespace {
+
+/// A window's own frame with the system's: JUCE applies resize limits to both together.
+juce::BorderSize<int> frameAround(juce::DocumentWindow& window) {
+    auto frame = window.getContentComponentBorder();
+    if (auto* peer = window.getPeer()) {
+        if (const auto native = peer->getFrameSizeIfPresent()) {
+            frame = {frame.getTop() + native->getTop(), frame.getLeft() + native->getLeft(),
+                     frame.getBottom() + native->getBottom(),
+                     frame.getRight() + native->getRight()};
+        }
+    }
+    return frame;
+}
+
+} // namespace
 
 ActivationWindow::ActivationWindow(LicenseController& controller, const juce::String& title)
     : juce::DocumentWindow(title, themeFor(Branding{}).bg,
@@ -24,6 +40,7 @@ void ActivationWindow::open() {
         centreWithSize(getWidth(), getHeight());
         placed_ = true;
     }
+    float_.opening();
     setVisible(true);
     applyLimits(); // a frame some systems report only once the window is shown
     toFront(true);
@@ -34,14 +51,7 @@ void ActivationWindow::closeButtonPressed() {
 }
 
 void ActivationWindow::applyLimits() {
-    auto frame = getContentComponentBorder();
-    if (auto* peer = getPeer()) {
-        if (const auto native = peer->getFrameSizeIfPresent()) {
-            frame = {frame.getTop() + native->getTop(), frame.getLeft() + native->getLeft(),
-                     frame.getBottom() + native->getBottom(),
-                     frame.getRight() + native->getRight()};
-        }
-    }
+    const auto frame = frameAround(*this);
     const int w = frame.getLeftAndRight();
     const int h = frame.getTopAndBottom();
     setResizeLimits(kMinWidth + w, kMinHeight + h, kMaxWidth + w, kMaxHeight + h);

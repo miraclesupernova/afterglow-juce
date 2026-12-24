@@ -11,6 +11,9 @@ target_sources(afterglow_juce_tests PRIVATE
     look_and_size_test.cpp
     screen_text_test.cpp
     transport_test.cpp
+    feedback_outbox_test.cpp
+    feedback_form_test.cpp
+    feedback_use_test.cpp
     gate_test.cpp
     real_api_test.cpp
     machine_ports_test.cpp
@@ -28,7 +31,11 @@ target_sources(afterglow_juce_tests PRIVATE
     public_names_test.cpp
     update_row_test.cpp
     window_focus_test.cpp
-    window_details_test.cpp)
+    float_with_host_test.cpp
+    host_typing_test.cpp
+    window_details_test.cpp
+    service_words_test.cpp
+    client_codes_test.cpp)
 target_compile_definitions(afterglow_juce_tests PRIVATE
     JUCE_WEB_BROWSER=0 JUCE_MODAL_LOOPS_PERMITTED=1 JUCE_STANDALONE_APPLICATION=1
     AFTERGLOW_VECTORS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../../vectors")
@@ -58,6 +65,9 @@ target_link_libraries(afterglow_juce_logo_tests PRIVATE
     afterglow_juce juce::juce_gui_basics Catch2::Catch2
     juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
 afterglow_juce_licence_logo(afterglow_juce_logo_tests fixtures/licence_logo.svg)
+# The module as a plugin compiles it whose project leaves CMake's default: GCC's own dialect,
+# where unix and linux are macros.
+set_target_properties(afterglow_juce_logo_tests PROPERTIES CXX_EXTENSIONS ON)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     target_sources(afterglow_juce_logo_tests PRIVATE x11_atoms.cpp)
     target_link_libraries(afterglow_juce_logo_tests PRIVATE X11::X11)

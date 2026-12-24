@@ -18,8 +18,24 @@ int ActivationComponent::layOutSignIn(const ScreenFrame& f, juce::Rectangle<int>
     signInText_.setBounds(area.getX(), y, area.getWidth(), textH);
     y += textH + f.calloutGap - 4;
     const int h = t.controls.buttonHeight;
-    buttonRow(area, y, {&openPage_, &copyLink_});
+    // One row where the words allow it. A wide font gives up the icons first, Copy link's before
+    // the page's, and only then takes a second row.
     const int cw = cancelSignIn_.getBestWidthForHeight(h);
+    const auto fits = [&] {
+        return openPage_.getBestWidthForHeight(h) + 8 + copyLink_.getBestWidthForHeight(h) + 8 +
+                   cw <=
+               area.getWidth();
+    };
+    setButtonIcon(openPage_, Icon::external);
+    setButtonIcon(copyLink_, Icon::copy);
+    for (auto* b : {&copyLink_, &openPage_}) {
+        if (!fits()) {
+            setButtonIcon(*b, Icon::none);
+        }
+    }
+    const int bottom = buttonRow(area, y, {&openPage_, &copyLink_});
+    const bool beside = copyLink_.getRight() + 8 + cw <= area.getRight();
+    y = beside ? copyLink_.getY() : bottom + 8;
     cancelSignIn_.setBounds(area.getRight() - cw, y, cw, h);
     return y + h;
 }

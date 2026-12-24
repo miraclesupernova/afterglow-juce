@@ -123,6 +123,7 @@ void ActivationComponent::globalFocusChanged(juce::Component* focused) {
         // By the last input, not by how this focus moved: a click whose action moves the focus
         // (the serial link to the field) shows no ring; the keyboard's next key will.
         skin_->setFocusVisible(keysLast_);
+        keepTypingInReaper(*focused);
     }
     repaint();
 }

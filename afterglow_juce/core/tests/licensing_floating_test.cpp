@@ -375,3 +375,25 @@ TEST_CASE("floating: a node-locked call is not made for a floating licence", "[f
     CHECK((*f)->release(w.ms).code == afterglow::outcome::kNoLicense);
     CHECK((*f)->borrow(0, w.ms).code == afterglow::outcome::kNoLicense);
 }
+
+// The seller removed this computer in the console while it held a seat. Give back then has
+// nothing to give back: it must not fail without a word and leave the seat showing as held.
+TEST_CASE("floating: giving back a seat the server no longer knows is done", "[floating]") {
+    World w;
+    w.api.addLicense("FLOAT-1", true);
+    auto& m = w.machine();
+    auto f = leased(w, m);
+    w.api.removeSeat((*f)->licenseId(), deviceIdFor(kMachineA));
+    const Outcome out = (*f)->release(w.ms);
+    CHECK(out.kind == Outcome::Kind::Ok);
+    CHECK(out.code.empty());
+    CHECK(out.seatFreesAtUnix == 0);
+    CHECK(f->state() == S::FloatingLeaseLost);
+    CHECK((*f)->seatGivenBack());
+    CHECK(afterglow::decodeLicenseCache(*m.file->blob)->token.empty()); // no format plays on it
+    w.run(*f, kHour);
+    CHECK(w.api.calls("/leases") == 0); // and none is taken until asked
+    // Asked, the server says what became of the activation.
+    const Outcome again = (*f)->lease(w.ms);
+    CHECK(again.code == "NOT_ACTIVATED");
+}

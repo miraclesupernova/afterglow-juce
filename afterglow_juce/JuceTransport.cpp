@@ -23,12 +23,40 @@ bool wholeBody(juce::int64 expected, std::size_t read) noexcept {
 
 namespace afterglow::juce_adapter {
 
+bool secureApiBase(const juce::String& base) {
+    if (base.startsWithIgnoreCase("https://")) {
+        return true;
+    }
+    if (!base.startsWithIgnoreCase("http://")) {
+        return false;
+    }
+    // host[:port][/path]. The host is the whole name: "http://localhost.example.com" is not
+    // localhost, and neither is "http://localhost@example.com".
+    const juce::String authority = base.substring(7).upToFirstOccurrenceOf("/", false, false);
+    if (authority.containsChar('@')) {
+        return false;
+    }
+    const int hostEnd =
+        authority.startsWithChar('[') ? authority.indexOfChar(']') + 1 : authority.indexOfChar(':');
+    const juce::String host = hostEnd < 0 ? authority : authority.substring(0, hostEnd);
+    const juce::String port = hostEnd < 0 ? juce::String() : authority.substring(hostEnd);
+    if (port.isNotEmpty() &&
+        !(port.startsWithChar(':') && port.substring(1).containsOnly("0123456789"))) {
+        return false;
+    }
+    return host == "127.0.0.1" || host.equalsIgnoreCase("localhost") || host == "[::1]";
+}
+
 JuceTransport::JuceTransport(juce::String base)
-    : base_(std::move(base)), connection_(std::make_unique<Connection>()) {}
+    : base_(std::move(base)), secure_(secureApiBase(base_)),
+      connection_(std::make_unique<Connection>()) {}
 
 JuceTransport::~JuceTransport() = default;
 
 HttpResponse JuceTransport::send(const HttpRequest& request) {
+    if (!secure_) {
+        return {}; // never in the clear: see secureApiBase()
+    }
     return connection_->send(base_ + juce::String(request.path), request, timeoutMs_.load(),
                              deadlineMs_.load());
 }

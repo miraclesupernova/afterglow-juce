@@ -5,7 +5,9 @@
 /// lasts the 14-day grace (a denial an hour), never past a lease or an expiry; a second
 /// activation on one device rotates its credential; a heartbeat never shortens a lease; a
 /// wrong credential is NOT_ACTIVATED on a lease and DEVICE_CREDENTIAL_INVALID on release and
-/// deactivation.
+/// deactivation. Before any route it checks what the server checks, in its order: the
+/// publishable key, a suspended account, the body's shape, the rate limit
+/// (fake_api_gate.cpp).
 #pragma once
 
 #include "afterglow/api_client.hpp"
@@ -15,12 +17,27 @@
 #include <deque>
 #include <functional>
 #include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
 namespace afterglow::test {
 
 constexpr std::int64_t kGrace = std::int64_t{14} * 24 * 60 * 60;
+
+/// The fake server's account, product, signing key ID and publishable key.
+constexpr const char* kFakeAccount = "acc_01jdq8m5x3t0b6s8m4w2c9v7ra";
+constexpr const char* kFakeProduct = "prd_01jdq8m5x3t0b6s8m4w2c9v7ra";
+constexpr const char* kFakeKid = "sgk_test_1";
+constexpr const char* kFakeKey = "agpk_test_fake";
+
+/// An error answer in the API's shape.
+HttpResponse apiError(int status, const std::string& code);
+
+/// Whether the server takes text as a trial's email: one plain address (a local part, "@" and
+/// a domain; no display name, angle brackets, spaces or control characters; no dot first, last
+/// or doubled in either) of at most 254 bytes.
+bool plainAddress(const std::string& text);
 
 /// One licence on the fake server.
 struct FakeLicense {
@@ -62,7 +79,28 @@ class FakeApi : public Transport {
     FakeLicense& license(const std::string& id);
 
     std::atomic<bool> down{false}; ///< Every request fails with status 0. Any thread.
-    bool trialOffered = true;      ///< The product offers a trial.
+    /// A network in the way (a hotel's sign-in page, a proxy) answers every request itself,
+    /// with this; the server never hears of it.
+    std::optional<HttpResponse> inTheWay;
+    /// The merchant revoked the build's publishable key: 401 INVALID_API_KEY. Any thread.
+    std::atomic<bool> keyRevoked{false};
+    /// Too many calls from this network: 429 RATE_LIMITED. Any thread.
+    std::atomic<bool> rateLimited{false};
+    /// The server can't answer: 503 UNAVAILABLE. Any thread.
+    std::atomic<bool> unavailable{false};
+    /// The account is suspended: 503 UNAVAILABLE on every route that would start something
+    /// new (activations, trials, device grants, updates, downloads); a licence already sold
+    /// keeps validating, leasing and deactivating.
+    bool suspended = false;
+    /// Every request that passes the key answers this error instead of its route's.
+    struct Refusal {
+        int status = 0;
+        std::string code;
+    };
+    std::optional<Refusal> refuseWith;
+    /// An activation answers this result code, signed, whatever the serial (none when empty).
+    std::string denyWith;
+    bool trialOffered = true; ///< The product offers a trial.
     std::int64_t trialSeconds = std::int64_t{14} * 24 * 60 * 60;
     /// Called with every answer's body before it is sent, to forge or garble it.
     std::function<void(std::string& body)> tamper;
@@ -124,7 +162,7 @@ class FakeApi : public Transport {
         bool returned = false;        ///< A borrow given back early: counted until leaseUntil.
     };
     struct Request {
-        std::string licenseId, device, nonce, credential, serial, deviceCode;
+        std::string licenseId, device, nonce, credential, serial, deviceCode, email;
         std::int64_t duration = 0;
     };
     struct Grant {
@@ -132,6 +170,9 @@ class FakeApi : public Transport {
         std::int64_t expiresAt = 0;
         bool denied = false, used = false;
     };
+
+    /// What the server answers before the route runs, or nothing when the request passes.
+    std::optional<HttpResponse> gate(const HttpRequest& http, const detail::JsonValue* doc) const;
 
     HttpResponse startGrant(const Request& r);
     HttpResponse pollGrant(const Request& r);

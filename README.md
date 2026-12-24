@@ -19,7 +19,7 @@ a source archive and its `SHA256SUMS`. With CMake's `FetchContent`, pin the arch
 ```cmake
 include(FetchContent)
 FetchContent_Declare(afterglow
-    URL https://github.com/miraclesupernova/afterglow-juce/releases/download/v0.10.2/afterglow-juce-0.10.2.tar.gz
+    URL https://github.com/miraclesupernova/afterglow-juce/releases/download/v0.10.3/afterglow-juce-0.10.3.tar.gz
     URL_HASH SHA256=<the archive's line in SHA256SUMS>)
 FetchContent_MakeAvailable(afterglow)
 
@@ -39,7 +39,7 @@ curl, so the module refuses to build without it.
 
 | Path | What |
 |---|---|
-| `afterglow_juce/` | The JUCE module, and the whole SDK: `LicenseController`, `PluginSession`, `LicenseGate`, `ActivationComponent`. |
+| `afterglow_juce/` | The JUCE module, and the whole SDK: `LicenseController`, `PluginSession`, `LicenseGate`, `ActivationComponent`, and `PluginFeedback`, a form for bug reports and ideas. |
 | `afterglow_juce/core/` | Plain C++17, no JUCE: serials, signed tokens, the licence state machine, the client API calls. |
 | `afterglow_juce/platform/` | The licence file, its lock, the machine ID and the licence folder on macOS, Linux and Windows. |
 | `afterglow_juce/third_party/monocypher/` | Ed25519 for token checks, vendored with its licence. |

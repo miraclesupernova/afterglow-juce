@@ -132,6 +132,10 @@ inline std::string withKeys(std::string members, const std::vector<PublicKey>& k
     return members.empty() ? k : members + "," + k;
 }
 
+/// On an Unreachable poll of a device grant: the answer carried a token, and it did not
+/// verify. The server has used the grant; anything else unreachable left it as it was.
+constexpr std::string_view kTokenNotTrusted = "ACTIVATION_NOT_TRUSTED";
+
 inline Answer unreachable(int status) {
     Answer a;
     a.kind = Answer::Kind::Unreachable;
@@ -177,6 +181,14 @@ inline std::int64_t utcSeconds(std::string_view s) noexcept {
     return days * 86'400 + h * 3600 + mi * 60 + sec;
 }
 
+/// An error code as the API writes them: capitals, digits and underscores, at most 64. Anything
+/// else in its place is not shown or acted on.
+inline bool errorCodeShaped(std::string_view c) {
+    return !c.empty() && c.size() <= 64 && std::all_of(c.begin(), c.end(), [](char ch) {
+        return (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') || ch == '_';
+    });
+}
+
 /// A 4xx: the error's code, from {"error":{"code":"..."}} when the body has one, and when it
 /// says when a limit resets (meta.resets_at), that too.
 inline Answer refused(const HttpResponse& r) {
@@ -187,6 +199,9 @@ inline Answer refused(const HttpResponse& r) {
             r.body.size() <= kMaxAnswerBytes ? detail::parseJson(r.body) : std::nullopt) {
         if (const auto* error = doc->member("error")) {
             a.errorCode = error->stringMember("code").value_or("");
+            if (!errorCodeShaped(a.errorCode)) {
+                a.errorCode.clear();
+            }
             if (const auto* meta = error->member("meta")) {
                 a.resetsAtUnix = utcSeconds(meta->stringMember("resets_at").value_or(""));
             }
@@ -199,9 +214,36 @@ inline Answer refused(const HttpResponse& r) {
 /// or nothing when any part is missing or is not installerShaped(). In api_updates.cpp.
 std::optional<Installer> readInstaller(const detail::JsonValue& o, std::string_view id = {});
 
+/// Error codes with which the server refuses the build itself, whatever it asked: its
+/// publishable key is revoked or not this server's (a key of the other mode among them), is
+/// not a publishable key, or was not sent. No verdict on the licence, and no request from this
+/// build will fare better.
+inline bool refusesBuild(std::string_view code) {
+    return code == "INVALID_API_KEY" || code == "API_KEY_KIND_NOT_ALLOWED" ||
+           code == "MISSING_CREDENTIALS";
+}
+
 /// Statuses that say nothing about the request itself: try again later.
 inline bool transient(int status) {
     return status == 0 || status == 408 || status == 429 || status >= 500 || status < 100;
+}
+
+/// An answer that is no success: Refused with the error's code for a 4xx about the request,
+/// Unreachable for one that says nothing about it or about the licence: a transient() status,
+/// or the server refusing the build itself (refusesBuild()). An Unreachable answer keeps the
+/// code the server gave, which says why: a 429 is RATE_LIMITED even from a proxy that sent no
+/// body of the API's.
+inline Answer failure(const HttpResponse& r) {
+    Answer a = refused(r);
+    // The API gives every error a code: a 4xx without one is a page from something in between.
+    if (transient(r.status) || refusesBuild(a.errorCode) || a.errorCode.empty()) {
+        a.kind = Answer::Kind::Unreachable;
+        a.resetsAtUnix = 0;
+        if (r.status == 429) {
+            a.errorCode = "RATE_LIMITED";
+        }
+    }
+    return a;
 }
 
 /// prefix and 1 to 60 lowercase letters and digits.

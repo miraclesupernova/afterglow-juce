@@ -1,0 +1,17 @@
+# address	ok or no: what both the server and the SDK say of it, typed in lower case with no spaces around it
+a@b.co	ok
+mira@example.com	ok
+mira.k+news@mail.example.com	ok
+mira@sub.example.co.uk	ok
+mira	no
+mira@	no
+@example.com	no
+mira@example	no
+mira@localhost	no
+mira@.com	no
+mira@example.com.	no
+mira@example..com	no
+a@b@c.de	no
+mira k@example.com	no
+mira <mira@example.com>	no
+a@x.com,b@x.com	no

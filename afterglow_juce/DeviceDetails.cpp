@@ -1,4 +1,4 @@
-// thisComputer(): what the plugin says about the computer. Included by
+// thisBuild() and thisComputer(): what the plugin says about the computer. Included by
 // afterglow_juce.cpp.
 
 #if JUCE_MAC
@@ -40,9 +40,8 @@ std::string ownersComputerName() {
 
 } // namespace
 
-DeviceDetails thisComputer() {
+DeviceDetails thisBuild() {
     DeviceDetails d;
-    d.name = ownersComputerName();
     d.os = juce::SystemStats::getOperatingSystemName().toStdString();
 #if JUCE_MODULE_AVAILABLE_juce_audio_processors
     const juce::PluginHostType host;
@@ -57,6 +56,12 @@ DeviceDetails thisComputer() {
 #ifdef JucePlugin_VersionString
     d.pluginVersion = JucePlugin_VersionString;
 #endif
+    return d;
+}
+
+DeviceDetails thisComputer() {
+    DeviceDetails d = thisBuild();
+    d.name = ownersComputerName();
     return d;
 }
 

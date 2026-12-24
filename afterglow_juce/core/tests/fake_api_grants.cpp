@@ -1,9 +1,12 @@
-// The fake API's device grants: codes to show, polls while waiting, and the
-// activation an approval brings at the poll, once.
+// What the customer does away from the plugin, in the fake API: device grants (codes to show,
+// polls while waiting, and the activation an approval brings at the poll, once) and the
+// offline licence file their connected machine brings back.
+#include "afterglow/offline_file.hpp"
 #include "fake_api.hpp"
 #include "json.hpp"
 
 #include <algorithm>
+#include <ctime>
 #include <string>
 
 namespace afterglow::test {
@@ -89,6 +92,33 @@ void FakeApi::denyGrant(const std::string& userCode) {
             g.denied = true;
         }
     }
+}
+
+std::string FakeApi::offlineLicenseFile(const std::string& serial, const std::string& request,
+                                        std::int64_t seconds) {
+    const auto req = parseDeviceRequest(request);
+    const auto it = std::find_if(licenses_.begin(), licenses_.end(),
+                                 [&](const auto& l) { return l.serial == serial; });
+    if (!req || it == licenses_.end()) {
+        return {};
+    }
+    Request r;
+    r.device = req->deviceId;
+    r.nonce = req->nonce;
+    Seat& seat = seats_[it->id][r.device];
+    seat.credential = newCredential();
+    const std::int64_t until = clock_.nowUnixSeconds() + (seconds > 0 ? seconds : kGrace);
+    const std::string t = token(r, it->id, "VALID", &*it, 0, seconds > 0 ? until : 0);
+    char expires[32];
+    const std::time_t tt = static_cast<std::time_t>(until);
+    std::strftime(expires, sizeof expires, "%Y-%m-%dT%H:%M:%SZ", std::gmtime(&tt));
+    std::string out = "-----BEGIN AFTERGLOW LICENSE-----\nVersion: 1\nLicense: " + it->id +
+                      "\nProduct: " + req->productId + "\nDevice: " + r.device +
+                      "\nExpires: " + expires + "\nCredential: " + seat.credential + "\n\n";
+    for (std::size_t at = 0; at < t.size(); at += 64) {
+        out += t.substr(at, 64) + "\n";
+    }
+    return out + "-----END AFTERGLOW LICENSE-----\n";
 }
 
 } // namespace afterglow::test

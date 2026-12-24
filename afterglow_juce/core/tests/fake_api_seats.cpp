@@ -11,7 +11,7 @@ namespace {
 constexpr std::int64_t kBorrowMargin = 15 * 60; // the server's BorrowMargin
 
 HttpResponse error(int status, const std::string& code) {
-    return {status, R"({"error":{"type":"auth","code":")" + code + R"(","message":"no"}})"};
+    return apiError(status, code);
 }
 
 } // namespace

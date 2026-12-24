@@ -35,12 +35,12 @@
 /// English unless setText() gives a translation.
 #pragma once
 
+#include "ScreenChrome.h"
 #include "ScreenModel.h"
 
 namespace afterglow::juce_adapter {
 
 class LicenseController;
-struct ScreenFrame;
 
 /// The licence window's content, bound to a controller that must outlive the component.
 class ActivationComponent : public juce::Component,
@@ -115,7 +115,6 @@ class ActivationComponent : public juce::Component,
     Tab tab() const;
     /// The product's name for the eyebrow and sentences.
     juce::String productName() const;
-    juce::String productVersion() const;
     const ScreenText& text() const { return text_ ? *text_ : ScreenText::english(); }
     const Theme& theme() const { return skin_->theme(); }
     void applyText();
@@ -147,14 +146,9 @@ class ActivationComponent : public juce::Component,
 
     // Painting (ActivationPaint.cpp).
     void paintHeader(juce::Graphics& g);
-    /// The logo tile: the first logo there is (Logo.h), the plugin's icon at px pixels.
-    void paintLogo(juce::Graphics& g, juce::Rectangle<float> tile);
-    /// Works out the tile for paintLogo(): which logo, and the monogram's letter placed.
-    void layOutLogo(juce::Rectangle<float> tile, int px);
     void paintBody(juce::Graphics& g);
     void paintCallout(juce::Graphics& g, juce::Rectangle<int> box,
                       const detail::ScreenBadge::Tone tone, Icon icon);
-    void paintShadows(juce::Graphics& g);
     void paintOverlay(juce::Graphics& g);
 
     LicenseController& controller_;
@@ -162,20 +156,7 @@ class ActivationComponent : public juce::Component,
     std::shared_ptr<const ScreenText> text_;
     Branding branding_;
     detail::ScreenModel model_;
-    /// The build's embedded logo, made once per window; the plugin's icon at the size last
-    /// drawn.
-    std::shared_ptr<const juce::Drawable> buildLogo_ = detail::buildLogo();
-    juce::Image icon_;
-    int iconPx_ = 0;
-    /// The logo tile as last worked out, for a tile and its pixels; until the branding
-    /// changes, painting draws it again rather than choosing and measuring every time.
-    struct LogoTile {
-        int px = 0; ///< 0: not worked out.
-        juce::Rectangle<float> tile;
-        detail::LogoChoice logo;
-        juce::GlyphArrangement letter; ///< The monogram, placed in the tile.
-    };
-    LogoTile logo_;
+    detail::LogoTile logo_;
 
     detail::ScreenLabel eyebrow_{TextRole::eyebrow, true}, headline_{TextRole::headline, true};
     detail::ScreenLabel section_{TextRole::section}, updatesTitle_{TextRole::section};
@@ -189,7 +170,6 @@ class ActivationComponent : public juce::Component,
     detail::ScreenLabel signInText_{TextRole::body};
     detail::ScreenLabel overlayTitle_{TextRole::title}, overlayText_{TextRole::caption};
     detail::ScreenLabel notice_{TextRole::body}, copiedNote_{TextRole::caption, true};
-    detail::ScreenLabel badgeBefore_{TextRole::caption, true}, badgeAfter_{TextRole::caption, true};
 
     detail::SegmentedControl tabs_;
     std::vector<Tab> tabKinds_;
@@ -198,7 +178,7 @@ class ActivationComponent : public juce::Component,
     juce::TextButton activate_, trial_, check_, deactivate_, release_, lease_, borrow_,
         saveRequest_, loadFile_, signIn_, openPage_, copyLink_, cancelSignIn_, diagnostics_, buy_,
         otherSerial_, serialLink_;
-    PoweredByLink badgeLink_;
+    detail::PoweredByLine poweredBy_;
     UpdateRow update_{*this, controller_}; ///< The update offer and its download.
     detail::ConfirmSheet sheet_;
 

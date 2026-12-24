@@ -24,6 +24,17 @@
         "CMAKE_BUILD_TYPE": "Release",
         "AFTERGLOW_BUILD_TESTS": "OFF"
       }
+    },
+    {
+      "name": "asan",
+      "displayName": "The core and platform tests under AddressSanitizer and UndefinedBehaviorSanitizer",
+      "binaryDir": "${sourceDir}/build/asan",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "AFTERGLOW_BUILD_TESTS": "ON",
+        "AFTERGLOW_BUILD_JUCE": "OFF",
+        "AFTERGLOW_SANITIZE": "ON"
+      }
     }
   ],
   "buildPresets": [
@@ -36,12 +47,28 @@
       "name": "release",
       "configurePreset": "release",
       "configuration": "Release"
+    },
+    {
+      "name": "asan",
+      "configurePreset": "asan",
+      "configuration": "Debug"
     }
   ],
   "testPresets": [
     {
       "name": "dev",
       "configurePreset": "dev",
+      "configuration": "Debug",
+      "output": {
+        "outputOnFailure": true
+      },
+      "execution": {
+        "noTestsAction": "error"
+      }
+    },
+    {
+      "name": "asan",
+      "configurePreset": "asan",
       "configuration": "Debug",
       "output": {
         "outputOnFailure": true

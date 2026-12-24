@@ -83,6 +83,10 @@ struct View {
     std::int64_t lastAtUnix = 0;      ///< When it answered, Unix seconds.
     bool seatGivenBack = false;       ///< Licensing::seatGivenBack().
     bool clockBehind = false;         ///< Licensing::clockBehind(): Expired by the clock guard.
+    /// Licensing::serviceProblem(): the code with which the licence server refuses this build
+    /// itself ("INVALID_API_KEY": its publishable key was revoked), so the licence in hand
+    /// can't be checked and runs on only to the end of its token. Empty when there is none.
+    std::string serviceProblem;
     /// Licensing::borrowHeldUntil(): this computer's borrow counts on the server until then,
     /// given back early or not, and only the seller can remove the computer sooner.
     std::int64_t borrowHeldUntil = 0;
@@ -227,9 +231,9 @@ class LicenseController : public juce::ChangeBroadcaster, private juce::Thread {
     std::uint32_t noticeSerial() const noexcept { return notices_.load(std::memory_order_acquire); }
 
     /// True while the worker is in its own check (Licensing::tick), which may be waiting on
-    /// the server: unlike a command, it doesn't make the View busy. From any thread. For the
-    /// demo's test hooks, whose "settled" must not come before a check's answer: a refused
-    /// connection takes Windows about two seconds.
+    /// the server: unlike a command, it doesn't make the View busy. From any thread. For code
+    /// that waits for the licence to settle, which must not take the moment before a check's
+    /// answer for it: a refused connection takes Windows about two seconds.
     bool ticking() const noexcept { return ticking_.load(std::memory_order_acquire); }
 
     /// The diagnostics report (diagnosticsReport()) of the latest View, to paste into a

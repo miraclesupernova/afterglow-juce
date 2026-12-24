@@ -11,7 +11,8 @@
 /// - The device credential is the one plain field used (it is not in the token). A valid
 ///   activation or trial without a well-formed one is Unreachable.
 /// - A 4xx is Refused, with the error's code ("DEVICE_CREDENTIAL_INVALID", ...). 408, 429,
-///   5xx and status 0 are Unreachable: try again later.
+///   5xx and status 0 are Unreachable: try again later. An Unreachable answer keeps the code
+///   the server gave with it ("RATE_LIMITED" for a 429), so the screen can say why.
 ///
 /// Call from a background thread: send() blocks.
 #pragma once
@@ -74,7 +75,9 @@ struct Answer {
     std::string token;             ///< When Token: the token, to keep in the licence file.
     Claims claims;                 ///< When Token: its verified claims.
     std::string credential;        ///< A valid activation's or trial's device credential.
-    std::string errorCode;         ///< When Refused: the API error code, if it sent one.
+    /// When Refused: the API error code, if it sent one. When Unreachable: the code the server
+    /// gave with a 429 ("RATE_LIMITED") or a 5xx, if any; empty when nothing came back.
+    std::string errorCode;
     /// When Refused for a limit that resets (DEACTIVATION_LIMIT): when, Unix seconds; 0 if the
     /// answer did not say.
     std::int64_t resetsAtUnix = 0;
@@ -95,7 +98,7 @@ struct DeviceGrant {
 struct GrantAnswer {
     Answer::Kind kind = Answer::Kind::Unreachable; ///< Done (grant is set), Refused, Unreachable.
     int status = 0;
-    std::string errorCode;
+    std::string errorCode; ///< As Answer::errorCode.
     DeviceGrant grant;
 };
 

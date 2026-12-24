@@ -12,7 +12,7 @@
 
   ID:                 afterglow_juce
   vendor:             afterglow
-  version:            0.10.3
+  version:            0.11.0
   name:               Afterglow licensing
   description:        Activation, validation, offline files and floating leases for Afterglow.
   website:            https://afterglow.audio
@@ -39,6 +39,7 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 
 #include <afterglow/coverage.hpp>
+#include <afterglow/feedback.hpp>
 #include <afterglow/licensing.hpp>
 #include <afterglow/serial.hpp>
 #include <afterglow/offline_file.hpp>
@@ -52,6 +53,7 @@
 #include "Backend.h"
 #include "LicenseController.h"
 #include "PluginSession.h"
+#include "FeedbackOutbox.h"
 #include "LicenseGate.h"
 #include "ScreenText.h"
 #include "Messages.h"
@@ -63,8 +65,14 @@
 #include "SkinLookAndFeel.h"
 #include "PoweredByLink.h"
 #include "ScreenParts.h"
+#include "ScreenChrome.h"
+#include "HostFacts.h"
+#include "FloatWithHost.h"
+#include "HostTyping.h"
 #include "UpdateRow.h"
 #include "ActivationComponent.h"
 #include "ActivationWindow.h"
+#include "FeedbackComponent.h"
+#include "FeedbackWindow.h"
 #include "ScreenPreview.h"
 // clang-format on

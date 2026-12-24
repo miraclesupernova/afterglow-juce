@@ -1,0 +1,90 @@
+/// @file ScreenChrome.h
+/// What the SDK's windows share around their own bodies: the frame's measures, the logo tile
+/// and the eyebrow over the headline, the "Powered by Afterglow" line, and the boxes and
+/// shadows. Internal to the windows.
+#pragma once
+
+namespace afterglow::juce_adapter {
+
+/// A window's spacing at its size: the compact frame at 440 by 380, the roomy one from 520
+/// by 500, in between in proportion. The headline's y follows the size, never the state.
+struct ScreenFrame {
+    int pad = 24, headerGap = 20, footer = 52, footerGap = 16, section = 20, row = 12;
+    int tabsGap = 20;    ///< Between the tabs' groups: the section gap, less when compact.
+    int calloutGap = 20; ///< Under a problem's callout, under the sign-in code.
+    bool wide = true;    ///< The body is wide enough for a field and its button on one row.
+    juce::Rectangle<int> body;
+};
+
+namespace detail {
+
+ScreenFrame screenFrame(const Theme& theme, int width, int height, int maxColumn);
+
+/// The product's name and version: the branding's, else the plugin build's own, else empty.
+juce::String productNameOf(const Branding& branding);
+juce::String productVersionOf(const Branding& branding);
+/// "Meridian · version 1.3.2", or whichever of the two there is.
+juce::String eyebrowWords(const Branding& branding, const ScreenText& text);
+
+/// The eyebrow and the headline, beside a logo tile at the frame's top left. Returns the tile.
+juce::Rectangle<int> placeHeader(const ScreenFrame& f, const Theme& theme, int width,
+                                 ScreenLabel& eyebrow, ScreenLabel& headline);
+
+/// The logo tile: the first logo there is (Logo.h), else the name's first letter. It is worked
+/// out once for a tile and its pixels, until the branding changes: painting draws it again
+/// rather than choosing and measuring every time.
+class LogoTile {
+  public:
+    /// The branding changed: its logo, name or typeface may differ.
+    void reset() { px_ = 0; }
+    void paint(juce::Graphics& g, juce::Rectangle<float> tile, const SkinLookAndFeel& skin,
+               const Branding& branding);
+
+  private:
+    void layOut(juce::Rectangle<float> tile, int px, const SkinLookAndFeel& skin,
+                const Branding& branding);
+
+    /// The build's embedded logo, made once per window; the plugin's icon at the size last
+    /// drawn.
+    std::shared_ptr<const juce::Drawable> buildLogo_ = buildLogo();
+    juce::Image icon_;
+    int iconPx_ = 0;
+    int px_ = 0; ///< 0: not worked out.
+    juce::Rectangle<float> tile_;
+    LogoChoice logo_;
+    juce::GlyphArrangement letter_; ///< The monogram, placed in the tile.
+};
+
+/// A round badge at a logo tile's bottom right, in tone: an icon, or a spinner at angle.
+void paintBadge(juce::Graphics& g, juce::Rectangle<float> tile, const Theme& theme,
+                juce::Colour tone, Icon icon, std::optional<float> spinner = std::nullopt);
+
+/// "Powered by Afterglow", its name a link: three parts, so a translation may put the name
+/// anywhere in the sentence.
+class PoweredByLine {
+  public:
+    PoweredByLine() = default;
+    /// Adds the parts to a window, which must outlive this or go with it.
+    void addTo(juce::Component& window);
+    void setVisible(bool visible);
+    void setText(const ScreenText& text);
+    void applyColours(const SkinLookAndFeel& skin);
+    /// Puts it with its right edge at right, its link linkHeight tall from y. Returns its left.
+    int place(int right, int y, int linkHeight);
+    PoweredByLink link;
+
+  private:
+    ScreenLabel before_{TextRole::caption, true}, after_{TextRole::caption, true};
+};
+
+/// A rounded box with a 1-pixel outline.
+void paintBox(juce::Graphics& g, juce::Rectangle<int> r, juce::Colour fill, juce::Colour edge,
+              float radius);
+/// A box in a status tone with an icon at its top left, for words beside it.
+void paintToneBox(juce::Graphics& g, juce::Rectangle<int> area, const Theme& theme,
+                  const Theme::Tone& tone, Icon icon);
+/// The soft shadow under a window's buttons.
+void paintButtonShadows(juce::Graphics& g, const juce::Component& window, const Theme& theme);
+
+} // namespace detail
+} // namespace afterglow::juce_adapter

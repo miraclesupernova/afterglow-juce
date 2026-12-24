@@ -1,0 +1,52 @@
+# code	HTTP status (200: a result code, in the answer or its signed token)	the routes that answer it, by operation ID (every: any client route)
+ACCESS_DENIED	200	result
+API_KEY_KIND_NOT_ALLOWED	403	every
+AUTHORIZATION_PENDING	200	result
+BORROWED_SEAT_HELD	409	client-deactivate
+BORROWING_NOT_ALLOWED	200	result
+DEACTIVATION_LIMIT	409	client-deactivate
+DEVICE_CREDENTIAL_INVALID	401	client-deactivate client-release-lease
+DEVICE_REQUEST_INVALID	422	client-activate-offline
+DOWNLOAD_NOT_FOUND	404	client-download client-download-link
+DOWNLOAD_TOKEN_INVALID	403	client-download
+EMAIL_INVALID	422	client-start-trial
+EXPIRED	200	result
+FEEDBACK_ID_REUSED	409	client-send-feedback
+FEEDBACK_NOT_ENABLED	403	client-send-feedback
+GRANT_EXPIRED	200	result
+INTERNAL	500	every
+INVALID_API_KEY	401	every
+INVALID_CHANNEL	422	client-check-updates
+INVALID_DEVICE	422	client-acquire-lease client-activate client-borrow-lease client-cancel-device-grant client-deactivate client-poll-device-grant client-release-lease client-start-device-grant client-start-trial client-validate-license
+INVALID_EMAIL	422	client-send-feedback
+INVALID_FEEDBACK_MESSAGE	422	client-send-feedback
+INVALID_LICENSE_ID	422	client-acquire-lease client-appcast client-borrow-lease client-check-updates client-deactivate client-download client-download-link client-release-lease client-validate-license
+INVALID_NONCE	422	client-acquire-lease client-activate client-borrow-lease client-poll-device-grant client-start-trial client-validate-license
+INVALID_PRODUCT_ID	422	client-acquire-lease client-activate client-activate-offline client-appcast client-borrow-lease client-cancel-device-grant client-check-updates client-deactivate client-download client-download-link client-poll-device-grant client-release-lease client-start-device-grant client-start-trial client-validate-license
+INVALID_REQUEST	400	every
+INVALID_REQUEST	422	every
+INVALID_SUBMISSION_ID	422	client-send-feedback
+INVALID_UPDATE_QUERY	422	client-appcast client-check-updates
+LEGACY_LICENSE_ENCODING	422	client-migrate
+LICENSE_NOT_FLOATING	200	result
+MISSING_CREDENTIALS	401	every
+NOT_ACTIVATED	200	result
+NOT_FOUND	200	result
+NOT_FOUND	404	every
+NO_SEAT	403	client-download client-download-link
+NO_SEATS_AVAILABLE	200	result
+OFFLINE_FILE_HOLDS_SEAT	409	client-deactivate
+OFFLINE_NOT_ALLOWED	200	result
+PRODUCT_NOT_FOUND	404	client-start-device-grant
+RATE_LIMITED	429	client-acquire-lease client-activate client-activate-offline client-appcast client-borrow-lease client-cancel-device-grant client-check-updates client-deactivate client-download client-download-link client-poll-device-grant client-release-lease client-send-feedback client-start-device-grant client-start-trial client-validate-license
+RELEASE_NOT_COVERED	403	client-download client-download-link
+REVOKED	200	result
+SERIAL_EMPTY	422	client-activate client-activate-offline
+SERIAL_MALFORMED	422	client-activate client-activate-offline
+SLOW_DOWN	200	result
+SUSPENDED	200	result
+TOO_MANY_ACTIVATIONS	200	result
+TRIAL_NO_DOWNLOAD	403	client-download client-download-link
+TRIAL_USED	200	result
+UNAVAILABLE	503	every
+VALID	200	result

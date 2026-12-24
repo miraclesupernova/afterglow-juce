@@ -128,6 +128,22 @@ void Licensing::adopt(const LicenseCache& file) {
     claims_ = verifyStored(token_, licenseId_);
 }
 
+void Licensing::keepUnsaved() {
+    const StoredBlob blob = ports_.storage.read();
+    staleKnown_ = blob.status != StoredBlob::Status::Failed;
+    staleFile_ = blob.status == StoredBlob::Status::Found ? blob.blob : std::string();
+}
+
+bool Licensing::stillStale(const std::string& bytes) {
+    if (!staleKnown_) {
+        // The file couldn't be read when the write failed: this is the first sight of it, and
+        // nothing says it is newer than the seat the server has just given.
+        staleFile_ = bytes;
+        staleKnown_ = true;
+    }
+    return bytes == staleFile_;
+}
+
 void Licensing::sync(std::int64_t nowMs, Outcome& out) {
     const StoredBlob blob = ports_.storage.read();
     if (blob.status == StoredBlob::Status::Failed) {
@@ -143,6 +159,13 @@ void Licensing::sync(std::int64_t nowMs, Outcome& out) {
         return;
     }
     foldStamp(); // the stamp of whichever format wrote it last
+    if (unsaved_ && stillStale(blob.blob)) {
+        // The file is the one our new seat failed to replace: an older licence, or the same
+        // one's earlier credential. The seat in hand is the server's latest word; dropping
+        // it for the file would undo an activation the customer has just made.
+        unsaved_ = !persist(true);
+        return;
+    }
     const auto file = decodeLicenseCache(blob.blob);
     if (!usable(file)) {
         return;

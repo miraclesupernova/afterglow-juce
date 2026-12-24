@@ -15,11 +15,13 @@ add_library(afterglow_core STATIC
     src/api_grant.cpp
     src/api_updates.cpp
     src/api_download.cpp
+    src/feedback.cpp
     src/download.cpp
     src/sha256.cpp
     src/schedule.cpp
     src/licensing.cpp
     src/licensing_account.cpp
+    src/licensing_device.cpp
     src/licensing_updates.cpp
     src/licensing_events.cpp
     src/licensing_file.cpp
@@ -28,8 +30,8 @@ add_library(afterglow_core STATIC
     src/coverage.cpp
 )
 add_library(afterglow::core ALIAS afterglow_core)
-# The headers alone, for code that is linked with the core some other way: the test fakes and
-# the test hooks, in a plugin whose afterglow_juce module compiles the core.
+# The headers alone, for code that is linked with the core some other way: the test fakes, and
+# anything built into a plugin whose afterglow_juce module compiles the core.
 add_library(afterglow_core_headers INTERFACE)
 add_library(afterglow::core_headers ALIAS afterglow_core_headers)
 target_include_directories(afterglow_core_headers INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/include)

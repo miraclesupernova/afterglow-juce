@@ -13,26 +13,27 @@ juce::String daysLeft(std::int64_t untilUnix, std::int64_t nowUnix, const T& t) 
 juce::String twoDigits(int n) {
     return juce::String(n).paddedLeft('0', 2);
 }
-juce::String date(std::int64_t unix, const T& t) {
-    const juce::Time time(unix * 1000);
+juce::String date(std::int64_t unixSeconds, const T& t) {
+    const juce::Time time(unixSeconds * 1000);
     const auto month = static_cast<Msg>(static_cast<int>(Msg::Month1) + time.getMonth());
     return t(Msg::FormatDate, {{"day", juce::String(time.getDayOfMonth())},
                                {"month", t(month)},
                                {"year", juce::String(time.getYear())}});
 }
-juce::String dayMonth(std::int64_t unix, const T& t) {
-    const juce::Time time(unix * 1000);
+juce::String dayMonth(std::int64_t unixSeconds, const T& t) {
+    const juce::Time time(unixSeconds * 1000);
     const auto month = static_cast<Msg>(static_cast<int>(Msg::Month1) + time.getMonth());
     return t(Msg::FormatDayMonth,
              {{"day", juce::String(time.getDayOfMonth())}, {"month", t(month)}});
 }
-juce::String clock(std::int64_t unix, const T& t) {
-    const juce::Time time(unix * 1000);
+juce::String clock(std::int64_t unixSeconds, const T& t) {
+    const juce::Time time(unixSeconds * 1000);
     return t(Msg::FormatTime,
              {{"hour", twoDigits(time.getHours())}, {"minute", twoDigits(time.getMinutes())}});
 }
-juce::String dateAndClock(std::int64_t unix, const T& t) {
-    return t(Msg::FormatDateTime, {{"date", date(unix, t)}, {"time", clock(unix, t)}});
+juce::String dateAndClock(std::int64_t unixSeconds, const T& t) {
+    return t(Msg::FormatDateTime,
+             {{"date", date(unixSeconds, t)}, {"time", clock(unixSeconds, t)}});
 }
 /// Two sentences, one after the other.
 juce::String then(const juce::String& first, const juce::String& second, const T& t) {
@@ -62,39 +63,6 @@ juce::String subscriptionLine(const View& v, std::int64_t nowUnix, const T& t) {
                ? t(Msg::SubscriptionDueUntil, {{"date", date(v.graceUntilUnix(), t)}})
                : t(Msg::SubscriptionDue);
 }
-
-/// A server's or the SDK's code, and the message for it.
-struct CodeText {
-    std::string_view code;
-    Msg message;
-};
-constexpr CodeText kCodes[] = {
-    {"ACCESS_DENIED", Msg::OutcomeAccessDenied},
-    {outcome::kNotTrusted, Msg::OutcomeNotTrusted},
-    {"GRANT_EXPIRED", Msg::OutcomeGrantExpired},
-    {outcome::kFileInvalid, Msg::OutcomeFileInvalid},
-    {outcome::kNoRequest, Msg::OutcomeNoRequest},
-    {LicenseController::kPreferenceNotSaved, Msg::OutcomePreferenceNotSaved},
-    {LicenseController::kRequestNotWritten, Msg::OutcomeRequestNotWritten},
-    {LicenseController::kFileNotRead, Msg::OutcomeFileNotRead},
-    {"NOT_FOUND", Msg::OutcomeNotFound},
-    {"TOO_MANY_ACTIVATIONS", Msg::OutcomeTooManyActivations},
-    {"NO_SEATS_AVAILABLE", Msg::OutcomeNoSeats},
-    {"TRIAL_USED", Msg::OutcomeTrialUsed},
-    {"EXPIRED", Msg::OutcomeExpired},
-    {"SUSPENDED", Msg::OutcomeRevoked},
-    {"REVOKED", Msg::OutcomeRevoked},
-    {"NOT_ACTIVATED", Msg::OutcomeNotActivated},
-    {"BORROWED_SEAT_HELD", Msg::OutcomeBorrowedSeatHeld},
-    {"DEACTIVATION_LIMIT", Msg::OutcomeDeactivationLimit},
-    {"OFFLINE_FILE_HOLDS_SEAT", Msg::OutcomeOfflineFileHoldsSeat},
-    {"BORROWING_NOT_ALLOWED", Msg::OutcomeBorrowingNotAllowed},
-    {"RATE_LIMITED", Msg::OutcomeRateLimited},
-    {outcome::kNoDeviceId, Msg::OutcomeNoDeviceId},
-    {outcome::kBadConfig, Msg::OutcomeBadConfig},
-    {outcome::kUnreadable, Msg::OutcomeUnreadable},
-    {outcome::kNoLicense, Msg::OutcomeNoLicense},
-};
 
 juce::String expiredHeadline(const View& v, std::int64_t nowUnix, const T& t) {
     const auto& c = v.claims;
@@ -138,32 +106,6 @@ juce::String headline(const View& v, std::int64_t nowUnix, const T& t) {
         return v.seatGivenBack ? t(Msg::HeadlineSeatGivenBack) : t(Msg::HeadlineNoSeat);
     }
     return {};
-}
-
-juce::String outcomeMessage(const Outcome& o, const T& t) {
-    using K = Outcome::Kind;
-    if (o.kind == K::Idle) {
-        return {};
-    }
-    if (o.kind == K::Unreachable) {
-        return t(Msg::OutcomeUnreachable);
-    }
-    const std::string& c = o.code;
-    if (c == outcome::kNotSaved) {
-        return t(Msg::OutcomeNotSaved);
-    }
-    if (c == LicenseController::kRequestSaved) {
-        return t(Msg::OutcomeRequestSaved);
-    }
-    if (o.kind == K::Ok || o.kind == K::Waiting) {
-        return {};
-    }
-    for (const auto& known : kCodes) {
-        if (c == known.code) {
-            return t(known.message);
-        }
-    }
-    return t(Msg::OutcomeOther, {{"code", c.empty() ? t(Msg::OutcomeNoCode) : juce::String(c)}});
 }
 
 juce::String resultMessage(const View& v, const T& t) {
@@ -281,6 +223,13 @@ juce::String detailsLine(const View& v, std::int64_t nowUnix, const T& t) {
     case LicenseState::Revoked:
         break; // the headline says it all
     }
+    // A licence still in use that the server won't check for this build: said while it lasts,
+    // not first when the token ends.
+    if (!v.serviceProblem.empty() && allowsNewSession(v.snapshot)) {
+        const juce::String refused =
+            t(Msg::DetailsBuildRefused, {{"code", juce::String(v.serviceProblem)}});
+        line = line.isEmpty() ? refused : then(line, refused, t);
+    }
     if (!v.licenseId.empty()) {
         line += (line.isEmpty() ? "" : "\n") +
                 t(Msg::DetailsLicence, {{"id", juce::String(v.licenseId)}});
@@ -337,12 +286,12 @@ UpdateLine updateLine(const View& v, const T& t) {
     return {};
 }
 
-juce::String formatDate(std::int64_t unix, const T& t) {
-    return date(unix, t);
+juce::String formatDate(std::int64_t unixSeconds, const T& t) {
+    return date(unixSeconds, t);
 }
 
-juce::String formatDateTime(std::int64_t unix, const T& t) {
-    return dateAndClock(unix, t);
+juce::String formatDateTime(std::int64_t unixSeconds, const T& t) {
+    return dateAndClock(unixSeconds, t);
 }
 
 } // namespace afterglow::juce_adapter

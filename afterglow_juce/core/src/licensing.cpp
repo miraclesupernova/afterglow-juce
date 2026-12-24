@@ -2,9 +2,11 @@
 /// The calls a plugin makes, and what their answers do to the licence in hand.
 #include "afterglow/licensing.hpp"
 
-#include "afterglow/fingerprint.hpp"
+#include "afterglow/feedback.hpp"
+#include "api_wire.hpp"
 #include "licensing_events.hpp"
 
+#include <algorithm>
 #include <utility>
 
 namespace afterglow {
@@ -51,6 +53,7 @@ void describe(const Answer& a, Outcome& out) {
         break;
     case Answer::Kind::Unreachable:
         out.kind = Outcome::Kind::Unreachable;
+        out.code = a.errorCode; // why, when the server said (RATE_LIMITED, INVALID_API_KEY)
         break;
     case Answer::Kind::Waiting:
         out.kind = Outcome::Kind::Waiting;
@@ -76,73 +79,6 @@ std::int64_t Licensing::serverNow() const noexcept {
     return ports_.clock.nowUnixSeconds() - skew_;
 }
 
-bool Licensing::ensureClient() {
-    if (client_) {
-        return true;
-    }
-    if (!validConfig(config_)) {
-        return false;
-    }
-    const DeviceIdentity device = describeDevice();
-    if (device.deviceId.empty()) {
-        return false;
-    }
-    client_.emplace(config_, device.deviceId, ports_.transport, ports_.entropy);
-    return true;
-}
-
-DeviceIdentity Licensing::describeDevice() const {
-    if (identity_) {
-        return *identity_;
-    }
-    DeviceIdentity d = identify();
-    if (!d.deviceId.empty()) {
-        identity_ = d;
-    }
-    return d;
-}
-
-DeviceIdentity Licensing::identify() const {
-    DeviceIdentity d;
-    d.platform = std::string(ports_.fingerprint.platformName());
-    d.source = machineIdSource(d.platform);
-    d.spec = kFingerprintSpec;
-    // The ID is derived from the account: a build without a valid one has none, whatever the
-    // machine, and support must look at the build, not the computer.
-    if (!validConfig(config_)) {
-        d.problem = DeviceIdentity::Problem::BadConfig;
-        return d;
-    }
-    // The seller's own ID replaces the platform's; one that breaks the rules is the seller's
-    // bug to see, not a reason to quietly identify the computer another way.
-    if (const auto seller = ports_.fingerprint.sellerId()) {
-        d.basis = DeviceIdentity::Basis::Seller;
-        d.source = "the plugin's own machine ID";
-        auto id = sellerDeviceId(config_.accountId, d.platform, *seller);
-        d.problem = id ? DeviceIdentity::Problem::None : DeviceIdentity::Problem::Unusable;
-        d.deviceId = std::move(id).value_or(std::string());
-        return d;
-    }
-    const auto machine = ports_.fingerprint.machineId();
-    auto id = machine ? deviceId(config_.accountId, d.platform, *machine) : std::nullopt;
-    if (id) {
-        d.deviceId = std::move(*id);
-        return d;
-    }
-    d.problem = machine ? DeviceIdentity::Problem::Unusable : DeviceIdentity::Problem::NoMachineId;
-    // Only then, and only if the seller allows it: the computer's name.
-    if (const auto name = ports_.fingerprint.computerName()) {
-        if (auto byName = nameDeviceId(config_.accountId, d.platform, *name)) {
-            d.basis = DeviceIdentity::Basis::ComputerName;
-            d.source = "the computer's name";
-            d.platformProblem = d.problem;
-            d.problem = DeviceIdentity::Problem::None;
-            d.deviceId = std::move(*byName);
-        }
-    }
-    return d;
-}
-
 void Licensing::apply(const Event& event, Outcome& out) {
     const Transition t = afterglow::apply(snapshot_, event);
     snapshot_ = t.next;
@@ -158,6 +94,18 @@ void Licensing::apply(EventKind kind, std::int64_t nowMs, Outcome& out) {
     apply(e, out);
 }
 
+void Licensing::noteBuildRefusal(const std::string& code, Outcome& out) {
+    if (!wire::refusesBuild(code)) {
+        return;
+    }
+    // Said once, when it starts: the licence in hand runs on as offline, and its owner would
+    // otherwise first hear of it when the token ends.
+    if (serviceProblem_.empty() && !licenseId_.empty()) {
+        out.transition.showNotice = true;
+    }
+    serviceProblem_ = code;
+}
+
 bool Licensing::keepsOfflineFile(Op op, const Claims& fresh) const noexcept {
     return op == Op::Validate && detail::isValid(fresh) && claims_ && claims_->offline &&
            detail::isValid(*claims_) && claims_->sub == fresh.sub && claims_->exp > fresh.exp;
@@ -168,12 +116,16 @@ void Licensing::answer(Op op, const Answer& a, std::int64_t sentAt, std::int64_t
     const bool newSeat = op == Op::Activate || op == Op::Trial;
     if (a.kind != Answer::Kind::Token) {
         describe(a, out);
+        if (a.kind == Answer::Kind::Unreachable) {
+            noteBuildRefusal(a.errorCode, out);
+        }
         if (!newSeat) {
             ++failures_;
             lastFailureAt_ = serverNow();
         }
         return;
     }
+    serviceProblem_.clear(); // the server answers this build
     const bool valid = detail::isValid(a.claims);
     out.kind = valid ? Outcome::Kind::Ok : Outcome::Kind::Denied;
     out.code = a.claims.code;
@@ -223,6 +175,7 @@ void Licensing::answer(Op op, const Answer& a, std::int64_t sentAt, std::int64_t
     if (newSeat) {
         unsaved_ = !saved; // the seat is taken either way; tick() writes it later
         if (!saved) {
+            keepUnsaved();
             out.code = std::string(outcome::kNotSaved);
         }
     }
@@ -235,6 +188,13 @@ Outcome Licensing::activate(std::string_view serial, std::int64_t nowMs) {
     }
     Outcome out;
     out.transition.next = snapshot_;
+    if (characterCount(serial) > kMaxSerialCharacters) {
+        // The server reads no serial this long: it would refuse the request as a whole, with
+        // a code that says nothing of the serial. Said here as what it is, nothing sent.
+        out.kind = Outcome::Kind::Refused;
+        out.code = "SERIAL_MALFORMED";
+        return out;
+    }
     const auto sent = ports_.clock.nowUnixSeconds();
     answer(Op::Activate, client_->activate(serial, sent), sent, nowMs, out);
     return out;
@@ -260,6 +220,17 @@ Outcome Licensing::startTrial(std::string_view email, std::int64_t nowMs, bool n
     }
     Outcome out;
     out.transition.next = snapshot_;
+    // As the server reads it: the space a paste or a keyboard's suggestion adds is no typo.
+    constexpr std::string_view kSpace = " \t\r\n\v\f";
+    email.remove_prefix(std::min(email.find_first_not_of(kSpace), email.size()));
+    email = email.substr(0, email.find_last_not_of(kSpace) + 1);
+    if (!email.empty() && !looksLikeEmail(email)) {
+        // A typo the server would refuse too (EMAIL_INVALID): said at once, nothing sent. The
+        // server still decides about every address that is sent.
+        out.kind = Outcome::Kind::Refused;
+        out.code = "EMAIL_INVALID";
+        return out;
+    }
     const auto sent = ports_.clock.nowUnixSeconds();
     answer(Op::Trial, client_->startTrial(email, sent, news), sent, nowMs, out);
     return out;
@@ -296,14 +267,23 @@ Outcome Licensing::release(std::int64_t nowMs) {
     out.transition.next = snapshot_;
     const auto a = client_->release(licenseId_, credential_);
     describe(a, out);
-    if (a.kind == Answer::Kind::Done) {
+    // The server no longer knows this credential: the seller removed this computer, or it
+    // was activated again elsewhere. There is no seat of ours left to give back, which is
+    // what the customer asked for; taking one again says what became of the activation.
+    const bool notOurs =
+        a.kind == Answer::Kind::Refused && a.errorCode == "DEVICE_CREDENTIAL_INVALID";
+    if (notOurs) {
+        out.kind = Outcome::Kind::Ok;
+        out.code.clear();
+    }
+    if (a.kind == Answer::Kind::Done || notOurs) {
         // The token in hand still verifies until it expires, so it goes, here and in the file:
         // no format plays on it. An ordinary lease is free on the server now. A borrow is not:
         // the server counts it until its end, unless that is within its margin, and the file
         // keeps that end so every format can say so.
         released_ = true;
         failures_ = 0;
-        if (borrowedUntil_ - serverNow() > kBorrowMarginSeconds) {
+        if (!notOurs && borrowedUntil_ - serverNow() > kBorrowMarginSeconds) {
             out.seatFreesAtUnix = borrowedUntil_;
         } else {
             borrowedUntil_ = 0;

@@ -60,6 +60,46 @@ TEST_CASE("layout: every state fits every size, in every look", "[theme][screens
     }
 }
 
+// The sign-in's three buttons keep to their own room whatever their words' length: a longer
+// translation gives up the icons, then takes a second row.
+TEST_CASE("layout: the sign-in's buttons make room for longer words", "[screens]") {
+    using afterglow::juce_adapter::ActivationWindow;
+    using afterglow::juce_adapter::ScreenText;
+    bool oneRow = false;
+    bool twoRows = false;
+    juce::String more;
+    for (int extra = 0; extra <= 24; extra += 2, more << "nn") {
+        ScreenPreviewOptions o;
+        o.sizes = {{ActivationWindow::kMinWidth, ActivationWindow::kMinHeight}};
+        o.text = std::make_shared<const ScreenText>(
+            ScreenText::Overrides{{"button.copy_link", "Copy link" + more}});
+        forEachScreenState(Branding{}, o, [&](const juce::String& state, ActivationComponent& s) {
+            if (state != "sign-in") {
+                return;
+            }
+            INFO(extra << " more letters");
+            const auto wrong = afterglow::test::misfits(s);
+            for (const auto& w : wrong) {
+                UNSCOPED_INFO(w);
+            }
+            CHECK(wrong.empty());
+            int copyY = -1;
+            int cancelY = -1;
+            for (auto* b : visible<juce::TextButton>(s)) {
+                if (b->getButtonText().startsWith("Copy link")) {
+                    copyY = b->getY();
+                } else if (b->getButtonText() == "Cancel") {
+                    cancelY = b->getY();
+                }
+            }
+            REQUIRE(copyY >= 0);
+            (copyY == cancelY ? oneRow : twoRows) = true;
+        });
+    }
+    CHECK(oneRow);
+    CHECK(twoRows);
+}
+
 // The headline beside the logo: centred on it alone, or under the product line with the two
 // together as tall as the logo (the product line's top is the logo's).
 TEST_CASE("layout: the headline sits level with the logo", "[theme][screens]") {

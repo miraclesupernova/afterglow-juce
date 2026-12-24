@@ -30,7 +30,8 @@ class ActivationWindow final : public juce::DocumentWindow {
     ActivationWindow& operator=(const ActivationWindow&) = delete;
 
     /// Shows the window in front, centred the first time; again later, where it was left, at
-    /// the size it was left.
+    /// the size it was left. In Pro Tools, which floats plugin windows, it floats above the
+    /// plugin while Pro Tools is in front.
     void open();
     /// The close button hides the window; open() shows it again.
     void closeButtonPressed() override;
@@ -50,6 +51,7 @@ class ActivationWindow final : public juce::DocumentWindow {
 
     ActivationComponent* screens_; // owned by the window, as its content
     bool placed_ = false;
+    detail::FloatWithHost float_{*this};
 };
 
 } // namespace afterglow::juce_adapter

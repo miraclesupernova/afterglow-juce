@@ -69,6 +69,12 @@
     X(OutcomeBadConfig, "outcome.bad_config", "This build of the plugin is misconfigured (BAD_CONFIG). Please contact the seller.") \
     X(OutcomeUnreadable, "outcome.unreadable", "The saved licence couldn't be read. Activate again to replace it.") \
     X(OutcomeNoLicense, "outcome.no_license", "There is no licence on this computer to do that with.") \
+    X(OutcomeEmailInvalid, "outcome.email_invalid", "That email address doesn't look right. Correct it, or leave it empty.") \
+    X(OutcomeNotFloating, "outcome.not_floating", "This licence has no floating seats to take or give back.") \
+    X(OutcomeOfflineNotAllowed, "outcome.offline_not_allowed", "This licence doesn't allow activating a computer that is offline.") \
+    X(OutcomeRequestRefused, "outcome.request_refused", "The licence server didn't accept the request ({code}). Install the latest version of the plugin, or contact the seller.") \
+    X(OutcomeBuildRefused, "outcome.build_refused", "The licence server doesn't accept this copy of the plugin ({code}). Install the latest version, or contact the seller.") \
+    X(OutcomeServerTrouble, "outcome.server_trouble", "The licence server can't answer right now. Try again in a few minutes.") \
     X(OutcomeOther, "outcome.other", "Something went wrong ({code}). Please try again, or contact the seller.") \
     X(OutcomeNoCode, "outcome.no_code", "no code") \
     X(ResultBorrowedSeatHeldUntil, "result.borrowed_seat_held_until", "This computer holds a borrowed seat until {date_time}; the seller can free it sooner.") \
@@ -101,6 +107,7 @@
     X(DetailsLastChecked, "details.last_checked", "Last checked {date_time}.") \
     X(DetailsTrialEnds, "details.trial_ends", "Your trial ends on {date}.") \
     X(DetailsLicence, "details.licence", "Licence {id}") \
+    X(DetailsBuildRefused, "details.build_refused", "Your licence can't be checked: the licence server doesn't accept this copy of the plugin ({code}). Install the latest version, or contact the seller.") \
     X(UpdateAvailable, "update.available", "Version {version} is available.") \
     X(UpdateDownload, "update.download", "Download {version}") \
     X(UpdateFromSeller, "update.from_seller", "Version {version} is available from the seller.") \
@@ -189,5 +196,42 @@
     X(CalloutRevoked, "callout.revoked", "This licence was suspended or revoked and no longer works on this computer. If you think this is a mistake, copy the diagnostics and contact support.") \
     X(CalloutNoSeat, "callout.no_seat", "All the seats on this licence are in use on other computers. Remove it from one of them, or buy another seat.") \
     X(CalloutSeatGivenBack, "callout.seat_given_back", "This computer gave its seat back. Choose Take a seat to use it here again.") \
-    X(CalloutErrorCode, "callout.error_code", "Error {code}")
+    X(CalloutErrorCode, "callout.error_code", "Error {code}") \
+    X(CalloutBuildRefusedUntil, "callout.build_refused_until", "{product} can't check your licence: the licence server doesn't accept this copy of the plugin ({code}). It works until {date}. Install the latest version, or contact the seller.") \
+    X(CalloutBuildRefused, "callout.build_refused", "{product} couldn't check your licence: the licence server doesn't accept this copy of the plugin ({code}). Install the latest version, or contact the seller.") \
+    X(FeedbackWindowTitle, "feedback.window_title", "{product} feedback") \
+    X(FeedbackTitle, "feedback.title", "Send feedback") \
+    X(FeedbackNotSentTitle, "feedback.not_sent_title", "Not sent yet") \
+    X(FeedbackSentTitle, "feedback.sent_title", "Message sent") \
+    X(FeedbackKinds, "feedback.kinds", "What your message is about") \
+    X(FeedbackBug, "feedback.bug", "Something's wrong") \
+    X(FeedbackIdea, "feedback.idea", "I have an idea") \
+    X(FeedbackMessage, "feedback.message", "Your message") \
+    X(FeedbackBugHint, "feedback.bug_hint", "What happened, and what did you expect instead? If you can make it happen again, say how.") \
+    X(FeedbackIdeaHint, "feedback.idea_hint", "What would you like to be able to do, and when would it help you?") \
+    X(FeedbackLeft, "feedback.left", "Characters left: {count}") \
+    X(FeedbackOver, "feedback.over", "Too long. Characters over: {count}") \
+    X(FeedbackEmail, "feedback.email", "Your email (optional)") \
+    X(FeedbackEmailWhy, "feedback.email_why", "Only to answer you.") \
+    X(FeedbackSentWith, "feedback.sent_with", "Sent with your message:\n{details}") \
+    X(FeedbackSend, "feedback.send", "Send") \
+    X(FeedbackTryAgain, "feedback.try_again", "Try again") \
+    X(FeedbackSending, "feedback.sending", "Sending...") \
+    X(FeedbackRetrying, "feedback.retrying", "Retrying...") \
+    X(FeedbackKeepsSending, "feedback.keeps_sending", "You can close this: it goes on sending.") \
+    X(FeedbackUnreachable, "feedback.unreachable", "It didn't get through. Your message is still here: check the connection, then try again.") \
+    X(FeedbackTooMany, "feedback.too_many", "This can't be sent just now. Your message is still here: try again a little later.") \
+    X(FeedbackUnavailable, "feedback.unavailable", "Messages can't be sent from this plugin at the moment. Yours is still here.") \
+    X(FeedbackBadEmail, "feedback.bad_email", "That address doesn't look right. Correct it, or leave it empty.") \
+    X(FeedbackBadMessage, "feedback.bad_message", "Something in that message can't be sent. Try it as plain text.") \
+    X(FeedbackEmailInstead, "feedback.email_instead", "Write an email instead") \
+    X(FeedbackCopy, "feedback.copy", "Copy your message") \
+    X(FeedbackEmailCopied, "feedback.email_copied", "Your message is copied: paste it into an email to {email}.") \
+    X(FeedbackCopied, "feedback.copied", "Your message is copied.") \
+    X(FeedbackThanksBug, "feedback.thanks_bug", "Thank you for telling us") \
+    X(FeedbackThanksIdea, "feedback.thanks_idea", "Thank you for the idea") \
+    X(FeedbackThanks, "feedback.thanks", "It's with the people who make {product}.") \
+    X(FeedbackThanksReply, "feedback.thanks_reply", "It's with the people who make {product}. If they have a question, they'll write to {email}.") \
+    X(FeedbackDone, "feedback.done", "Done") \
+    X(FeedbackAnother, "feedback.another", "Write another")
 // clang-format on

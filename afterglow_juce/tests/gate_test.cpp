@@ -82,8 +82,9 @@ TEST_CASE("words: every state has a headline, every outcome code a sentence", "[
     o.code = "VALID";
     CHECK(afterglow::juce_adapter::outcomeMessage(o).isEmpty());
     o.kind = Outcome::Kind::Denied;
-    for (const char* code : {"NOT_FOUND", "TOO_MANY_ACTIVATIONS", "NO_SEATS_AVAILABLE",
-                             "TRIAL_USED", "EXPIRED", "SUSPENDED", "REVOKED", "NOT_ACTIVATED"}) {
+    for (const char* code :
+         {"NOT_FOUND", "SERIAL_MALFORMED", "TOO_MANY_ACTIVATIONS", "NO_SEATS_AVAILABLE",
+          "TRIAL_USED", "EXPIRED", "SUSPENDED", "REVOKED", "NOT_ACTIVATED"}) {
         o.code = code;
         CHECK_FALSE(afterglow::juce_adapter::outcomeMessage(o).contains("Something went wrong"));
     }
@@ -91,6 +92,12 @@ TEST_CASE("words: every state has a headline, every outcome code a sentence", "[
     CHECK(afterglow::juce_adapter::outcomeMessage(o).contains("SOMETHING_NEW"));
     o.kind = Outcome::Kind::Unreachable;
     CHECK(afterglow::juce_adapter::outcomeMessage(o).contains("reach"));
+    o.code.clear(); // nothing came back
+    CHECK(afterglow::juce_adapter::outcomeMessage(o) ==
+          "Couldn't reach the licence server. Check your connection and try again.");
+    o.code = "RATE_LIMITED"; // the server answered: the connection is fine
+    CHECK(afterglow::juce_adapter::outcomeMessage(o) ==
+          "Too many attempts. Wait a minute, then try again.");
 }
 
 TEST_CASE("words: an action's success says what it did; a seat given back says so", "[words]") {

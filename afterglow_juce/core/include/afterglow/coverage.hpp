@@ -12,6 +12,7 @@
 
 #include <cstdint>
 #include <optional>
+#include <string>
 #include <string_view>
 
 namespace afterglow {
@@ -26,11 +27,18 @@ bool hasEntitlement(const Claims& claims, std::string_view code) noexcept;
 /// 5 to 64 characters. Nothing for anything else.
 std::optional<std::int64_t> versionMajor(std::string_view version) noexcept;
 
+/// A build's version with the minor and patch it may leave out written as zeros: "2" is
+/// "2.0.0", "1.2" is "1.2.0", "1.2-beta.1" is "1.2.0-beta.1". Build systems and hosts accept
+/// such versions; the server's release versions always have all three numbers, and an update
+/// check must ask with one. Anything else comes back as it is.
+std::string wholeVersion(std::string_view version);
+
 /// Whether the licence covers the build with this version and release date (Unix seconds, the
 /// date compiled into the build), as the server's coverage rule decides: false when the licence
 /// has a maxMajor and the version's major is above it, or has an updatesUntil and the build was
-/// released after it (released at that very second is covered); true when it has neither. A
-/// version versionMajor() refuses is not covered when the licence has a maxMajor. It says
+/// released after it (released at that very second is covered); true when it has neither. The
+/// version is read as wholeVersion() writes it ("3.1" is "3.1.0"); one versionMajor() then
+/// refuses is not covered when the licence has a maxMajor. It says
 /// nothing about whether the licence is valid: ask the licence state for that.
 bool coversBuild(const Claims& claims, std::string_view version,
                  std::int64_t releaseDateUnix) noexcept;

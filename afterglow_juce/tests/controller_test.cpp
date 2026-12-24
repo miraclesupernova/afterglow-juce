@@ -205,9 +205,9 @@ TEST_CASE("controller: shutdown does not wait out a request that never answers",
     CHECK(juce::Time::getMillisecondCounter() - t0 < 2'000);
 }
 
-// The plugin's own check (Licensing::tick) doesn't make the View busy, so the demo's test hooks
-// also wait on ticking() before they say "settled": on Windows a refused connection takes two
-// seconds, and the hooks read Licensed while an offline check was still on its way to
+// The plugin's own check (Licensing::tick) doesn't make the View busy, so code that waits for
+// the licence to settle also waits on ticking(): on Windows a refused connection takes two
+// seconds, and a script once read Licensed while an offline check was still on its way to
 // GracePeriod.
 TEST_CASE("controller: ticking() holds while its own check waits on the server", "[controller]") {
     Hanging hanging; // declared first: it outlives the controller, which may be waiting on it

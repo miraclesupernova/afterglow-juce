@@ -10,6 +10,7 @@
 namespace afterglow {
 namespace {
 
+using wire::failure;
 using wire::kMaxAnswerBytes;
 using wire::member;
 using wire::pageShaped;
@@ -83,12 +84,9 @@ GrantAnswer ApiClient::startDeviceGrant() {
     const HttpResponse response = post("/v1/client/device_grants", withDevice({}, config_.device));
     GrantAnswer out;
     out.status = response.status;
-    if (transient(response.status)) {
-        return out;
-    }
-    if (response.status >= 400) {
-        const Answer a = refused(response);
-        out.kind = Answer::Kind::Refused;
+    if (transient(response.status) || response.status >= 400) {
+        const Answer a = failure(response);
+        out.kind = a.kind; // Refused, or Unreachable with the code that says why
         out.errorCode = a.errorCode;
         return out;
     }
@@ -117,11 +115,8 @@ Answer ApiClient::pollDeviceGrant(std::string_view deviceCode, std::int64_t nowU
     const HttpResponse response =
         post("/v1/client/device_grants/poll",
              member("device_code", deviceCode) + "," + member("nonce", *nonce));
-    if (transient(response.status)) {
-        return unreachable(response.status);
-    }
-    if (response.status >= 400) {
-        return refused(response);
+    if (transient(response.status) || response.status >= 400) {
+        return failure(response);
     }
     const auto doc =
         response.body.size() <= kMaxAnswerBytes ? detail::parseJson(response.body) : std::nullopt;
@@ -145,7 +140,11 @@ Answer ApiClient::pollDeviceGrant(std::string_view deviceCode, std::int64_t nowU
         return a;
     }
     // Approved: the activation, trusted only through its token, as activate() reads it.
-    return tokenAnswer(response, &*doc, {}, *nonce, nowUnix);
+    Answer a = tokenAnswer(response, &*doc, {}, *nonce, nowUnix);
+    if (a.kind == Answer::Kind::Unreachable && doc->stringMember("token")) {
+        a.errorCode = std::string(wire::kTokenNotTrusted);
+    }
+    return a;
 }
 
 bool ApiClient::cancelDeviceGrant(std::string_view deviceCode) {

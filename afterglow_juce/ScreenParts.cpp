@@ -25,6 +25,9 @@ const SkinLookAndFeel& skinOf(const juce::Component& c) {
         if (const auto* holder = dynamic_cast<const ActivationComponent*>(p)) {
             return holder->skin();
         }
+        if (const auto* form = dynamic_cast<const FeedbackComponent*>(p)) {
+            return form->skin();
+        }
     }
     if (const auto* own = dynamic_cast<const SkinLookAndFeel*>(&c.getLookAndFeel())) {
         return *own;
@@ -194,6 +197,34 @@ void ScreenLabel::paint(juce::Graphics& g) {
     const juce::Font base = roleFont(*this, role_);
     const float half = (static_cast<float>(pitch) - base.getHeight()) / 2.0F;
     layout.draw(g, area.translated(0.0F, half));
+}
+
+void HintedEditor::setHint(const juce::String& hint) {
+    if (hint != hint_) {
+        hint_ = hint;
+        setDescription(hint); // for a screen reader, which can't see it drawn
+        repaint();
+    }
+}
+
+void HintedEditor::paintOverChildren(juce::Graphics& g) {
+    juce::TextEditor::paintOverChildren(g);
+    if (hint_.isEmpty() || !isEmpty()) {
+        return;
+    }
+    const auto area = getLocalBounds().withTrimmedLeft(getLeftIndent());
+    const juce::Font font = getFont();
+    g.setColour(themeOf(*this).placeholder);
+    if (!isMultiLine()) {
+        g.setFont(font);
+        g.drawText(hint_, area, juce::Justification::centredLeft, true);
+        return;
+    }
+    juce::AttributedString words;
+    words.setWordWrap(juce::AttributedString::byWord);
+    words.setLineSpacing(getLineSpacing() * font.getHeight() - font.getHeight());
+    words.append(hint_, font, themeOf(*this).placeholder);
+    words.draw(g, area.withTrimmedRight(getLeftIndent()).withTrimmedTop(getTopIndent()).toFloat());
 }
 
 } // namespace afterglow::juce_adapter::detail

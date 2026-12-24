@@ -14,7 +14,9 @@
 #include <algorithm>
 #include <chrono>
 #include <condition_variable>
+#include <limits>
 #include <mutex>
+#include <system_error>
 #include <thread>
 
 // Host and plugin format come from here; every plugin build has the module (tests may not).
@@ -35,12 +37,14 @@ using namespace detail;
 #include "LicenseController.cpp"
 #include "LicenseControllerUpdates.cpp"
 #include "View.cpp"
+#include "FeedbackOutbox.cpp"
 #include "ScreenText.cpp"
 #include "ThemeDerive.cpp"
 #include "Branding.cpp"
 #include "BrandingContrast.cpp"
 #include "Logo.cpp"
 #include "Messages.cpp"
+#include "OutcomeMessages.cpp"
 #include "Diagnostics.cpp"
 #include "Icons.cpp"
 #include "SkinFonts.cpp"
@@ -48,6 +52,10 @@ using namespace detail;
 #include "PoweredByLink.cpp"
 #include "ScreenParts.cpp"
 #include "SegmentedControl.cpp"
+#include "ScreenChrome.cpp"
+#include "HostFacts.cpp"
+#include "FloatWithHost.cpp"
+#include "HostTyping.cpp"
 #include "UpdateRow.cpp"
 #include "ConfirmSheet.cpp"
 #include "ScreenModel.cpp"
@@ -60,5 +68,9 @@ using namespace detail;
 #include "ActivationKeys.cpp"
 #include "ActivationFiles.cpp"
 #include "ActivationWindow.cpp"
+#include "FeedbackComponent.cpp"
+#include "FeedbackKeys.cpp"
+#include "FeedbackLook.cpp"
+#include "FeedbackWindow.cpp"
 #include "ScreenPreview.cpp"
 // clang-format on

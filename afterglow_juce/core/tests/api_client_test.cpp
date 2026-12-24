@@ -227,16 +227,49 @@ TEST_CASE("client: statuses map to Refused or Unreachable", "[client]") {
     CHECK(a.kind == Answer::Kind::Refused);
     CHECK(a.errorCode == "DEVICE_CREDENTIAL_INVALID");
     CHECK(a.status == 401);
-    t.response = {404, "<html>not json</html>"};
-    a = c.validate("lic_1", "", kNow);
-    CHECK(a.kind == Answer::Kind::Refused);
-    CHECK(a.errorCode.empty());
+    // The API gives every error a code. A 4xx without one is a proxy's or a firewall's page:
+    // no answer about the licence, whatever its status.
+    for (const int status : {400, 403, 404, 407}) {
+        INFO(status);
+        t.response = {status, "<html>Blocked</html>"};
+        a = c.validate("lic_1", "", kNow);
+        CHECK(a.kind == Answer::Kind::Unreachable);
+        CHECK(a.errorCode.empty());
+        CHECK(c.activate("SERIAL-1", kNow).kind == Answer::Kind::Unreachable);
+    }
     for (const int status : {0, 99, 408, 429, 500, 502, 503}) {
         t.response = {status, R"({"error":{"code":"RATE_LIMITED"}})"};
         INFO(status);
         CHECK(c.validate("lic_1", "", kNow).kind == Answer::Kind::Unreachable);
         CHECK(c.release("lic_1", "agdc_x").kind == Answer::Kind::Unreachable);
     }
+    // Unreachable keeps why, when the server said: a 429 is a rate limit whoever sent it.
+    t.response = {429, "<html>slow down</html>"};
+    a = c.validate("lic_1", "", kNow);
+    CHECK(a.kind == Answer::Kind::Unreachable);
+    CHECK(a.errorCode == "RATE_LIMITED");
+    CHECK(a.status == 429);
+    t.response = {503, R"({"error":{"type":"api_error","code":"UNAVAILABLE"}})"};
+    CHECK(c.activate("SERIAL-1", kNow).errorCode == "UNAVAILABLE");
+    t.response = {0, {}};
+    CHECK(c.validate("lic_1", "", kNow).errorCode.empty());
+    // The server refusing the build's key says nothing about the licence either.
+    for (const auto& [status, code] : {std::pair{401, "INVALID_API_KEY"},
+                                       {403, "API_KEY_KIND_NOT_ALLOWED"},
+                                       {401, "MISSING_CREDENTIALS"}}) {
+        INFO(code);
+        t.response = {status, std::string(R"({"error":{"type":"auth","code":")") + code + "\"}}"};
+        a = c.validate("lic_1", "", kNow);
+        CHECK(a.kind == Answer::Kind::Unreachable);
+        CHECK(a.errorCode == code);
+        CHECK(c.activate("SERIAL-1", kNow).kind == Answer::Kind::Unreachable);
+        CHECK(c.startDeviceGrant().kind == Answer::Kind::Unreachable);
+    }
+    // A code is capitals, digits and underscores: anything else in its place is dropped.
+    t.response = {409, R"({"error":{"code":"Not a code <b>"}})"};
+    a = c.deactivate("lic_1", "agdc_x");
+    CHECK(a.kind == Answer::Kind::Unreachable); // and with no code, it is no answer of the API's
+    CHECK(a.errorCode.empty());
     t.response = {204, {}};
     CHECK(c.release("lic_1", "agdc_x").kind == Answer::Kind::Done);
     CHECK(c.deactivate("lic_1", "agdc_x").kind == Answer::Kind::Done);

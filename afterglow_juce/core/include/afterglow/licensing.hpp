@@ -53,6 +53,8 @@ namespace afterglow {
 
 /// How long a writer waits for the licence file's lock.
 constexpr int kLockTimeoutMs = 2'000;
+/// The longest serial the server reads, in characters (code points).
+constexpr std::size_t kMaxSerialCharacters = 128;
 
 /// Outcome codes of the SDK's own, beside the API's result and error codes.
 namespace outcome {
@@ -114,7 +116,9 @@ struct Outcome {
         Refused,     ///< The server refused the request (4xx, or a seat its policy doesn't
                      ///< give: BORROWING_NOT_ALLOWED, LICENSE_NOT_FLOATING); code says which.
                      ///< The licence in hand stays as it is.
-        Unreachable, ///< No usable answer; try again later.
+        Unreachable, ///< No usable answer; try again later. code says why when the server did
+                     ///< ("RATE_LIMITED": too many calls, wait a minute; "INVALID_API_KEY":
+                     ///< it refuses this build's key), else it is empty.
         Failed,      ///< A local failure; code is one of outcome::.
         Idle,        ///< Nothing was due.
         Waiting,     ///< Activation by account: not approved yet (code says which wait).
@@ -167,6 +171,8 @@ class Licensing {
     /// node-locked licence or a trial, renews a floating lease.
     Outcome check(std::int64_t nowMs);
     /// Takes a seat with a serial, replacing the licence in hand on success.
+    /// A serial longer than kMaxSerialCharacters is refused here with "SERIAL_MALFORMED", the
+    /// server's code for a serial it can't read, and nothing is sent.
     Outcome activate(std::string_view serial, std::int64_t nowMs);
     /// Takes a seat with the licence file an earlier version left on this computer,
     /// as activate() does with a serial: the seller's server says whether it is theirs. Failed
@@ -175,6 +181,9 @@ class Licensing {
     Outcome migrate(std::string_view license, std::int64_t nowMs);
     /// Starts or resumes this device's trial. email may be empty. news: the user agreed to get
     /// the seller's news at that address (an unticked box they ticked); ignored without an email.
+    /// Spaces around the email are ignored, as the server does.
+    /// An email that could not be an address (no "@", no domain) is refused here with
+    /// "EMAIL_INVALID", the server's own code for one, and nothing is sent.
     Outcome startTrial(std::string_view email, std::int64_t nowMs, bool news = false);
     /// Takes a floating seat now (after release(), or when the customer asks to retry).
     Outcome lease(std::int64_t nowMs);
@@ -232,8 +241,9 @@ class Licensing {
     /// the ID requests carry and the one diagnostics show are then always the same, and the
     /// seller's resolver isn't asked again.
     DeviceIdentity describeDevice() const;
-    /// The seat in hand isn't in the licence file yet (its lock was busy): a later tick()
-    /// writes it.
+    /// The seat in hand isn't in the licence file yet (its lock was busy, or the write
+    /// failed): a later tick() writes it, over a file that still holds what it held then. A
+    /// file another format has written since wins instead.
     bool unsaved() const noexcept { return unsaved_; }
     /// The verified token in hand: what the UI shows (trial end, entitlements, coverage).
     const std::optional<Claims>& claims() const noexcept { return claims_; }
@@ -247,6 +257,14 @@ class Licensing {
     bool clockBehind() const noexcept {
         return clockBehind_ && snapshot_.state == LicenseState::Expired;
     }
+    /// The code with which the server last refused this build itself, not the licence: its
+    /// publishable key was revoked, or is not the server's ("INVALID_API_KEY",
+    /// "API_KEY_KIND_NOT_ALLOWED", "MISSING_CREDENTIALS"). Such an answer is Unreachable: the
+    /// licence in hand goes on as it does offline, to the end of its token, and cannot be
+    /// checked again until the customer installs a build with a working key. The first one,
+    /// with a licence in hand, asks for a notice (Transition::showNotice). Empty otherwise,
+    /// and again once the server answers about the licence.
+    const std::string& serviceProblem() const noexcept { return serviceProblem_; }
     /// The floating seat in hand is borrowed and its borrow has not ended: it is
     /// held offline, so closing the host must not give it back.
     bool borrowed() const noexcept;
@@ -275,6 +293,9 @@ class Licensing {
     /// A VALID validation of a licence held by an offline file that ends later than the answer:
     /// the file's token stays in hand (see the file comment).
     bool keepsOfflineFile(Op op, const Claims& fresh) const noexcept;
+    /// Keeps the server's refusal of this build (serviceProblem()), and asks for a notice at
+    /// the first one about a licence in hand.
+    void noteBuildRefusal(const std::string& code, Outcome& out);
     void scheduledCall(std::int64_t nowMs, Outcome& out);
     void call(bool validate, std::int64_t nowMs, Outcome& out);
     void checkTime(std::int64_t nowMs, Outcome& out);
@@ -284,6 +305,11 @@ class Licensing {
     /// measured the clock (clock_guard.hpp).
     void foldStamp();
     bool persist(bool newSeat);
+    /// The new seat in hand did not reach the file: remembers what the file holds now, so a
+    /// later tick can tell that older file from one another format writes after.
+    void keepUnsaved();
+    /// Whether the file's bytes are still those the unsaved seat failed to replace.
+    bool stillStale(const std::string& bytes);
     void sync(std::int64_t nowMs, Outcome& out);
     void adopt(const LicenseCache& file);
     /// What a token read back from the file must be about.
@@ -320,7 +346,12 @@ class Licensing {
     bool clockBehind_ = false;   ///< The clock guard expired the licence (see clockBehind()).
     std::string pendingRequest_; ///< The last device request's nonce.
     std::optional<PendingGrant> grant_; ///< Activation by account in progress.
-    bool unsaved_ = false; ///< The seat in hand never reached the file (the lock was busy).
+    bool unsaved_ = false;       ///< The seat in hand never reached the file (the lock was busy).
+    std::string serviceProblem_; ///< See serviceProblem().
+    /// With unsaved_: the file's bytes when the write failed (empty: no file), and whether
+    /// they could be read then.
+    std::string staleFile_;
+    bool staleKnown_ = false;
     std::int64_t highWater_ = 0;
     std::int64_t savedHighWater_ = 0; ///< The mark last written to the licence file.
     ClockPace pace_;                  ///< The wall clock against the monotonic one.

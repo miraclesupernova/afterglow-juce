@@ -22,9 +22,9 @@ constexpr std::int64_t kStart = 1'795'780'800;
 class Format {
   public:
     Format(FakeApi& api, Clock& clock, std::shared_ptr<SharedFile> file, FakeLock& lock,
-           const std::string& machineId)
+           const std::string& machineId, const std::string& pluginVersion = {})
         : storage_(std::move(file)), fingerprint_(machineId),
-          licensing_(api.config(),
+          licensing_(configFor(api, pluginVersion),
                      LicensingPorts{api, storage_, lock, clock, fingerprint_, entropy}) {}
     Licensing* operator->() { return &licensing_; }
     Licensing& operator*() { return licensing_; }
@@ -33,6 +33,11 @@ class Format {
     CountingEntropy entropy;
 
   private:
+    static ApiConfig configFor(const FakeApi& api, const std::string& pluginVersion) {
+        ApiConfig c = api.config();
+        c.device.pluginVersion = pluginVersion;
+        return c;
+    }
     MemoryStorage storage_;
     FakeFingerprint fingerprint_;
     Licensing licensing_;
@@ -44,12 +49,13 @@ struct Machine {
         : api(server), clock(now), machineId(std::move(id)) {}
     /// A new plugin format (binary) on this machine.
     std::unique_ptr<Format> format() {
-        return std::make_unique<Format>(api, clock, file, lock, machineId);
+        return std::make_unique<Format>(api, clock, file, lock, machineId, pluginVersion);
     }
 
     FakeApi& api;
     FakeClock clock;
     std::string machineId;
+    std::string pluginVersion; ///< What the build calls itself; none by default.
     std::shared_ptr<SharedFile> file = std::make_shared<SharedFile>();
     FakeLock lock;
 };

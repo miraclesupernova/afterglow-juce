@@ -136,3 +136,67 @@ TEST_CASE("formats: an unsaved seat gives way to another format's file", "[forma
     CHECK(t.vst3->state() == S::Unlicensed);
     CHECK_FALSE(t.m.file->blob); // not written back
 }
+
+// The customer activates another licence where one is already saved, and the write fails (a
+// full disk, a folder gone read-only): the new seat is the one in use, and reaches the file
+// when it can.
+TEST_CASE("formats: a new seat that can't be saved isn't dropped for the older file", "[formats]") {
+    TwoFormats t;
+    t.w.api.addLicense("SERIAL-2");
+    t.activateBoth();
+    const std::string older = (*t.au)->licenseId();
+    const std::string before = *t.m.file->blob;
+    t.m.file->failWrites = true;
+    const Outcome out = (*t.vst3)->activate("SERIAL-2", t.w.ms);
+    REQUIRE(out.kind == Outcome::Kind::Ok);
+    REQUIRE(out.code == afterglow::outcome::kNotSaved);
+    const std::string newer = (*t.vst3)->licenseId();
+    REQUIRE(newer != older);
+    for (int i = 0; i < 3; ++i) { // the file still holds the older licence: ours stays
+        t.w.pass(60);
+        (*t.vst3)->tick(t.w.ms);
+        CHECK((*t.vst3)->licenseId() == newer);
+        CHECK(t.vst3->state() == S::Licensed);
+        CHECK((*t.vst3)->unsaved());
+    }
+    CHECK(*t.m.file->blob == before);
+    t.m.file->failWrites = false; // the disk has room again
+    t.w.pass(60);
+    (*t.vst3)->tick(t.w.ms);
+    CHECK_FALSE((*t.vst3)->unsaved());
+    CHECK(decodeLicenseCache(*t.m.file->blob)->licenseId == newer);
+    (*t.au)->tick(t.w.ms); // and the other format follows it
+    CHECK((*t.au)->licenseId() == newer);
+}
+
+TEST_CASE("formats: an unsaved seat still gives way to a file written after it", "[formats]") {
+    TwoFormats t;
+    t.w.api.addLicense("SERIAL-2");
+    t.activateBoth();
+    t.m.file->failWrites = true;
+    REQUIRE((*t.vst3)->activate("SERIAL-2", t.w.ms).code == afterglow::outcome::kNotSaved);
+    t.m.file->failWrites = false;
+    // The other format activates again after it: a newer file than the unsaved seat.
+    REQUIRE((*t.au)->activate("SERIAL-1", t.w.ms).kind == Outcome::Kind::Ok);
+    (*t.vst3)->tick(t.w.ms);
+    CHECK((*t.vst3)->licenseId() == (*t.au)->licenseId());
+    CHECK_FALSE((*t.vst3)->unsaved());
+    CHECK(decodeLicenseCache(*t.m.file->blob)->licenseId == (*t.au)->licenseId());
+}
+
+TEST_CASE("formats: an unsaved seat whose file couldn't be read then is kept", "[formats]") {
+    TwoFormats t;
+    t.w.api.addLicense("SERIAL-2");
+    t.activateBoth();
+    t.m.file->failWrites = true;
+    t.m.file->failReads = true; // the folder is gone altogether
+    REQUIRE((*t.vst3)->activate("SERIAL-2", t.w.ms).code == afterglow::outcome::kNotSaved);
+    const std::string newer = (*t.vst3)->licenseId();
+    (*t.vst3)->tick(t.w.ms);
+    CHECK((*t.vst3)->licenseId() == newer);
+    t.m.file->failWrites = false;
+    t.m.file->failReads = false;
+    (*t.vst3)->tick(t.w.ms);
+    CHECK((*t.vst3)->licenseId() == newer);
+    CHECK(decodeLicenseCache(*t.m.file->blob)->licenseId == newer);
+}

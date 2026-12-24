@@ -8,6 +8,7 @@ constexpr const char* kRoleProperty = "afterglowButtonRole";
 constexpr const char* kIconProperty = "afterglowButtonIcon";
 constexpr const char* kSmallProperty = "afterglowButtonSmall";
 constexpr const char* kBusyProperty = "afterglowButtonBusy";
+constexpr const char* kTurnProperty = "afterglowSpinnerTurn"; // thousandths of a turn
 constexpr const char* kErrorProperty = "afterglowFieldError";
 
 int intProperty(const juce::Component& c, const char* name, int otherwise) {
@@ -71,6 +72,9 @@ void setButtonBusy(juce::Button& button, bool busy) {
 bool buttonBusy(const juce::Button& button) {
     return intProperty(button, kBusyProperty, 0) != 0;
 }
+void setSpinnerTurn(juce::Button& button, float turn) {
+    setProperty(button, kTurnProperty, juce::roundToInt(turn * 1000.0F));
+}
 void setFieldError(juce::TextEditor& field, bool error) {
     setProperty(field, kErrorProperty, error ? 1 : 0);
 }
@@ -108,6 +112,7 @@ void SkinLookAndFeel::setColours() {
     setColour(juce::TextEditor::highlightColourId, t.accentText.withAlpha(0.35F));
     setColour(juce::TextEditor::highlightedTextColourId, t.text);
     setColour(juce::CaretComponent::caretColourId, t.text);
+    setColour(juce::ScrollBar::thumbColourId, t.border);
     setColour(juce::ToggleButton::textColourId, t.text);
     setColour(juce::ToggleButton::tickColourId, t.accentEdge);
     setColour(juce::ToggleButton::tickDisabledColourId, t.border);
@@ -216,9 +221,11 @@ void SkinLookAndFeel::drawButtonText(juce::Graphics& g, juce::TextButton& button
         const auto box =
             juce::Rectangle<float>(x, area.getCentreY() - iconSize / 2.0F, iconSize, iconSize);
         if (busy) {
-            const auto turn = static_cast<float>(juce::Time::getMillisecondCounter() %
-                                                 static_cast<juce::uint32>(kSpinnerTurnMs)) /
-                              static_cast<float>(kSpinnerTurnMs);
+            const int stepped = intProperty(button, kTurnProperty, -1);
+            const auto clock = static_cast<float>(juce::Time::getMillisecondCounter() %
+                                                  static_cast<juce::uint32>(kSpinnerTurnMs)) /
+                               static_cast<float>(kSpinnerTurnMs);
+            const float turn = stepped >= 0 ? static_cast<float>(stepped) / 1000.0F : clock;
             drawSpinner(g, box, colour.withMultipliedAlpha(alpha),
                         prefersReducedMotion() ? 0.0F : turn * juce::MathConstants<float>::twoPi);
         } else {
@@ -236,9 +243,12 @@ void SkinLookAndFeel::drawButtonText(juce::Graphics& g, juce::TextButton& button
 void SkinLookAndFeel::drawLink(juce::Graphics& g, juce::TextButton& button, bool lit) {
     const auto font = buttonFont(button);
     const auto area = button.getLocalBounds().toFloat();
-    const juce::Colour colour =
-        (lit ? theme_.accentText.interpolatedWith(theme_.text, 0.3F) : theme_.accentText)
-            .withMultipliedAlpha(button.isEnabled() ? 1.0F : 0.45F);
+    // A colour the window gave this one: accentText reads on the window, not on every box in it.
+    const juce::Colour rest = button.isColourSpecified(juce::TextButton::textColourOffId)
+                                  ? button.findColour(juce::TextButton::textColourOffId)
+                                  : theme_.accentText;
+    const juce::Colour colour = (lit ? rest.interpolatedWith(theme_.text, 0.3F) : rest)
+                                    .withMultipliedAlpha(button.isEnabled() ? 1.0F : 0.45F);
     g.setFont(font);
     g.setColour(colour);
     g.drawText(button.getButtonText(), area, juce::Justification::centredLeft, true);

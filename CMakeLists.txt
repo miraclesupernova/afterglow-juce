@@ -5,7 +5,7 @@
 # and the platform adapters as libraries (no JUCE), their tests, and with AFTERGLOW_BUILD_JUCE,
 # JUCE, the module's tests and the demo plugin.
 cmake_minimum_required(VERSION 3.24)
-project(afterglow_sdk VERSION 0.10.3 LANGUAGES C CXX)
+project(afterglow_sdk VERSION 0.11.0 LANGUAGES C CXX)
 
 # afterglow_juce_licence_logo(): the licence window's logo from a file, for a plugin's build.
 include(${CMAKE_CURRENT_SOURCE_DIR}/afterglow_juce/cmake/AfterglowLicenceLogo.cmake)
@@ -19,6 +19,7 @@ endif()
 option(AFTERGLOW_BUILD_TESTS "Build the SDK's tests" ON)
 option(AFTERGLOW_BUILD_JUCE "Fetch JUCE; build the afterglow_juce tests and the demo plugin" OFF)
 option(AFTERGLOW_WARNINGS_AS_ERRORS "Treat warnings as errors in SDK code" ON)
+option(AFTERGLOW_SANITIZE "Build everything here with AddressSanitizer and UndefinedBehaviorSanitizer (tests only)" OFF)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -38,6 +39,18 @@ else()
     target_compile_options(afterglow_sdk_warnings INTERFACE -Wall -Wextra -Wpedantic -Wconversion -Wshadow
                            -Wfloat-equal -Woverloaded-virtual
                            $<$<BOOL:${AFTERGLOW_WARNINGS_AS_ERRORS}>:-Werror>)
+endif()
+
+# The sanitizers, for the tests: a read past a buffer or an overflow in a parser stops the test
+# that caused it. Never for a build that ships.
+if(AFTERGLOW_SANITIZE)
+    if(MSVC)
+        add_compile_options(/fsanitize=address)
+    else()
+        add_compile_options(-fsanitize=address,undefined -fno-sanitize-recover=all
+                            -fno-omit-frame-pointer)
+        add_link_options(-fsanitize=address,undefined)
+    endif()
 endif()
 
 add_subdirectory(afterglow_juce/third_party/monocypher)

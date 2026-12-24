@@ -6,6 +6,13 @@
 /// Every instance and format of the plugin calls it, so it must return the same values each
 /// time; a build without it fails to link, not quietly at a customer's.
 ///
+/// Threads: the SDK calls it on two, never on the audio thread. The licence worker calls it
+/// when licensing starts, once for each instance; the message thread calls it when the
+/// feedback form is shown and for each message sent (FeedbackOutbox). Those calls can come at
+/// the same moment, and so can two instances' workers. So it must be safe to call from several
+/// threads at once: build the configuration from constants, read nothing another thread
+/// writes, and wait for nothing (no lock the message thread may hold, no file, no network).
+///
 ///     afterglow::juce_adapter::PluginConfig afterglow::juce_adapter::pluginConfig() {
 ///         afterglow::juce_adapter::PluginConfig c;
 ///         c.api.accountId = "acc_...";
@@ -61,7 +68,10 @@ class LegacyLicense {
 /// A plugin build's licensing configuration.
 struct PluginConfig {
     ApiConfig api; ///< Checked by validConfig(); a build that fails it reports BAD_CONFIG.
-    /// The API's base URL, without a trailing slash.
+    /// The API's base URL, without a trailing slash. HTTPS only: with any other base the build
+    /// reports BAD_CONFIG and sends nothing, so a key or a serial never travels in the clear
+    /// (plain HTTP to this computer itself, such as "http://127.0.0.1:8080", is allowed for a
+    /// server under test).
     juce::String apiBase{kProductionApiBase.data(), kProductionApiBase.size()};
     /// Send this computer's name, OS, host, plugin format and version on activation and
     /// validation, so the customer and the merchant recognise it in the portal and
@@ -91,10 +101,10 @@ struct PluginConfig {
     /// or on the audio or message thread. Return LegacyLicense::none() when there is nothing,
     /// as the default does. An exception counts as none.
     std::function<LegacyLicense()> findLicenseToMigrate;
-    /// Gets a line for each server call and each change of licence state, on the message
-    /// thread, for the plugin's own log: the reason behind the screen's words (the code, the
-    /// HTTP status, the request ID, how long it took). Nothing secret or personal. If it throws,
-    /// it isn't called again until the plugin is loaded again.
+    /// Gets a line for each licensing call to the server and each change of licence state, on the
+    /// message thread, for the plugin's own log: the reason behind the screen's words (the code,
+    /// the HTTP status, the request ID, how long it took). Nothing secret or personal. If it
+    /// throws, it isn't called again until the plugin is loaded again.
     std::function<void(const juce::String&)> onDiagnostic;
     /// The plugin's own machine ID, to identify computers by instead of the platform's: one
     /// your earlier licensing used, for example, so a computer stays the same device. Called
@@ -115,6 +125,10 @@ struct PluginConfig {
     /// the platform's ID works. A name is easy to guess, so anyone with the account ID can test
     /// names against such an ID: leave this off if sendDeviceDetails is off for privacy.
     bool allowNameFallback = false;
+    /// Where customers write to you for help. The feedback form offers it when a message can't
+    /// be sent (feedback is off for your account, or the computer is offline). Empty, or not an
+    /// email address: the form offers to copy the message instead.
+    juce::String supportEmail;
 };
 
 /// The timeouts a build's transport uses: PluginConfig's, clamped. A zero or negative value
@@ -129,13 +143,18 @@ TransportTimeouts transportTimeouts(const PluginConfig& config) noexcept;
 /// space in it (one its owner typed) is kept whole.
 std::string shortComputerName(const std::string& hostName);
 
+/// thisComputer() without its name, which can be personal: the OS, the host, the plugin format
+/// and the build's version. What feedback says about where it came from.
+DeviceDetails thisBuild();
+
 /// This computer as its owner and JUCE see it: its name (on a Mac, the one set in Sharing;
 /// elsewhere the host name without its domain) and OS; the host and the plugin format where the
 /// plugin build has juce_audio_processors (every plugin does); the build's version. Fields
 /// JUCE cannot tell are empty.
 DeviceDetails thisComputer();
 
-/// Defined by the plugin. See the file comment.
+/// Defined by the plugin. Called on the licence worker and on the message thread, possibly at
+/// once: see the file comment.
 PluginConfig pluginConfig();
 
 } // namespace afterglow::juce_adapter

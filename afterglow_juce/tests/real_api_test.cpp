@@ -1,5 +1,6 @@
-// The controller, its worker and JuceTransport against a live API, when AFTERGLOW_LIVE_* name
-// a test-mode account, a product and an unused serial on it; skipped without them.
+// The controller, its worker, JuceTransport and the feedback outbox against a live API, when
+// AFTERGLOW_LIVE_* name a test-mode account, a product and an unused serial on it; skipped without
+// them.
 #include "juce_harness.hpp"
 
 #include <afterglow/platform/system.hpp>
@@ -79,4 +80,42 @@ TEST_CASE("real API: activate, check and deactivate through the controller", "[r
     REQUIRE(afterglow::test::waitFor([&] { return !c.view().busy; }, 15'000));
     CHECK(c.view().last.kind == afterglow::Outcome::Kind::Ok);
     CHECK(state() == LicenseState::Unlicensed);
+}
+
+// Its own tag: it needs an account that takes feedback, and AFTERGLOW_LIVE_MESSAGE, the text.
+TEST_CASE("real API: the feedback form's message is taken", "[real-api-feedback]") {
+    if (env("AFTERGLOW_LIVE_API").empty() || env("AFTERGLOW_LIVE_MESSAGE").empty()) {
+        SKIP("AFTERGLOW_LIVE_API or AFTERGLOW_LIVE_MESSAGE is not set");
+    }
+    using afterglow::juce_adapter::FeedbackOutbox;
+    auto ports = FeedbackOutbox::pluginPorts();
+    ports.config = [] {
+        afterglow::juce_adapter::PluginConfig c;
+        c.api.accountId = env("AFTERGLOW_LIVE_ACCOUNT");
+        c.api.productId = env("AFTERGLOW_LIVE_PRODUCT");
+        c.api.publishableKey = env("AFTERGLOW_LIVE_KEY");
+        c.apiBase = env("AFTERGLOW_LIVE_API");
+        return c;
+    };
+    ports.from = [] {
+        return afterglow::DeviceDetails{"Test Studio Mac", "macOS 15.2", "Test Host", "VST3",
+                                        "9.9.9"};
+    };
+    ports.holderEmail = [] { return juce::String(env("AFTERGLOW_LIVE_EMAIL")); };
+    afterglow::juce_adapter::PluginFeedback feedback(ports);
+    feedback.open();
+    auto& form = feedback.window().form();
+    for (auto* c : form.getChildren()) {
+        if (auto* e = dynamic_cast<juce::TextEditor*>(c); e != nullptr && e->isMultiLine()) {
+            e->setText(juce::String::fromUTF8(env("AFTERGLOW_LIVE_MESSAGE").c_str()));
+        }
+    }
+    CHECK(form.keyPressed(
+        juce::KeyPress(juce::KeyPress::returnKey, juce::ModifierKeys::commandModifier, 0)));
+    auto& outbox = feedback.outbox();
+    CHECK(outbox.state() == FeedbackOutbox::State::Sending);
+    REQUIRE(afterglow::test::waitFor(
+        [&] { return outbox.state() != FeedbackOutbox::State::Sending; }, 30'000));
+    INFO("problem " << static_cast<int>(outbox.problem()));
+    CHECK(outbox.state() == FeedbackOutbox::State::Sent);
 }

@@ -2,7 +2,7 @@
 
 The JUCE releases that the SDK's own build compiles the module's tests and the demo plugin against.
 
-`AfterglowJuce.cmake` pins the oldest and newest release of each JUCE major version, each by its tarball's SHA-256, and fetches the one you choose with `AFTERGLOW_JUCE_VERSION` (the newest by default). It also fetches clap-juce-extensions, and defines `afterglow_werror`, which turns warnings into errors in our sources but not in JUCE's.
+`AfterglowJuce.cmake` pins the oldest and newest release of each JUCE major version, plus 9.0.3, each by its tarball's SHA-256, and fetches the one you choose with `AFTERGLOW_JUCE_VERSION` (the newest by default). It also fetches clap-juce-extensions, and defines `afterglow_werror`, which turns warnings into errors in our sources but not in JUCE's.
 
 A plugin that adds the SDK brings its own JUCE and never includes this file.
 

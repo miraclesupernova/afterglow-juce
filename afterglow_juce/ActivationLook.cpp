@@ -51,19 +51,12 @@ void ActivationComponent::applyText() {
     step2_.setWords(t(Msg::StepLoadFile));
     updatesTitle_.setWords(t(Msg::CaptionUpdates));
     overlayTitle_.setWords(t(Msg::MessageDropFile));
-    // "Powered by {afterglow}": a translation may put the name anywhere in the sentence.
-    // ScreenText refuses a translation without the name, so it is always there; were it not,
-    // the whole sentence would go before the link.
-    const juce::String badge = t(Msg::BadgePoweredBy);
-    const juce::String name = "{afterglow}";
-    const int at = badge.indexOf(name);
-    badgeBefore_.setWords(at < 0 ? badge : badge.substring(0, at));
-    badgeAfter_.setWords(at < 0 ? juce::String() : badge.substring(at + name.length()));
+    poweredBy_.setText(t);
 }
 
 void ActivationComponent::setBranding(Branding branding) {
     branding_ = std::move(branding);
-    logo_ = {}; // its logo, name or typeface may differ
+    logo_.reset(); // its logo, name or typeface may differ
     // The theme colours the window's own parts either way; the skin draws the buttons and
     // fields only when it is the component's LookAndFeel, not one the plugin set.
     auto fresh = std::make_unique<SkinLookAndFeel>(branding_);
@@ -73,10 +66,7 @@ void ActivationComponent::setBranding(Branding branding) {
         setLookAndFeel(fresh.get());
     }
     skin_ = std::move(fresh);
-    for (auto* c :
-         std::initializer_list<juce::Component*>{&badgeBefore_, &badgeLink_, &badgeAfter_}) {
-        c->setVisible(branding_.poweredBy);
-    }
+    poweredBy_.setVisible(branding_.poweredBy);
 #if JUCE_DEBUG
     // The plugin owns its contrast: said, never changed.
     for (const auto& issue : themeIssues(theme())) {
@@ -96,9 +86,8 @@ void ActivationComponent::applyColours() {
              &calloutText_, &code_, &signInText_, &notice_, &overlayTitle_, &update_.line()}) {
         l->setColour(juce::Label::textColourId, t.text);
     }
-    for (auto* l :
-         {&eyebrow_, &hint_, &dropHint_, &or_, &cardCaption_, &calloutCaption_, &linkLead_,
-          &codeCaption_, &overlayText_, &copiedNote_, &badgeBefore_, &badgeAfter_}) {
+    for (auto* l : {&eyebrow_, &hint_, &dropHint_, &or_, &cardCaption_, &calloutCaption_,
+                    &linkLead_, &codeCaption_, &overlayText_, &copiedNote_}) {
         l->setColour(juce::Label::textColourId, t.text2);
     }
     message_.setColour(juce::Label::textColourId, messageIsError_ ? t.bad.fg : t.text2);
@@ -118,11 +107,7 @@ void ActivationComponent::applyColours() {
         e->applyColourToAllText(e->findColour(juce::TextEditor::textColourId));
         e->setColour(juce::TextEditor::backgroundColourId, t.field);
     }
-    const auto powered = skin_->uiFont(t.type.caption, 400);
-    badgeLink_.setBaseFont(powered);
-    // The skin's theme, derived once per branding: deriving it again here would run the
-    // plugin's adjustTheme, and read the system's appearance, on every refresh.
-    badgeLink_.setColours(t.link, t.link.interpolatedWith(t.text, 0.5F));
+    poweredBy_.applyColours(*skin_);
     repaint();
 }
 

@@ -4,6 +4,8 @@
 /// (vectors/coverage.tsv).
 #include "afterglow/coverage.hpp"
 
+#include <array>
+
 namespace afterglow {
 namespace {
 
@@ -52,7 +54,42 @@ std::string_view next(std::string_view& s, char sep, bool& found) noexcept {
     return head;
 }
 
+/// version with ".0" for each of the minor and patch its numbers leave out, written into
+/// buffer; version itself when it has all three, isn't numbers and dots, or doesn't fit.
+/// No allocation: coversBuild() may run on the audio thread.
+std::string_view padded(std::string_view version, std::array<char, 64>& buffer) noexcept {
+    const auto dash = version.find('-');
+    const std::string_view core = version.substr(0, dash);
+    if (core.empty() || core.front() == '.' || core.back() == '.') {
+        return version;
+    }
+    std::size_t dots = 0;
+    for (const char c : core) {
+        if (c == '.') {
+            ++dots;
+        } else if (c < '0' || c > '9') {
+            return version;
+        }
+    }
+    const std::string_view zeros = dots == 0 ? ".0.0" : ".0";
+    if (dots >= 2 || version.size() + zeros.size() > buffer.size()) {
+        return version;
+    }
+    std::size_t at = 0;
+    for (const std::string_view part : {core, zeros, version.substr(core.size())}) {
+        for (const char c : part) {
+            buffer[at++] = c;
+        }
+    }
+    return {buffer.data(), at};
+}
+
 } // namespace
+
+std::string wholeVersion(std::string_view version) {
+    std::array<char, 64> buffer{};
+    return std::string(padded(version, buffer));
+}
 
 bool hasEntitlement(const Claims& claims, std::string_view code) noexcept {
     if (!claims.valid || code.empty()) {
@@ -111,7 +148,8 @@ bool coversBuild(const Claims& claims, std::string_view version,
     if (claims.maxMajor == 0) {
         return true;
     }
-    const auto major = versionMajor(version);
+    std::array<char, 64> buffer{};
+    const auto major = versionMajor(padded(version, buffer));
     return major && *major <= claims.maxMajor;
 }
 

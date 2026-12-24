@@ -6,12 +6,14 @@
 
 namespace afterglow::juce_adapter {
 class ActivationComponent;
+class FeedbackComponent;
 } // namespace afterglow::juce_adapter
 
 /// The window's own parts and helpers: not the SDK's API, and they may change in any release.
 namespace afterglow::juce_adapter::detail {
 
-/// The skin a part paints with: its window's (the ActivationComponent around it), else its own
+/// The skin a part paints with: its window's (the ActivationComponent or FeedbackComponent
+/// around it), else its own
 /// LookAndFeel if that is a SkinLookAndFeel, else the neutral dark one.
 const SkinLookAndFeel& skinOf(const juce::Component& c);
 /// The theme of skinOf(c).
@@ -93,6 +95,18 @@ class SegmentedControl : public juce::Component {
     std::vector<std::unique_ptr<Segment>> segments_;
     int selected_ = 0;
     int hover_ = -1;
+};
+
+/// A text field that keeps its hint until something is typed, on as many lines as it needs:
+/// JUCE's own is one line, and goes as soon as the field has the keyboard.
+class HintedEditor : public juce::TextEditor {
+  public:
+    using juce::TextEditor::TextEditor;
+    void setHint(const juce::String& hint);
+    void paintOverChildren(juce::Graphics& g) override;
+
+  private:
+    juce::String hint_;
 };
 
 /// The confirm sheet over the whole window: a flat scrim, the sheet with its title, words,

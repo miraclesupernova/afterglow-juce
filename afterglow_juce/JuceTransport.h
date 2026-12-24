@@ -16,6 +16,9 @@
 /// - fetch() is the one exception to these limits, for an update's installer: a GET of a whole
 ///   URL with no header of ours, read in pieces, with no size cap (the caller's sink checks
 ///   it) and an idle timeout in place of the deadline.
+/// - Only HTTPS: a base that is plain HTTP would send the publishable key, serials and the
+///   device credential in the clear, so its requests are not sent and answer status 0. This
+///   computer itself (127.0.0.1, localhost, [::1]) is excepted, for a server under test.
 /// - Nothing outlives the transport: its destructor returns once the system has finished with
 ///   every request, so no callback can reach a binary the host has unloaded.
 #pragma once
@@ -28,6 +31,10 @@
 #include <memory>
 
 namespace afterglow::juce_adapter {
+
+/// Whether requests may be sent to an API base: "https://", or plain HTTP to this computer
+/// itself ("http://127.0.0.1", "http://localhost" or "http://[::1]", with any port).
+bool secureApiBase(const juce::String& base);
 
 /// Sends client API requests to base + path.
 class JuceTransport final : public Transport {
@@ -69,6 +76,7 @@ class JuceTransport final : public Transport {
     class Connection; ///< One platform's HTTP stack, behind send(), cancel() and reset().
 
     juce::String base_;
+    bool secure_ = false; ///< secureApiBase(base_): nothing is sent otherwise.
     std::atomic<int> timeoutMs_{10'000};
     std::atomic<int> deadlineMs_{kDeadlineMs};
     std::unique_ptr<Connection> connection_;

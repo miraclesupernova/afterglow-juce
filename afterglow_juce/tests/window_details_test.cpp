@@ -119,6 +119,9 @@ TEST_CASE("details: a refused serial's outline goes with another action", "[scre
     waitFor([] { return false; }, 50); // the field tells the window of the change later
     button(u.screens, "Activate").onClick();
     REQUIRE(waitFor([&] { return fieldError(*field); }));
+    // A typo is refused as SERIAL_MALFORMED, and reads as any serial that wasn't accepted.
+    CHECK(u.controller.view().last.code == "SERIAL_MALFORMED");
+    CHECK(shows(u.screens, "That serial wasn't accepted."));
     pickTab(u.screens, "Free trial");
     button(u.screens, "Start trial").onClick();
     REQUIRE(waitFor([&] {

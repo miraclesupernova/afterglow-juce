@@ -65,7 +65,12 @@ TEST_CASE("coversBuild: the date and the major, each optional", "[coverage]") {
         {1'790'000'000, 0, "nonsense", 1'790'000'001, false},
         {0, 3, "3.1.4", 1, true},
         {0, 3, "4.0.0-beta.1", 1, false},
-        {0, 3, "3.0", 1, false}, // the server would refuse the version: not covered
+        {0, 3, "3.0", 1, true}, // a build's short version: 3.0.0
+        {0, 3, "3", 1, true},
+        {0, 3, "4", 1, false},
+        {0, 3, "4.1", 1, false},
+        {0, 3, "4.1-beta.2", 1, false},
+        {0, 3, "3.x", 1, false}, // the server would refuse the version: not covered
         {1'790'000'000, 3, "3.0.0", 1'789'999'999, true},
     };
     for (const auto& c : cases) {
@@ -98,4 +103,35 @@ TEST_CASE("coverage.tsv: the SDK covers what the server covers", "[coverage]") {
     CHECK(covered >= 8);
     CHECK(notCovered >= 5);
     CHECK(invalid >= 12);
+}
+
+TEST_CASE("wholeVersion: a build's short version gets its zeros", "[coverage]") {
+    using afterglow::wholeVersion;
+    const std::pair<const char*, const char*> cases[] = {
+        {"1.2", "1.2.0"},
+        {"2", "2.0.0"},
+        {"1.2-beta.1", "1.2.0-beta.1"},
+        {"3-rc.1", "3.0.0-rc.1"},
+        {"1.2.3", "1.2.3"},
+        {"1.2.3-beta", "1.2.3-beta"},
+        {"1.2.3.4", "1.2.3.4"}, // not the SDK's to guess at: the server refuses it
+        {"", ""},
+        {"v1.2", "v1.2"},
+        {"1.", "1."},
+        {".1", ".1"},
+        {"1.x", "1.x"},
+        {"-beta", "-beta"},
+    };
+    for (const auto& [in, want] : cases) {
+        INFO(in);
+        CHECK(wholeVersion(in) == want);
+    }
+    // Every short version it completes is one the server's parser takes.
+    for (const char* v : {"1.2", "2", "0.9", "10.20", "1.2-rc.1"}) {
+        INFO(v);
+        CHECK_FALSE(versionMajor(v));
+        CHECK(versionMajor(wholeVersion(v)));
+    }
+    const std::string longest(62, '1');
+    CHECK(wholeVersion(longest) == longest); // no room: left for the server to refuse
 }

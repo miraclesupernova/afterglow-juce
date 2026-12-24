@@ -110,6 +110,19 @@ class JuceTransport::Connection {
     }
 
   private:
+    /// Forgets the stream however the request ends, a watcher thread that can't start included:
+    /// cancel() may come at any time.
+    struct InFlight {
+        explicit InFlight(Connection& c) : connection(c) {}
+        ~InFlight() {
+            const std::lock_guard<std::mutex> lock(connection.mutex_);
+            connection.current_ = nullptr;
+        }
+        InFlight(const InFlight&) = delete;
+        InFlight& operator=(const InFlight&) = delete;
+        Connection& connection;
+    };
+
     std::mutex mutex_;
     bool cancelled_ = false;                  // guarded by mutex_
     juce::WebInputStream* current_ = nullptr; // guarded by mutex_
@@ -136,6 +149,7 @@ HttpResponse JuceTransport::Connection::send(const juce::String& url, const Http
         }
         current_ = &stream;
     }
+    const InFlight inFlight(*this); // ends after the watcher, before the stream
     Deadline deadline(stream, deadlineMs);
     const bool connected = stream.connect(nullptr);
     if (connected && !stream.isError()) {
@@ -156,7 +170,6 @@ HttpResponse JuceTransport::Connection::send(const juce::String& url, const Http
     }
     const bool late = deadline.end();
     const std::lock_guard<std::mutex> lock(mutex_);
-    current_ = nullptr;
     if (cancelled_ || late) {
         return HttpResponse{};
     }
@@ -174,6 +187,7 @@ int JuceTransport::Connection::fetch(const juce::String& url, const Sink& sink, 
         }
         current_ = &stream;
     }
+    const InFlight inFlight(*this); // ends after the watcher, before the stream
     Stall stall(stream, idleMs);
     int status = 0;
     bool whole = false;
@@ -201,7 +215,6 @@ int JuceTransport::Connection::fetch(const juce::String& url, const Sink& sink, 
     }
     const bool stalled = stall.end();
     const std::lock_guard<std::mutex> lock(mutex_);
-    current_ = nullptr;
     if (cancelled_ || stalled || status == 0) {
         return 0;
     }

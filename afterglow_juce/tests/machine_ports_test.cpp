@@ -31,9 +31,9 @@ class OtherMachine final : public afterglow::Fingerprint {
 
 PluginConfig seller() {
     PluginConfig c;
-    c.api.accountId = "acc_hooks";
-    c.api.productId = "prd_hooks";
-    c.api.publishableKey = "agpk_test_hooks";
+    c.api.accountId = "acc_ports";
+    c.api.productId = "prd_ports";
+    c.api.publishableKey = "agpk_test_ports";
     c.apiBase = "http://127.0.0.1:9"; // nothing listens: no request may leave this test
     return c;
 }
@@ -51,7 +51,7 @@ MachinePorts noFolder() {
 
 TEST_CASE("thisMachine: the product's licence folder, the platform's ID and clock") {
     const auto m = afterglow::juce_adapter::thisMachine(seller());
-    CHECK(m.folder == afterglow::platform::licenseDirectory("acc_hooks", "prd_hooks"));
+    CHECK(m.folder == afterglow::platform::licenseDirectory("acc_ports", "prd_ports"));
     REQUIRE(m.fingerprint);
     CHECK(m.fingerprint->platformName() ==
           afterglow::platform::PlatformFingerprint().platformName());
@@ -304,4 +304,53 @@ TEST_CASE("makeBackend identifies the computer as the build says") {
     // Allowed, but the platform's ID works: the platform's.
     d = device({}, true, std::make_unique<OtherMachine>());
     CHECK(d.basis == Basis::Platform);
+}
+
+TEST_CASE("an API base is HTTPS, or this computer itself") {
+    using afterglow::juce_adapter::secureApiBase;
+    for (const char* ok :
+         {"https://api.afterglow.audio", "HTTPS://api.example.com", "https://localhost:8443",
+          "http://127.0.0.1", "http://127.0.0.1:8080", "http://localhost:3000",
+          "http://LOCALHOST:3000", "http://[::1]:8080", "http://localhost/api"}) {
+        INFO(ok);
+        CHECK(secureApiBase(ok));
+    }
+    for (const char* no :
+         {"http://api.afterglow.audio", "http://example.com", "http://localhost.example.com",
+          "http://127.0.0.1.example.com", "http://localhost@example.com",
+          "http://localhost:80@example.com", "http://127.0.0.10", "http://192.168.1.10:8080",
+          "ftp://127.0.0.1", "api.afterglow.audio", "//api.afterglow.audio", ""}) {
+        INFO(no);
+        CHECK_FALSE(secureApiBase(no));
+    }
+}
+
+// A build pointed at plain HTTP is the seller's mistake: it says so at load, and nothing
+// (a key, a serial) leaves the computer.
+TEST_CASE("a build with a plain HTTP API base is misconfigured, and sends nothing") {
+    juce::StreamingSocket listener; // would receive whatever was sent
+    REQUIRE(listener.createListener(0, "127.0.0.1"));
+    PluginConfig c = seller();
+    c.api.keys.push_back(afterglow::PublicKey{"key_1", {}});
+    // This computer by a name that is not loopback's: plain HTTP to it is refused.
+    c.apiBase = "http://localhost.:" + juce::String(listener.getBoundPort());
+    auto backend = afterglow::juce_adapter::makeBackend(c, noFolder());
+    const auto loaded = backend->licensing().load(0);
+    CHECK(loaded.kind == afterglow::Outcome::Kind::Failed);
+    CHECK(loaded.code == afterglow::outcome::kBadConfig);
+    CHECK(backend->licensing().activate("SERIAL-1", 0).code == afterglow::outcome::kBadConfig);
+    CHECK(backend->callsMade() == 0);
+    CHECK(juce::String(backend->diagnosticsFacts().apiBase).endsWith("(refused: not HTTPS)"));
+    afterglow::juce_adapter::JuceTransport transport(c.apiBase);
+    afterglow::HttpRequest request;
+    request.method = "POST";
+    request.path = "/v1/client/activations";
+    request.body = "{}";
+    CHECK(transport.send(request).status == 0);
+    CHECK(listener.waitUntilReady(true, 200) == 0); // no connection was made
+
+    // The same build over loopback, or HTTPS, is configured.
+    c.apiBase = "http://127.0.0.1:9";
+    CHECK(afterglow::juce_adapter::makeBackend(c, noFolder())->licensing().load(0).code !=
+          afterglow::outcome::kBadConfig);
 }

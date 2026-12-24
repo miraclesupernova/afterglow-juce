@@ -79,6 +79,13 @@ class MachineBackend final : public Backend {
         if (config.apiBase != juce::String(kProductionApiBase.data(), kProductionApiBase.size())) {
             apiBase_ = config.apiBase.toStdString();
         }
+        if (!secureApiBase(config.apiBase)) {
+            // A build pointed at plain HTTP would send its key, serials and credentials in
+            // the clear. It is misconfigured: without a key it reports BAD_CONFIG at load,
+            // and the transport sends nothing.
+            config.api.publishableKey.clear();
+            apiBase_ += " (refused: not HTTPS)";
+        }
         const TransportTimeouts timeouts = transportTimeouts(config);
         transport_.setTimeoutMs(timeouts.connectMs);
         transport_.setDeadlineMs(timeouts.deadlineMs);

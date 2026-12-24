@@ -181,6 +181,7 @@ void licence(juce::String& out, const View& v) {
         line(out, "Trial until", c->trialUntil > 0 ? isoTime(c->trialUntil) : juce::String());
     }
     line(out, "Clock behind", v.clockBehind ? juce::String("yes") : juce::String());
+    line(out, "Server refuses this build", juce::String(v.serviceProblem));
     if (v.lastAction != Action::None || v.last.kind != Outcome::Kind::Idle) {
         line(out, "Last action",
              juce::String(actionName(v.lastAction)) + " at " + isoTime(v.lastAtUnix) + ": " +

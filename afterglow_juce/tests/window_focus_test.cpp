@@ -5,6 +5,7 @@
 // The clicks go through the window's peer as the system sends them, so these need a session
 // that delivers them (not a locked or sleeping screen) and, for a focus to move, the test
 // process in front; where it isn't, they skip rather than pass.
+#include "desktop_session.hpp"
 #include "juce_harness.hpp"
 #include "screen_probe.hpp"
 
@@ -96,7 +97,7 @@ TEST_CASE("focus: a click on any part hides the ring, a key shows it", "[screens
         REQUIRE(field != nullptr);
         // A click on a field: the window's own mouseDown never sees it, the field's does.
         if (!click(s, *field)) {
-            SKIP("the session delivers no mouse events to the window");
+            needsDesktop("the session delivers no mouse events to the window");
         }
         CHECK_FALSE(ringShows(s));
         pressTab(s);
@@ -112,7 +113,7 @@ TEST_CASE("focus: a focus a click's action moved shows no ring", "[screens][focu
         REQUIRE(ringShows(s));
         auto& link = button(s, "Activate with your serial");
         if (!click(s, link)) {
-            SKIP("the session delivers no mouse events to the window");
+            needsDesktop("the session delivers no mouse events to the window");
         }
         // The link took the window to the serial field (where the keyboard focus lands after a
         // synthetic click depends on the platform and JUCE version; the routes tests cover the
@@ -199,7 +200,17 @@ TEST_CASE("focus: a field keeps the focus through the refresh each key makes", "
     const bool serialFocused = typeInto("Activate", "ABCD");
     screens.removeFromDesktop();
     if (!emailFocused || !serialFocused) {
-        SKIP("the session kept no keyboard focus on the window: the fields stayed in place, "
-             "but their focus is unchecked");
+        needsDesktop("the session kept no keyboard focus on the window: the fields stayed in "
+                     "place, but their focus is unchecked");
     }
+}
+
+// A release run sets the variable so that none of the tests above can pass by not running.
+TEST_CASE("desktop: AFTERGLOW_SDK_DESKTOP_REQUIRED turns a skip into a failure", "[desktop]") {
+    using afterglow::test::desktopRequired;
+    CHECK_FALSE(desktopRequired(nullptr));
+    CHECK_FALSE(desktopRequired(""));
+    CHECK_FALSE(desktopRequired("0"));
+    CHECK(desktopRequired("1"));
+    CHECK(desktopRequired("true"));
 }

@@ -1,5 +1,6 @@
 /// @file licensing_updates.cpp
 /// The update check for the licence in hand.
+#include "afterglow/coverage.hpp"
 #include "afterglow/licensing.hpp"
 
 namespace afterglow {
@@ -15,7 +16,8 @@ UpdateCheck Licensing::checkForUpdates(std::string_view channel) {
         out.code = "NO_VERSION";
         return out;
     }
-    return client_->checkUpdates(licenseId_, config_.device.pluginVersion,
+    // A build may call itself "1.2"; the server's versions have three numbers.
+    return client_->checkUpdates(licenseId_, wholeVersion(config_.device.pluginVersion),
                                  ports_.fingerprint.platformName(), channel);
 }
 

@@ -18,6 +18,8 @@ Files are tab-separated, one case per line. A line starting with `#` and a space
 | `device_ids.tsv` | device IDs from the seller's own ID and from the computer's name | `device_ids_test.cpp` |
 | `coverage.tsv` | release coverage (`updates_until`, `max_major`) and version parsing | `coverage_test.cpp` |
 | `palette.tsv` | an accent's button colours on each theme | `branding_test.cpp` |
+| `client_codes.tsv` | every code the client API can answer a plugin, with its HTTP status and the routes that answer it | `client_codes_test.cpp` |
+| `emails.tsv` | addresses the server and the SDK both take, and both refuse | `feedback_test.cpp` |
 
 `tokens.tsv` header lines give the key ID, the public key (base64url), the verification
 time, what the verifying client expects (`expect_sub`, `expect_prd`, `expect_aud`,
@@ -147,3 +149,20 @@ and every byte past `~` escaped (so the file stays ASCII), or `INVALID`; `<DEL>`
 0x7F. Refuse a stray `%`, lower-case hex, an escape of a byte that stands for itself, a raw byte
 that should have been escaped, and text that is not UTF-8 or holds a control character (C0, DEL or
 C1). A refused claim reads as empty: the token itself stays good, since the claims only inform.
+
+## Client codes
+
+`client_codes.tsv` lists what the client API can answer a plugin: each line is
+`code<TAB>HTTP status<TAB>routes`. A status of `200` is a result code, carried in the answer or
+in its signed token; any other status is an error, with the code in `error.code`. The routes are
+the API's operation IDs, separated by spaces; `result` stands for the result codes and `every`
+for an error any client route can answer. The server's tests write the file from the API's own
+description and fail when it is stale, so a code the server gains appears here, and
+`client_codes_test.cpp` then fails until the licence window has a sentence for it.
+
+## Emails
+
+`emails.tsv` lists addresses with `ok` or `no`: what the server says of each, and what the SDK
+says before it sends one. An address needs a name, one `@`, and a domain with a dot in it that
+neither starts nor ends with one, so `mira@example` is refused on both sides. The file is kept
+by hand; add a line when either side's rule changes.

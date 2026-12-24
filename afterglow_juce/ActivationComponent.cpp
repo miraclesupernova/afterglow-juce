@@ -32,11 +32,8 @@ ActivationComponent::ActivationComponent(LicenseController& controller) : contro
     for (auto* l : {&overlayTitle_, &overlayText_}) {
         l->setCentred(true);
     }
-    badgeLink_.onClick = [this] { opener_(kAfterglowSite); };
-    for (auto* c :
-         std::initializer_list<juce::Component*>{&badgeBefore_, &badgeLink_, &badgeAfter_}) {
-        addAndMakeVisible(*c);
-    }
+    poweredBy_.link.onClick = [this] { opener_(kAfterglowSite); };
+    poweredBy_.addTo(*this);
     tabs_.onChange = [this](int) {
         refresh();
         if (auto* h = tabs_.getAccessibilityHandler()) {
@@ -214,25 +211,7 @@ ActivationComponent::Tab ActivationComponent::tab() const {
 }
 
 juce::String ActivationComponent::productName() const {
-    if (branding_.productName.isNotEmpty()) {
-        return branding_.productName;
-    }
-#ifdef JucePlugin_Name
-    return JucePlugin_Name;
-#else
-    return {};
-#endif
-}
-
-juce::String ActivationComponent::productVersion() const {
-    if (branding_.productVersion.isNotEmpty()) {
-        return branding_.productVersion;
-    }
-#ifdef JucePlugin_VersionString
-    return JucePlugin_VersionString;
-#else
-    return {};
-#endif
+    return productNameOf(branding_);
 }
 
 void ActivationComponent::refresh() {
@@ -260,12 +239,8 @@ void ActivationComponent::refresh() {
     if (v.busy && !v.signIn) {
         model_.badge = {ScreenBadge::Tone::info, Icon::none, true};
     }
-    const juce::String version = productVersion();
-    eyebrow_.setWords(product.isEmpty()   ? t(Msg::EyebrowVersion, {{"version", version}})
-                      : version.isEmpty() ? product
-                                          : t(Msg::EyebrowProductVersion,
-                                              {{"product", product}, {"version", version}}));
-    eyebrow_.setVisible(product.isNotEmpty() || version.isNotEmpty());
+    eyebrow_.setWords(eyebrowWords(branding_, t));
+    eyebrow_.setVisible(eyebrow_.getText().isNotEmpty());
     const juce::String words = v.signIn ? t(Msg::HeadlineSigningIn) : headline(v, now, t);
     if (words != headline_.getText()) {
         headline_.setWords(words);
@@ -277,7 +252,12 @@ void ActivationComponent::refresh() {
         noticeOn_ = true;
     }
     if (noticeOn_) { // written again on each refresh, so a new language reaches it too
-        notice_.setWords(t(Msg::NoticeChanged, {{"headline", headline(v, now, t)}}));
+        // What the notice is about: the server refusing this build, while that lasts, else
+        // the licence's new state.
+        notice_.setWords(
+            v.serviceProblem.empty()
+                ? t(Msg::NoticeChanged, {{"headline", headline(v, now, t)}})
+                : t(Msg::DetailsBuildRefused, {{"code", juce::String(v.serviceProblem)}}));
     }
     notice_.setVisible(noticeOn_);
     hideBody();
@@ -338,7 +318,8 @@ void ActivationComponent::showMessage(const View& v) {
     juce::String words = resultMessage(v, t);
     messageIsError_ = failed(v.last.kind) && words.isNotEmpty();
     if (v.lastAction == Action::Activate && messageIsError_ &&
-        (v.last.code == "NOT_FOUND" || v.last.code == "INVALID_SERIAL")) {
+        (v.last.code == "NOT_FOUND" || v.last.code == "SERIAL_MALFORMED" ||
+         v.last.code == "SERIAL_EMPTY")) {
         words = t(Msg::ErrorSerialRefused);
     }
     // Whichever tab shows: the outline is the last action's, and goes with the next.

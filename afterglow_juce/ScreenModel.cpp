@@ -48,7 +48,7 @@ std::vector<Span> errorSpans(const View& v, const char* otherwise, const ScreenT
 }
 
 ScreenCallout expiredCallout(const View& v, std::int64_t now, const ScreenText& t,
-                             bool& otherSerial) {
+                             const juce::String& product, bool& otherSerial) {
     ScreenCallout c{Tone::warn, Icon::clock, {}, {}};
     const auto licence = licenceSpans(juce::String(v.licenseId), t);
     // Whatever made it expire, the plugin can't play: another serial, signing in and the
@@ -56,6 +56,15 @@ ScreenCallout expiredCallout(const View& v, std::int64_t now, const ScreenText& 
     otherSerial = true;
     if (v.clockBehind) {
         c.text = t(Msg::CalloutClockBehind);
+        return c;
+    }
+    // The token ran out unchecked because the server refuses this build, not the licence:
+    // renewing or buying would change nothing.
+    if (!v.serviceProblem.empty() && v.claims && v.claims->valid) {
+        c.icon = Icon::warn;
+        c.text = t(Msg::CalloutBuildRefused,
+                   {{"product", product}, {"code", juce::String(v.serviceProblem)}});
+        c.caption = licence;
         return c;
     }
     if (v.trialAwaitsConnection(now)) {
@@ -88,6 +97,13 @@ ScreenCallout problemCallout(const View& v, std::int64_t now, const ScreenText& 
         c.text = v.claims ? t(Msg::CalloutGraceUntil,
                               {{"product", product}, {"date", formatDate(v.claims->exp, t)}})
                           : t(Msg::CalloutGrace, {{"product", product}});
+        if (!v.serviceProblem.empty() && v.claims) { // online, and refused: no connection helps
+            c.tone = Tone::warn;
+            c.icon = Icon::warn;
+            c.text = t(Msg::CalloutBuildRefusedUntil, {{"product", product},
+                                                       {"code", juce::String(v.serviceProblem)},
+                                                       {"date", formatDate(v.claims->exp, t)}});
+        }
         if (v.claims && v.claims->validatedAt > 0) {
             c.caption = {{t(Msg::DetailsLastChecked,
                             {{"date_time", formatDateTime(v.claims->validatedAt, t)}}),
@@ -108,7 +124,7 @@ ScreenCallout problemCallout(const View& v, std::int64_t now, const ScreenText& 
                          TextRole::caption}},
                        t)};
     case LicenseState::Expired:
-        return expiredCallout(v, now, t, otherSerial);
+        return expiredCallout(v, now, t, product, otherSerial);
     case LicenseState::Loading:
     case LicenseState::Unlicensed:
     case LicenseState::Trial:

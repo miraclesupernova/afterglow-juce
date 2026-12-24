@@ -144,6 +144,7 @@ void LicenseController::publish(Licensing& l, const Outcome* commandOutcome, Act
     v.lastAtUnix = lastAt_;
     v.seatGivenBack = l.seatGivenBack();
     v.clockBehind = l.clockBehind();
+    v.serviceProblem = l.serviceProblem();
     v.borrowHeldUntil = l.borrowHeldUntil();
     v.borrowingOff = !borrowingOffFor_.empty() && borrowingOffFor_ == l.licenseId();
     v.update = update_;

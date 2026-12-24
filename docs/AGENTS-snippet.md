@@ -17,6 +17,7 @@ This plugin is licensed with the Afterglow JUCE SDK. Keep these rules when you c
 - Pin the SDK by its release archive's SHA-256 (`URL_HASH` in `FetchContent_Declare`, from the release's `SHA256SUMS`): a pinned hash means a changed or replaced archive can't reach your build.
 - Keep `PluginConfig::apiBase` at its default, `https://api.afterglow.audio`, in anything you ship.
 - Set `PluginConfig::offersTrial = false` if the product has no trial, so the screen doesn't offer one.
+- For user feedback, make `PluginFeedback` (SDK 0.11.0 or later) a member of the `AudioProcessor`, never of the editor or a static, and call `open()` on the message thread: what the user typed, and a message on its way, must outlive the editor and go with the plugin.
 - Don't ship an AUv3: it is sandboxed and can't share the licence file with the other formats.
 - Test in test mode first: an `agpk_test_` key, test signing keys and a test licence. Live keys are for the build you ship.
 

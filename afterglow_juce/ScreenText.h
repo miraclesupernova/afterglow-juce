@@ -1,6 +1,7 @@
 /// @file ScreenText.h
-/// The words of the activation screens, in English or in the plugin's language: every
-/// message has an ID (ScreenTextCatalogue.h), and a translation overrides messages by ID.
+/// The words of the activation screens and the feedback form, in English or in the plugin's
+/// language: every message has an ID (ScreenTextCatalogue.h), and a translation overrides messages
+/// by ID.
 ///
 ///     auto text = std::make_shared<const ScreenText>(ScreenText::Overrides{
 ///         {"headline.unlicensed", "Auf diesem Computer nicht aktiviert"},

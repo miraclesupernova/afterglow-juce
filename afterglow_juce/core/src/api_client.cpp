@@ -13,6 +13,7 @@ namespace afterglow {
 namespace {
 
 using wire::credentialShaped;
+using wire::failure;
 using wire::idShaped;
 using wire::kMaxAnswerBytes;
 using wire::kNonceBytes;
@@ -102,11 +103,8 @@ Answer ApiClient::call(const std::string& path, std::string members, std::string
         members += (members.empty() ? "" : ",") + member("nonce", nonce);
     }
     const HttpResponse response = post(path, members);
-    if (transient(response.status)) {
-        return unreachable(response.status);
-    }
-    if (response.status >= 400) {
-        return refused(response);
+    if (transient(response.status) || response.status >= 400) {
+        return failure(response);
     }
     if (!withNonce) {
         Answer a; // release and deactivate answer 204 with no body

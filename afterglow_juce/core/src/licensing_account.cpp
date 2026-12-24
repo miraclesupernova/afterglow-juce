@@ -2,6 +2,7 @@
 /// Activation by account: the plugin shows a code, the customer approves it in the
 /// browser, and a poll then activates as a serial would.
 #include "afterglow/licensing.hpp"
+#include "api_wire.hpp"
 
 #include <algorithm>
 
@@ -35,6 +36,8 @@ Outcome Licensing::beginAccountSignIn(std::int64_t nowMs) {
     case Answer::Kind::NoEntropy:
     case Answer::Kind::Waiting:
         out.kind = Outcome::Kind::Unreachable;
+        out.code = a.errorCode; // why, when the server said (RATE_LIMITED)
+        noteBuildRefusal(out.code, out);
         break;
     }
     return out;
@@ -84,8 +87,10 @@ Outcome Licensing::pollGrant(std::int64_t nowMs) {
         out.code = a.errorCode;
         return out;
     case Answer::Kind::Unreachable:
-        if (a.status >= 200 && a.status < 300) {
+        if (a.errorCode == wire::kTokenNotTrusted) {
             // An answer came, but its token did not verify: the server has used the grant.
+            // (A page that is no answer of the server's, a hotel's or a proxy's sign-in page
+            // with a 200, has used nothing: the poll goes on below.)
             grant_.reset();
             out.kind = Outcome::Kind::Failed;
             out.code = std::string(outcome::kNotTrusted);
@@ -95,6 +100,8 @@ Outcome Licensing::pollGrant(std::int64_t nowMs) {
     case Answer::Kind::NoEntropy:
         grant_->nextPollAt = answered + grant_->grant.interval; // try again until it expires
         out.kind = Outcome::Kind::Unreachable;
+        out.code = a.errorCode;
+        noteBuildRefusal(out.code, out);
         return out;
     case Answer::Kind::Refused:
         grant_.reset();
