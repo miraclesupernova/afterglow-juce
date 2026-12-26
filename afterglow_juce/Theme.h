@@ -22,7 +22,7 @@ struct ThemeShadow {
 
 /// The licence window's tokens. Plain values: change any of them after derivation
 /// (Branding::adjustTheme) and the window draws with the change. A Theme made without
-/// deriving one is the neutral dark theme, deriveTheme(Branding::Appearance::dark)'s.
+/// deriving one is the neutral dark theme, deriveTheme(Branding::Appearance::Dark)'s.
 struct Theme {
     /// A status tone: its foreground (icons, badges, words), its fill, and its outline.
     struct Tone {

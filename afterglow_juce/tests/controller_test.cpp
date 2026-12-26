@@ -62,6 +62,23 @@ TEST_CASE("controller: nothing happens before start, then the file decides", "[c
     CHECK(r.controller->published().state == LicenseState::Unlicensed);
 }
 
+// The computer's ID couldn't be read as the plugin opened, and can be since: the licence is this
+// computer's all the same, and the window says who it is.
+TEST_CASE("controller: a machine ID that reads later still licenses", "[controller]") {
+    Rig r;
+    r.onBackend = [](FakeBackend& b) { b.fingerprint().failedReads = 4; };
+    r.api.addLicense("SERIAL-1");
+    r.controller->start();
+    REQUIRE(waitFor([&] { return r.state() != LicenseState::Loading; }));
+    for (int i = 0; i < 5 && r.state() != LicenseState::Licensed; ++i) {
+        r.controller->activate("SERIAL-1");
+        REQUIRE(waitFor([&] { return !r.controller->view().busy; }));
+    }
+    CHECK(r.state() == LicenseState::Licensed);
+    CHECK(r.controller->published().state == LicenseState::Licensed);
+    CHECK_FALSE(r.controller->view().diagnostics.device.deviceId.empty());
+}
+
 // The seller's mistake shows on the seller's machine, as what it is, before anyone acts.
 TEST_CASE("controller: a misconfigured build says so at load", "[controller]") {
     FakeClock clock{kNow};
@@ -403,6 +420,26 @@ TEST_CASE("controller: the view says what the licence unlocks", "[controller]") 
     CHECK_FALSE(v.coversBuild("2.4.1", kNow)); // released after its updates ended
     CHECK_FALSE(v.coversBuild("3.0.0", kNow - 86'400));
     CHECK(afterglow::sessionAudioEnabled(afterglow::startSession(r.controller->published())));
+}
+
+// An add-on paid by the month stops at its own end while the plugin runs, offline too: the
+// worker publishes a new View by itself.
+TEST_CASE("controller: an add-on with an end stops at it", "[controller]") {
+    Rig r;
+    auto& licence = r.api.addLicense("SERIAL-1");
+    licence.ent = "export.mp3 stems";
+    licence.entUntil = "stems=" + std::to_string(kNow + 3'600);
+    r.controller->start();
+    REQUIRE(waitFor([&] { return r.state() == LicenseState::Unlicensed; }));
+    r.controller->activate("SERIAL-1");
+    REQUIRE(waitFor([&] { return r.state() == LicenseState::Licensed; }));
+    CHECK(r.controller->view().hasEntitlement("stems"));
+    r.machine.advance(3'600);
+    r.server.advance(3'600);
+    r.controller->checkNow();
+    REQUIRE(waitFor([&] { return !r.controller->view().hasEntitlement("stems"); }));
+    CHECK(r.controller->view().hasEntitlement("export.mp3"));
+    CHECK(r.state() == LicenseState::Licensed);
 }
 
 // A token can stay in hand after the licence stops letting the plugin play (offline past its

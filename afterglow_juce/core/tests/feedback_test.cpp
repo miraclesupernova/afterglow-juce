@@ -1,6 +1,7 @@
 // A user's message to the seller: what is sent, cleaned as the server cleans it, and what each
 // answer means.
 #include "afterglow/feedback.hpp"
+#include "afterglow/version.hpp"
 #include "fakes.hpp"
 #include "json.hpp"
 #include "vectors.hpp"
@@ -63,6 +64,7 @@ TEST_CASE("feedback: the request", "[feedback]") {
     CHECK(r.headers.at("Authorization") == "Bearer agpk_test_abc");
     CHECK(r.headers.at("Content-Type") == "application/json");
     CHECK(r.headers.count(std::string(kRequestIdHeader)) == 1);
+    CHECK(r.headers.at(std::string(kSdkVersionHeader)) == kSdkVersion);
 
     const auto doc = detail::parseJson(r.body);
     REQUIRE(doc);

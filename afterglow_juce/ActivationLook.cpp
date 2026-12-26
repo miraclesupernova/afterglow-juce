@@ -11,6 +11,7 @@ void ActivationComponent::setText(std::shared_ptr<const ScreenText> words) {
 
 void ActivationComponent::applyText() {
     const ScreenText& t = text();
+    skin_->setJapanese(t.japanese());
     // What a screen reader names the window: the product's licence.
     const juce::String product = productName();
     setTitle(t(Msg::WindowTitle,
@@ -61,6 +62,7 @@ void ActivationComponent::setBranding(Branding branding) {
     // fields only when it is the component's LookAndFeel, not one the plugin set.
     auto fresh = std::make_unique<SkinLookAndFeel>(branding_);
     fresh->setFocusVisible(skin_->focusVisible());
+    fresh->setJapanese(text().japanese());
     const bool ours = &getLookAndFeel() == skin_.get();
     if (ours) {
         setLookAndFeel(fresh.get());
@@ -95,7 +97,7 @@ void ActivationComponent::applyColours() {
     for (auto* e : {&serial_, &email_}) {
         // The serial in the monospaced face once there is one; its placeholder in words.
         const bool mono = e == &serial_ && e->getText().isNotEmpty();
-        const auto font = mono ? skin_->monoFont(t.type.mono, 400) : skin_->font(TextRole::body);
+        const auto font = mono ? skin_->monoFont(t.type.mono, 400) : skin_->font(TextRole::Body);
         e->setFont(font);
         e->applyFontToAllText(font);
         e->setJustification(juce::Justification::centredLeft);

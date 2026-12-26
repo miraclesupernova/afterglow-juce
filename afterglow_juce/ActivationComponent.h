@@ -80,8 +80,8 @@ class ActivationComponent : public juce::Component,
     /// Where "Copy diagnostics" puts the report; the default is the system clipboard. For
     /// tests, which must not touch it. Empty restores the default.
     void setClipboard(std::function<void(const juce::String& text)> copy);
-    /// The words to show: a translation (ScreenText.h). Null restores English. One text can be
-    /// shared by every screen of the plugin.
+    /// The words to show: the plugin's own, or one of the SDK's languages (ScreenText.h). Null
+    /// restores the default, the computer's language. One text can be shared by every screen.
     void setText(std::shared_ptr<const ScreenText> text);
     /// The plugin's accent, theme, background, fonts, logo and what the trial includes. A
     /// LookAndFeel the plugin set on this component stays: the theme still colours the
@@ -90,7 +90,7 @@ class ActivationComponent : public juce::Component,
 
   private:
     friend class detail::ScreenPreview; // does what a person would, for previewScreens()
-    enum class Tab { activate, trial, offline };
+    enum class Tab { Activate, Trial, Offline };
 
     void changeListenerCallback(juce::ChangeBroadcaster*) override;
     void timerCallback() override;
@@ -115,7 +115,7 @@ class ActivationComponent : public juce::Component,
     Tab tab() const;
     /// The product's name for the eyebrow and sentences.
     juce::String productName() const;
-    const ScreenText& text() const { return text_ ? *text_ : ScreenText::english(); }
+    const ScreenText& text() const { return text_ ? *text_ : ScreenText::standard(); }
     const Theme& theme() const { return skin_->theme(); }
     void applyText();
     void applyColours();
@@ -128,18 +128,18 @@ class ActivationComponent : public juce::Component,
 
     // Layout (ActivationLayout.cpp, ActivationBodies.cpp): each from the top of area, returning
     // the bottom of what it placed.
-    void layOutHeader(const ScreenFrame& f);
-    void layOutFoot(const ScreenFrame& f);
-    int layOutTabs(const ScreenFrame& f, juce::Rectangle<int> area);
-    int layOutActivate(const ScreenFrame& f, juce::Rectangle<int> area);
-    int layOutTrial(const ScreenFrame& f, juce::Rectangle<int> area);
-    int layOutOffline(const ScreenFrame& f, juce::Rectangle<int> area);
-    int layOutSignIn(const ScreenFrame& f, juce::Rectangle<int> area);
-    int layOutCard(const ScreenFrame& f, juce::Rectangle<int> area);
-    int layOutProblem(const ScreenFrame& f, juce::Rectangle<int> area);
-    int layOutUpdates(const ScreenFrame& f, juce::Rectangle<int> area);
-    int layOutBody(const ScreenFrame& f);
-    int layOutNotice(const ScreenFrame& f, juce::Rectangle<int> area);
+    void layOutHeader(const detail::ScreenFrame& f);
+    void layOutFoot(const detail::ScreenFrame& f);
+    int layOutTabs(const detail::ScreenFrame& f, juce::Rectangle<int> area);
+    int layOutActivate(const detail::ScreenFrame& f, juce::Rectangle<int> area);
+    int layOutTrial(const detail::ScreenFrame& f, juce::Rectangle<int> area);
+    int layOutOffline(const detail::ScreenFrame& f, juce::Rectangle<int> area);
+    int layOutSignIn(const detail::ScreenFrame& f, juce::Rectangle<int> area);
+    int layOutCard(const detail::ScreenFrame& f, juce::Rectangle<int> area);
+    int layOutProblem(const detail::ScreenFrame& f, juce::Rectangle<int> area);
+    int layOutUpdates(const detail::ScreenFrame& f, juce::Rectangle<int> area);
+    int layOutBody(const detail::ScreenFrame& f);
+    int layOutNotice(const detail::ScreenFrame& f, juce::Rectangle<int> area);
     int layOutMessage(juce::Rectangle<int> area, int top);
     int buttonRow(juce::Rectangle<int> area, int top, const std::vector<juce::Button*>& buttons,
                   int gap = 8);
@@ -158,18 +158,18 @@ class ActivationComponent : public juce::Component,
     detail::ScreenModel model_;
     detail::LogoTile logo_;
 
-    detail::ScreenLabel eyebrow_{TextRole::eyebrow, true}, headline_{TextRole::headline, true};
-    detail::ScreenLabel section_{TextRole::section}, updatesTitle_{TextRole::section};
-    detail::ScreenLabel hint_{TextRole::caption}, message_{TextRole::caption};
-    detail::ScreenLabel includes_{TextRole::body}, step1_{TextRole::body}, step2_{TextRole::body};
-    detail::ScreenLabel dropHint_{TextRole::caption, true}, or_{TextRole::caption, true};
-    detail::ScreenLabel cardLine_{TextRole::body}, cardCaption_{TextRole::caption};
-    detail::ScreenLabel calloutText_{TextRole::body}, calloutCaption_{TextRole::caption};
-    detail::ScreenLabel linkLead_{TextRole::caption, true};
-    detail::ScreenLabel codeCaption_{TextRole::caption, true}, code_{TextRole::code, true};
-    detail::ScreenLabel signInText_{TextRole::body};
-    detail::ScreenLabel overlayTitle_{TextRole::title}, overlayText_{TextRole::caption};
-    detail::ScreenLabel notice_{TextRole::body}, copiedNote_{TextRole::caption, true};
+    detail::ScreenLabel eyebrow_{TextRole::Eyebrow, true}, headline_{TextRole::Headline, true};
+    detail::ScreenLabel section_{TextRole::Section}, updatesTitle_{TextRole::Section};
+    detail::ScreenLabel hint_{TextRole::Caption}, message_{TextRole::Caption};
+    detail::ScreenLabel includes_{TextRole::Body}, step1_{TextRole::Body}, step2_{TextRole::Body};
+    detail::ScreenLabel dropHint_{TextRole::Caption, true}, or_{TextRole::Caption, true};
+    detail::ScreenLabel cardLine_{TextRole::Body}, cardCaption_{TextRole::Caption};
+    detail::ScreenLabel calloutText_{TextRole::Body}, calloutCaption_{TextRole::Caption};
+    detail::ScreenLabel linkLead_{TextRole::Caption, true};
+    detail::ScreenLabel codeCaption_{TextRole::Caption, true}, code_{TextRole::Code, true};
+    detail::ScreenLabel signInText_{TextRole::Body};
+    detail::ScreenLabel overlayTitle_{TextRole::Title}, overlayText_{TextRole::Caption};
+    detail::ScreenLabel notice_{TextRole::Body}, copiedNote_{TextRole::Caption, true};
 
     detail::SegmentedControl tabs_;
     std::vector<Tab> tabKinds_;

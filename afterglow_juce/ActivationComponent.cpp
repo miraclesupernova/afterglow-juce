@@ -61,7 +61,9 @@ ActivationComponent::ActivationComponent(LicenseController& controller) : contro
     // The news box counts only with an address to send news to.
     trial_.onClick = [this] {
         const juce::String email = email_.getText().trim();
-        controller_.startTrial(email, email.isNotEmpty() && news_.getToggleState());
+        TrialOptions options;
+        options.news = email.isNotEmpty() && news_.getToggleState();
+        controller_.startTrial(email, options);
     };
     check_.onClick = [this] { controller_.checkNow(); };
     deactivate_.onClick = [this] { removeClicked(); };
@@ -207,7 +209,7 @@ void ActivationComponent::serialChanged() {
 
 ActivationComponent::Tab ActivationComponent::tab() const {
     const auto at = static_cast<std::size_t>(tabs_.selected());
-    return at < tabKinds_.size() ? tabKinds_[at] : Tab::activate;
+    return at < tabKinds_.size() ? tabKinds_[at] : Tab::Activate;
 }
 
 juce::String ActivationComponent::productName() const {
@@ -237,7 +239,7 @@ void ActivationComponent::refresh() {
     model_ = screenModel(v, now, t, product.isNotEmpty() ? product : t(Msg::ProductUnnamed),
                          enteringSerial_);
     if (v.busy && !v.signIn) {
-        model_.badge = {ScreenBadge::Tone::info, Icon::none, true};
+        model_.badge = {ScreenBadge::Tone::Info, Icon::None, true};
     }
     eyebrow_.setWords(eyebrowWords(branding_, t));
     eyebrow_.setVisible(eyebrow_.getText().isNotEmpty());
@@ -262,16 +264,16 @@ void ActivationComponent::refresh() {
     notice_.setVisible(noticeOn_);
     hideBody();
     switch (model_.body) {
-    case ScreenBody::tabs:
+    case ScreenBody::Tabs:
         showTabs(v, true);
         break;
-    case ScreenBody::signIn:
+    case ScreenBody::SignIn:
         showSignIn(v);
         break;
-    case ScreenBody::card:
+    case ScreenBody::Card:
         showCard(v);
         break;
-    case ScreenBody::problem:
+    case ScreenBody::Problem:
         showProblem(v);
         break;
     }
@@ -326,7 +328,7 @@ void ActivationComponent::showMessage(const View& v) {
     fieldRefused_ =
         messageIsError_ && v.lastAction == Action::Activate && !v.busy && !serialEdited_;
     // In the Activate tab the hint's place carries it; a busy action says nothing more.
-    if (model_.body == ScreenBody::tabs && tab() == Tab::activate) {
+    if (model_.body == ScreenBody::Tabs && tab() == Tab::Activate) {
         const bool ours = v.lastAction == Action::Activate || v.busy;
         hint_.setWords(v.busy && pending_ == &activate_ ? t(Msg::HintActivating)
                        : fieldRefused_                  ? words
@@ -336,7 +338,7 @@ void ActivationComponent::showMessage(const View& v) {
         }
     }
     setFieldError(serial_, fieldRefused_ && !v.busy);
-    if (v.busy || v.signIn || model_.body == ScreenBody::signIn) {
+    if (v.busy || v.signIn || model_.body == ScreenBody::SignIn) {
         words.clear();
     }
     if (!v.signIn) {

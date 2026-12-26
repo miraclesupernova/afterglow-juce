@@ -7,10 +7,10 @@
 /// time; a build without it fails to link, not quietly at a customer's.
 ///
 /// Threads: the SDK calls it on two, never on the audio thread. The licence worker calls it
-/// when licensing starts, once for each instance; the message thread calls it when the
-/// feedback form is shown and for each message sent (FeedbackOutbox). Those calls can come at
-/// the same moment, and so can two instances' workers. So it must be safe to call from several
-/// threads at once: build the configuration from constants, read nothing another thread
+/// when licensing starts, once for each instance; the message thread calls it for
+/// each feedback message sent (FeedbackOutbox) and when the form shows a problem. Those calls can
+/// come at the same moment, and so can two instances' workers. So it must be safe to call from
+/// several threads at once: build the configuration from constants, read nothing another thread
 /// writes, and wait for nothing (no lock the message thread may hold, no file, no network).
 ///
 ///     afterglow::juce_adapter::PluginConfig afterglow::juce_adapter::pluginConfig() {

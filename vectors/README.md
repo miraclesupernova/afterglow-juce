@@ -19,6 +19,7 @@ Files are tab-separated, one case per line. A line starting with `#` and a space
 | `coverage.tsv` | release coverage (`updates_until`, `max_major`) and version parsing | `coverage_test.cpp` |
 | `palette.tsv` | an accent's button colours on each theme | `branding_test.cpp` |
 | `client_codes.tsv` | every code the client API can answer a plugin, with its HTTP status and the routes that answer it | `client_codes_test.cpp` |
+| `content.tsv` | content keys, the claim that carries them and the files sealed with them | `content_test.cpp` |
 | `emails.tsv` | addresses the server and the SDK both take, and both refuse | `feedback_test.cpp` |
 
 `tokens.tsv` header lines give the key ID, the public key (base64url), the verification
@@ -34,11 +35,12 @@ every case the way the server's verifier does:
   with `ent` (entitlement codes, sorted and space-separated, as OAuth's `scope`),
   `updates_until` and `max_major`, a subscription's `subscription`, `paid_through`,
   `grace_until` and `owned`, a trial's `trial_until`, the licence's owner in `customer_name` and
-  `customer_email`, a token issued at the skew limit, and a
+  `customer_email`, the sealed `content_keys`, the ends of codes paid per period in
+  `ent_until` (`code=unix seconds`, space-separated), a token issued at the skew limit, and a
   payload with spaces between its JSON tokens or before the object (JSON allows them; only
-  after the object are they refused). Those thirteen (`lease_until`, `trial`, `offline`, `ent`,
+  after the object are they refused). Those fifteen (`lease_until`, `trial`, `offline`, `ent`,
   `updates_until`, `max_major`, `subscription`, `paid_through`, `grace_until`, `owned`,
-  `trial_until`, `customer_name`, `customer_email`) are
+  `trial_until`, `customer_name`, `customer_email`, `content_keys`, `ent_until`) are
   the only optional claims.
 - **Ignore** a claim you don't know, whatever its JSON value (nested at most 8 deep), unless
   the token's `crit` names it; a near-miss spelling (`Trial`, `DEV`) is such a claim, not the
@@ -116,11 +118,12 @@ is `ERROR`, or JSON: `{"device","nonce","product"}` for a request, and
    trimmed of spaces and tabs.
 2. Text before the `-----BEGIN AFTERGLOW …-----` line and after its `-----END …-----` line is
    ignored. Between those lines, every line is printable ASCII and none starts with `-----`.
-3. Headers are `Key: value`: the exact key, case included; each key once; no unknown key; in
-   any order; no empty value. `Version` is `1`. `Expires` is `YYYY-MM-DDTHH:MM:SSZ` and a real
+3. Headers are `Key: value`: the exact key, case included; each key once; in any order; no
+   empty value. A key the reader doesn't know is ignored. `Version` is `1`. `Expires` is `YYYY-MM-DDTHH:MM:SSZ` and a real
    UTC date and time (no fractions, no offsets: exactly what the server writes).
 4. A request has headers only: `Version`, `Product`, `Device`, `Nonce`, and optionally the
-   device details `Computer`, `OS`, `Host`, `Format` and `Plugin-Version`. Its values follow
+   device details `Computer`, `OS`, `Host`, `Format` and `Plugin-Version`, and the version of
+   the SDK that wrote it, `SDK`. Its values follow
    the API patterns. A licence file has headers (`Version`, `License`, `Product`, `Device`,
    `Expires` in RFC 3339, `Credential`), then one empty line, then the token's lines. Those
    lines join into the token, and no further line may be empty.
@@ -128,7 +131,7 @@ is `ERROR`, or JSON: `{"device","nonce","product"}` for a request, and
    to the pending request: no `expect_sub`, and the request's nonce.
 
 The plugin writes a request byte for byte as the server would: the four required headers,
-then the details it knows, in the order above.
+then the details it knows, in the order above (the vectors have no `SDK`).
 
 ## Device fingerprints (spec v1)
 
@@ -159,6 +162,22 @@ the API's operation IDs, separated by spaces; `result` stands for the result cod
 for an error any client route can answer. The server's tests write the file from the API's own
 description and fail when it is stale, so a code the server gains appears here, and
 `client_codes_test.cpp` then fails until the licence window has a sentence for it.
+
+## Content
+
+`content.tsv` holds, by its first field:
+
+- `key`: a content key as the console shows it, its ID and its 32 bytes (base64url).
+- `claim`: a `content_keys` claim with the device credential, licence, product and device to open it
+  with, and the keys that come out, or `INVALID`.
+- `file`: a sealed file (base64url) and what opening it with the keys above gives: the content,
+  `NO_KEY` or `DAMAGED`.
+
+A claim is a 24-byte nonce, the keys under XChaCha20-Poly1305, and the tag. The encryption key is
+BLAKE2b-256 of `afterglow content keys v1` keyed with the credential; the associated data is that same
+text, the licence, the product and the device, joined by newlines. A file is `AFGLCT01`, the key's
+8-byte ID, a 24-byte nonce, the content under XChaCha20-Poly1305 and the tag, with the first 16 bytes
+as associated data. The file is generated by the command-line tool's tests.
 
 ## Emails
 

@@ -8,15 +8,17 @@
 ///  2. Text before the BEGIN line and after the END line is ignored, so a file pasted into an
 ///     email still reads. Between them every line is printable ASCII and none starts with
 ///     "-----".
-///  3. Headers are "Key: value": the exact key, case included; each once; none unknown; any
-///     order; no empty value. Version is 1. Expires is YYYY-MM-DDTHH:MM:SSZ, a real UTC
+///  3. Headers are "Key: value": the exact key, case included; each once; any
+///     order; no empty value. A header the reader does not know is ignored, so a newer server
+///     or SDK can add one: Version, which is 1, changes only for what an older reader must not
+///     misread. Expires is YYYY-MM-DDTHH:MM:SSZ, a real UTC
 ///     date and time.
 ///  4. A request is headers only (Version, Product, Device, Nonce), with values the API
 ///     accepts, and optionally the computer's details (Computer, OS, Host, Format,
-///     Plugin-Version): UTF-8 with every byte above "~", and "%", written as "%" and two
-///     upper-case hex digits; decoded, valid UTF-8 of at most 200 bytes, no control character. A
-///     licence file is headers (Version, License, Product, Device, Expires, Credential), one empty
-///     line, then the token's lines, which join into the token.
+///     Plugin-Version) and the SDK's version (SDK): UTF-8 with every byte above "~", and "%",
+///     written as "%" and two upper-case hex digits; decoded, valid UTF-8 of at most 200 bytes, no
+///     control character. A licence file is headers (Version, License, Product, Device, Expires,
+///     Credential), one empty line, then the token's lines, which join into the token.
 ///  5. From a licence file only the credential and the token are used: verify the token with
 ///     verifyFor(), as the answer to the pending request (its nonce, no licence ID).
 #pragma once
@@ -36,10 +38,11 @@ constexpr std::size_t kMaxOfflineFileBytes = std::size_t{16} * 1024;
 /// What an air-gapped plugin asks for: this product, on this device, answered with this
 /// nonce. The plugin keeps the nonce to verify the answer.
 struct DeviceRequest {
-    std::string productId; ///< "prd_...".
-    std::string deviceId;  ///< "agd1_...".
-    std::string nonce;     ///< 16 to 64 of [A-Za-z0-9_-].
-    DeviceDetails device;  ///< The computer, for people: "License file ready for Studio Mac".
+    std::string productId;    ///< "prd_...".
+    std::string deviceId;     ///< "agd1_...", "agp1_..." or "agn1_...".
+    std::string nonce;        ///< 16 to 64 of [A-Za-z0-9_-].
+    DeviceDetails device;     ///< The computer, for people: "License file ready for Studio Mac".
+    std::string sdkVersion{}; ///< The SDK that wrote it (the SDK header), for support.
 };
 
 /// The request as the plugin writes it, for the customer to carry to a connected machine.

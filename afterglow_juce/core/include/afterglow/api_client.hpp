@@ -113,9 +113,21 @@ std::optional<std::string> newNonce(Entropy& entropy);
 /// a call in the plugin's diagnostics matches the server's side of it.
 constexpr std::string_view kRequestIdHeader = "Request-Id";
 
+/// The header that says which SDK a call comes from (version.hpp), so the server's logs show
+/// what is still in use. It decides nothing.
+constexpr std::string_view kSdkVersionHeader = "Afterglow-Sdk";
+
 /// A fresh request ID: "agr_" and 16 lowercase hex characters (8 random bytes). Nothing when
 /// entropy fails; the request then goes without one.
 std::optional<std::string> newRequestId(Entropy& entropy);
+
+/// What starting a trial may carry besides the email. Set its fields by name: later versions add
+/// to it.
+struct TrialOptions {
+    /// The user agreed to get the seller's news at the email address (an unticked box they
+    /// ticked). Ignored without an email.
+    bool news = false;
+};
 
 /// The client API, for one product on one device.
 class ApiClient {
@@ -133,7 +145,8 @@ class ApiClient {
     Answer migrate(std::string_view license, std::int64_t nowUnix);
     /// POST /v1/client/trials: start or resume this device's trial. email may be empty. news:
     /// the user ticked the box to get the seller's news; sent only with an email.
-    Answer startTrial(std::string_view email, std::int64_t nowUnix, bool news = false);
+    Answer startTrial(std::string_view email, std::int64_t nowUnix,
+                      const TrialOptions& options = {});
     /// POST .../validate: confirm the seat this device holds.
     /// credential is this device's (empty: none sent); with it, the server also records the
     /// device's details and last use, at most once a day. The answer is the same

@@ -1,7 +1,7 @@
 /// @file JuceTransport.h
 /// The Transport port: the system's HTTP stack, so the system's certificate store. On Apple an
-/// NSURLSession the transport owns (JuceTransportApple.mm); elsewhere juce::WebInputStream
-/// (WinINet, or libcurl on Linux).
+/// NSURLSession the transport owns (JuceTransportApple.mm); on Windows juce::WebInputStream
+/// (WinINet, JuceTransportWeb.cpp); on Linux libcurl (JuceTransportCurl.cpp).
 ///
 /// - No redirects: the API never redirects, and following one could carry the publishable key
 ///   and the device credential elsewhere.

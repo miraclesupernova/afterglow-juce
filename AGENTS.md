@@ -16,7 +16,8 @@ plugin instead, read the [JUCE SDK guide](https://docs.afterglow.audio/docs/juce
 | `vectors/` | Test cases the licence server and this SDK both pass. `vectors/README.md` states each format's rules. | Read by the core's tests. |
 
 Each folder has a README with more detail. The core and the platform layer also build as CMake
-libraries, for their own tests; a plugin never links those.
+libraries, for their own tests and for projects without JUCE (`afterglow_juce/core/README.md`). A
+plugin that has the module never links those: it compiles the same sources itself.
 
 ## Build and test
 

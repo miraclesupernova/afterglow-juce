@@ -22,6 +22,8 @@ std::unique_ptr<InstallerFetch> makeInstallerFetch() {
     return std::make_unique<TransportFetch>();
 }
 
+namespace detail {
+
 juce::File installerFolder(const juce::File& home, const juce::File& desktop) {
     const juce::File downloads = home.getChildFile("Downloads");
     return !downloads.isDirectory() && desktop.isDirectory() ? desktop : downloads;
@@ -265,4 +267,5 @@ juce::File UpdateDownload::keep(const juce::File& part, const std::string& name)
     return {};
 }
 
+} // namespace detail
 } // namespace afterglow::juce_adapter

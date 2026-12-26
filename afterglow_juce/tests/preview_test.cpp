@@ -11,8 +11,10 @@ using afterglow::juce_adapter::ActivationComponent;
 using afterglow::juce_adapter::Branding;
 using afterglow::juce_adapter::forEachScreenState;
 using afterglow::juce_adapter::previewScreens;
+using afterglow::juce_adapter::ScreenLanguage;
 using afterglow::juce_adapter::ScreenPreviewOptions;
 using afterglow::juce_adapter::screenPreviewStates;
+using afterglow::juce_adapter::ScreenText;
 
 TEST_CASE("preview: one PNG for each state and size, as named", "[preview]") {
     const juce::TemporaryFile scratch;
@@ -97,6 +99,7 @@ std::shared_ptr<const juce::Drawable> squareLogo() {
 // Not run by default: writes every state in the neutral dark and light themes and a plugin's
 // (an accent, a background, its own typeface and logo), for a person to look at.
 // AFTERGLOW_PREVIEW_DIR=/some/folder afterglow_juce_tests "[.preview]"
+// The dark and gold sets are drawn in each of the SDK's languages too ("de-dark-", "ja-gold-").
 TEST_CASE("preview: the full set, for a person", "[.preview]") {
     const char* dir = std::getenv("AFTERGLOW_PREVIEW_DIR");
     if (dir == nullptr) {
@@ -104,7 +107,7 @@ TEST_CASE("preview: the full set, for a person", "[.preview]") {
     }
     for (const juce::String look : {"dark", "light", "gold"}) {
         Branding b;
-        b.appearance = look == "light" ? Branding::Appearance::light : Branding::Appearance::dark;
+        b.appearance = look == "light" ? Branding::Appearance::Light : Branding::Appearance::Dark;
         b.productName = "Meridian";
         b.productVersion = "1.3.2";
         b.trialIncludes = {"Every feature and preset, for 14 days", "No card or account needed",
@@ -118,5 +121,14 @@ TEST_CASE("preview: the full set, for a person", "[.preview]") {
         ScreenPreviewOptions o;
         o.prefix = look + "-";
         CHECK(!previewScreens(b, juce::File(dir), o).isEmpty());
+        if (look == "light") {
+            continue;
+        }
+        for (const auto& [prefix, language] : {std::pair{"de-", ScreenLanguage::German},
+                                               std::pair{"ja-", ScreenLanguage::Japanese}}) {
+            o.prefix = prefix + look + "-";
+            o.text = ScreenText::in(language);
+            CHECK(!previewScreens(b, juce::File(dir), o).isEmpty());
+        }
     }
 }

@@ -90,7 +90,7 @@ juce::AttributedString ScreenLabel::layoutText(float width) const {
     const auto& spans = spans_.empty() ? words : spans_;
     for (const auto& s : spans) {
         juce::Font f = s.role == role_ ? base : roleFont(*this, s.role);
-        if (s.role == TextRole::mono) { // a code in words: the words' size
+        if (s.role == TextRole::Mono) { // a code in words: the words' size
             f = f.withPointHeight(base.getHeightInPoints() - 1.0F);
         }
         a.append(s.text, f, colour);

@@ -4,7 +4,11 @@
 /// (vectors/coverage.tsv).
 #include "afterglow/coverage.hpp"
 
+#include "afterglow/schedule.hpp"
+
+#include <algorithm>
 #include <array>
+#include <utility>
 
 namespace afterglow {
 namespace {
@@ -103,6 +107,74 @@ bool hasEntitlement(const Claims& claims, std::string_view code) noexcept {
         }
     }
     return false;
+}
+
+namespace {
+
+/// The end code has of its own in entUntil: nothing when it has none, 0 (long past) when the
+/// entry is malformed.
+std::optional<std::int64_t> ownEnd(std::string_view entUntil, std::string_view code) noexcept {
+    bool more = true;
+    while (more) {
+        std::string_view at = next(entUntil, ' ', more);
+        bool hasTime = false;
+        if (next(at, '=', hasTime) != code) {
+            continue;
+        }
+        if (!hasTime || at.empty() || at.size() > 12 || !digits(at)) {
+            return 0;
+        }
+        std::int64_t end = 0;
+        for (const char c : at) {
+            end = end * 10 + (c - '0');
+        }
+        return end;
+    }
+    return std::nullopt;
+}
+
+} // namespace
+
+bool hasEntitlement(const Claims& claims, std::string_view code,
+                    std::int64_t nowUnixSeconds) noexcept {
+    if (!claims.valid || code.empty()) {
+        return false;
+    }
+    const auto end = ownEnd(claims.entUntil, code);
+    return end ? nowUnixSeconds < *end : hasEntitlement(claims, code);
+}
+
+std::int64_t settleEntitlements(Claims& claims, std::int64_t nowUnixSeconds) {
+    std::int64_t nextEnd = kNever;
+    std::string settled;
+    const auto keep = [&](std::string_view code) {
+        if (!settled.empty()) {
+            settled += ' ';
+        }
+        settled += code;
+    };
+    std::string_view rest = claims.ent;
+    bool more = !rest.empty();
+    while (more) {
+        const auto code = next(rest, ' ', more);
+        if (!ownEnd(claims.entUntil, code)) {
+            keep(code);
+        }
+    }
+    rest = claims.entUntil;
+    more = !rest.empty();
+    while (more) {
+        std::string_view entry = next(rest, ' ', more);
+        bool hasTime = false;
+        const auto code = next(entry, '=', hasTime);
+        const auto end = ownEnd(claims.entUntil, code);
+        if (!code.empty() && end && nowUnixSeconds < *end) {
+            keep(code);
+            nextEnd = std::min(nextEnd, *end);
+        }
+    }
+    claims.ent = std::move(settled);
+    return nextEnd;
 }
 
 std::optional<std::int64_t> versionMajor(std::string_view version) noexcept {

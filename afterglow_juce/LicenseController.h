@@ -23,9 +23,11 @@
 #include "Backend.h"
 #include "UpdateDownload.h"
 
+#include <afterglow/content.hpp>
 #include <afterglow/coverage.hpp>
 #include <afterglow/licensing.hpp>
 #include <atomic>
+#include <condition_variable>
 #include <cstdint>
 #include <deque>
 #include <functional>
@@ -93,7 +95,8 @@ struct View {
     /// When the worker made this View, on the backend's clock (the one Licensing decides by),
     /// Unix seconds: the screens date everything by it, never by the wall clock, so what they
     /// show agrees with the licence logic. The worker publishes again whenever the screens'
-    /// words would change with time alone (nextScreenChange), so it is never stale for them.
+    /// words would change with time alone (nextScreenChange), so it is never stale for them, and
+    /// at least hourly, when the token behind it is verified again.
     std::int64_t nowUnix = 0;
     /// The server refused to lend this licence's seat (BORROWING_NOT_ALLOWED: its policy has
     /// no borrowing). No answer says so before a borrow is asked for, so until one is refused
@@ -169,7 +172,8 @@ struct View {
     /// Whether the licence in use grants entitlement code (coverage.hpp): false without one, or
     /// when its state lets no new session play (expired, revoked, unlicensed). The plugin
     /// decides what a missing entitlement means, such as a feature hidden; the SDK never
-    /// silences audio for it.
+    /// silences audio for it. An add-on paid by the month stops here at its own end, online or
+    /// not, within a minute: the worker publishes a new View then.
     bool hasEntitlement(std::string_view code) const noexcept {
         return claims && allowsNewSession(snapshot) && afterglow::hasEntitlement(*claims, code);
     }
@@ -250,10 +254,21 @@ class LicenseController : public juce::ChangeBroadcaster, private juce::Thread {
     /// plugin's own settings. Message thread only; listen for changes to show a new one.
     std::optional<LicenseHolder> licensedTo() const { return view().licensedTo(); }
 
+    /// Opens content the seller sealed with `afterglow content seal`. Any thread but the audio
+    /// one: it allocates, decrypts the whole file, and waits up to kContentWaitMs for the
+    /// licence file's first read (never for the network). Locked until a licence is in use:
+    /// call it again when this controller broadcasts a change. A key the licence hasn't brought
+    /// yet is asked for, at most hourly. Once a licence has brought the
+    /// keys they stay until the plugin closes, so a later refusal never takes content away
+    /// from a session.
+    OpenedContent openContent(const void* data, std::size_t size) const;
+    /// How long openContent() waits for the licence file, once start() was called.
+    static constexpr int kContentWaitMs = 1'000;
+
     /// Commands for the UI: queued, run on the worker in order. Message thread.
     void activate(const juce::String& serial);
     /// news: the trial screen's box to get the seller's news, ticked (sent only with an email).
-    void startTrial(const juce::String& email, bool news = false);
+    void startTrial(const juce::String& email, TrialOptions options = {});
     void checkNow();
     void lease();
     void borrow(std::int64_t seconds);
@@ -300,6 +315,8 @@ class LicenseController : public juce::ChangeBroadcaster, private juce::Thread {
 
     void enqueue(Action action, Command command);
     void publish(Licensing& licensing, const Outcome* commandOutcome, Action action = Action::None);
+    /// Adds the keys the licence brings to those openContent() uses. Worker.
+    void keepContentKeys(const Licensing& licensing);
     /// Publishes again when the screens' words have changed with time alone since the last
     /// View (or the clock went back), so View::nowUnix is never stale for them.
     void republishWhenDue(Licensing& licensing);
@@ -329,29 +346,35 @@ class LicenseController : public juce::ChangeBroadcaster, private juce::Thread {
     std::atomic<std::uint32_t> notices_{0};
     std::mutex queueMutex_;
     std::deque<Queued> queue_; // guarded by queueMutex_
+    mutable std::mutex contentMutex_;
+    mutable std::condition_variable contentReady_;
+    mutable std::atomic<bool> keyWanted_{false}; // content waits for a key no answer brought yet
+    std::vector<ContentKey> contentKeys_;        // guarded by contentMutex_; only ever added to
+    bool contentRead_ = false; // guarded by contentMutex_: the licence file was read
     // busy is worked out where the view lands, on the message thread: a view the worker posted
     // before a command was asked for must not clear the busy that command set.
     std::uint64_t enqueued_ = 0;  // message thread: commands asked for
     std::uint64_t completed_ = 0; // worker: commands run
     juce::WaitableEvent wake_;
-    View view_;                                // message thread
-    Outcome lastOutcome_;                      // worker
-    Action lastAction_ = Action::None;         // worker
-    std::int64_t lastAt_ = 0;                  // worker
-    std::int64_t viewAt_ = 0;                  // worker: the last View's nowUnix
-    std::int64_t viewDueAt_ = kNever;          // worker: when the last View's words change
-    std::optional<UpdateCheck> update_;        // worker
-    std::int64_t nextUpdateCheck_ = 0;         // worker, Unix seconds
-    std::string updateFor_;                    // worker: the licence update_ was checked for
-    std::string borrowingOffFor_;              // worker: the licence a borrow was refused for
-    bool betaUpdates_ = false;                 // worker: the customer's opt-in
-    std::string buyUrl_;                       // worker: PluginConfig::buyUrl
-    std::string skippedVersion_;               // worker: Backend::skippedVersion()
-    std::unique_ptr<UpdateDownload> download_; // made with the controller; reset first at its end
+    View view_;                         // message thread
+    Outcome lastOutcome_;               // worker
+    Action lastAction_ = Action::None;  // worker
+    std::int64_t lastAt_ = 0;           // worker
+    std::int64_t viewAt_ = 0;           // worker: the last View's nowUnix
+    std::int64_t viewDueAt_ = kNever;   // worker: when the last View is due again
+    std::optional<UpdateCheck> update_; // worker
+    std::int64_t nextUpdateCheck_ = 0;  // worker, Unix seconds
+    std::string updateFor_;             // worker: the licence update_ was checked for
+    std::string borrowingOffFor_;       // worker: the licence a borrow was refused for
+    bool betaUpdates_ = false;          // worker: the customer's opt-in
+    std::string buyUrl_;                // worker: PluginConfig::buyUrl
+    std::string skippedVersion_;        // worker: Backend::skippedVersion()
+    std::unique_ptr<detail::UpdateDownload>
+        download_;                      // made with the controller; reset first at its end
     bool trialOffered_ = true;          // worker: the build has a trial, and the server agrees
     bool migrationSettled_ = true;      // worker: Backend::migrationSettled(), as of the start
     bool migrating_ = false;            // worker: migrateIfDue() is sending
-    DeviceIdentity device_;             // worker: describeDevice(), at the start
+    DeviceIdentity device_;             // worker: describeDevice(), of the last View
     std::string storageFailure_;        // worker: the last storage failure's code
     std::int64_t storageFailureAt_ = 0; // worker
     std::uint64_t callsShown_ = 0;      // worker: the calls the last View carried

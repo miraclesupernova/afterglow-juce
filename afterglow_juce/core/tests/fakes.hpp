@@ -36,6 +36,7 @@ struct SharedFile {
     std::optional<std::string> blob; ///< Missing when empty.
     bool failReads = false;
     bool failWrites = false;
+    bool failRemoves = false;
     int writes = 0;
     int reads = 0;
     std::function<void()> beforeRead; ///< Another process's write, between our reads.
@@ -76,6 +77,9 @@ class MemoryStorage : public Storage {
         return true;
     }
     bool remove() override {
+        if (file_->failRemoves) {
+            return false;
+        }
         file_->blob.reset();
         file_->stamped.reset();
         return true;
@@ -94,7 +98,9 @@ class FakeLock : public Lock {
     bool available = true;
     bool held = false;
     int taken = 0;
-    bool acquire(int) override {
+    int lastWaitMs = 0; ///< The wait last asked for.
+    bool acquire(int waitMs) override {
+        lastWaitMs = waitMs;
         if (!available || held) {
             return false;
         }
@@ -110,12 +116,15 @@ class FakeFingerprint : public Fingerprint {
   public:
     explicit FakeFingerprint(std::optional<std::string> id) : id_(std::move(id)) {}
     std::string_view platformName() const override { return "macos"; }
-    std::optional<std::string> machineId() const override { return id_; }
+    std::optional<std::string> machineId() const override {
+        return failedReads-- > 0 ? std::nullopt : id_;
+    }
     std::optional<std::string> sellerId() const override { return seller; }
     std::optional<std::string> computerName() const override { return name; }
 
     std::optional<std::string> seller; ///< The seller's own ID, when the test sets one.
     std::optional<std::string> name;   ///< The computer's name, when the test allows it.
+    mutable int failedReads = 0;       ///< How many reads fail before one answers.
 
   private:
     std::optional<std::string> id_;

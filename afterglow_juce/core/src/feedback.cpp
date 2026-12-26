@@ -2,6 +2,7 @@
 /// The feedback request and the reading of its answer.
 #include "afterglow/feedback.hpp"
 
+#include "afterglow/version.hpp"
 #include "api_wire.hpp"
 #include "utf8.hpp"
 
@@ -210,7 +211,8 @@ FeedbackAnswer sendFeedback(Transport& transport, Entropy& entropy, const ApiCon
     request.body = body(config, f);
     request.headers = {{"Authorization", "Bearer " + config.publishableKey},
                        {"Content-Type", "application/json"},
-                       {"Accept", "application/json"}};
+                       {"Accept", "application/json"},
+                       {std::string(kSdkVersionHeader), std::string(kSdkVersion)}};
     if (auto id = newRequestId(entropy)) {
         request.headers.emplace(kRequestIdHeader, std::move(*id));
     }

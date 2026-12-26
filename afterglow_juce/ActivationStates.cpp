@@ -19,7 +19,7 @@ void want(juce::Component& c, bool on = true) {
     c.getProperties().set(kWanted, on);
 }
 
-void show(juce::Button& b, ButtonRole role, Icon icon = Icon::none, bool small = false) {
+void show(juce::Button& b, ButtonRole role, Icon icon = Icon::None, bool small = false) {
     setButtonRole(b, role);
     setButtonIcon(b, icon);
     setButtonSmall(b, small);
@@ -46,13 +46,13 @@ void ActivationComponent::showTabs(const View& v, bool on) {
     const bool offerTrial = (s == LicenseState::Unlicensed || s == LicenseState::Loading) &&
                             v.trialOffered && !enteringSerial_;
     const Tab was = tab();
-    tabKinds_ = {Tab::activate};
+    tabKinds_ = {Tab::Activate};
     juce::StringArray names{t(Msg::TabActivate)};
     if (offerTrial) {
-        tabKinds_.push_back(Tab::trial);
+        tabKinds_.push_back(Tab::Trial);
         names.add(t(Msg::TabTrial));
     }
-    tabKinds_.push_back(Tab::offline);
+    tabKinds_.push_back(Tab::Offline);
     names.add(t(Msg::TabOffline));
     tabs_.setSegments(names);
     // The tab shown stays where it still is; one that went (the server has no trial) leaves
@@ -69,25 +69,25 @@ void ActivationComponent::showTabs(const View& v, bool on) {
     tabs_.setEnabled(idle);
     want(section_, on);
     switch (tab()) {
-    case Tab::activate: {
+    case Tab::Activate: {
         section_.setWords(t(Msg::CaptionActivate));
         const bool activating = v.busy && pending_ == &activate_;
         activate_.setButtonText(t(activating ? Msg::ButtonActivating : Msg::ButtonActivate));
-        show(activate_, ButtonRole::primary);
+        show(activate_, ButtonRole::Primary);
         setButtonBusy(activate_, activating);
         activate_.setEnabled(idle || activating); // busy, not disabled: it shows the work
         want(serial_);
         serial_.setEnabled(idle);
         want(hint_);
         orOffered_ = true; // shown by the layout, where it fits
-        show(signIn_, ButtonRole::secondary, Icon::user);
+        show(signIn_, ButtonRole::Secondary, Icon::User);
         if (!v.buyLink().empty()) {
             buy_.setButtonText(t(Msg::ButtonBuy));
-            show(buy_, ButtonRole::secondary, Icon::bag);
+            show(buy_, ButtonRole::Secondary, Icon::Bag);
         }
         break;
     }
-    case Tab::trial:
+    case Tab::Trial:
         section_.setWords(t(Msg::CaptionTrial));
         includes_.setWords(branding_.trialIncludes.joinIntoString("\n"));
         includes_.setLinePitch(22); // 20 of text and 2 apart, as the ticks are drawn
@@ -96,16 +96,16 @@ void ActivationComponent::showTabs(const View& v, bool on) {
         // Unticked until the customer ticks it; it counts only with an address to send to.
         want(news_);
         news_.setEnabled(idle);
-        show(trial_, ButtonRole::primary);
+        show(trial_, ButtonRole::Primary);
         break;
-    case Tab::offline:
+    case Tab::Offline:
         section_.setWords(t(Msg::CaptionOffline));
         want(step1_);
         want(step2_);
         // Once a request is saved, loading the file that comes back is the next step.
-        show(saveRequest_, requestSaved_ ? ButtonRole::secondary : ButtonRole::primary,
-             Icon::fileDown);
-        show(loadFile_, requestSaved_ ? ButtonRole::primary : ButtonRole::secondary, Icon::fileUp);
+        show(saveRequest_, requestSaved_ ? ButtonRole::Secondary : ButtonRole::Primary,
+             Icon::FileDown);
+        show(loadFile_, requestSaved_ ? ButtonRole::Primary : ButtonRole::Secondary, Icon::FileUp);
         dropOffered_ = true; // shown by the layout, where it fits
         break;
     }
@@ -125,9 +125,9 @@ void ActivationComponent::showSignIn(const View& v) {
     for (auto* l : {&code_, &codeCaption_, &signInText_}) {
         want(*l);
     }
-    show(openPage_, ButtonRole::primary, Icon::external);
-    show(copyLink_, ButtonRole::secondary, Icon::copy);
-    show(cancelSignIn_, ButtonRole::secondary);
+    show(openPage_, ButtonRole::Primary, Icon::External);
+    show(copyLink_, ButtonRole::Secondary, Icon::Copy);
+    show(cancelSignIn_, ButtonRole::Secondary);
     if (startedHere_ && v.signIn->userCode != openedCode_) {
         openedCode_ = v.signIn->userCode;
         // Spent on this code: the next one is opened only by the window whose click asked for
@@ -151,25 +151,25 @@ void ActivationComponent::showCard(const View& v) {
     } else if (const auto holder = v.licensedTo()) {
         const juce::String sentence = t(Msg::CardLicensedTo, {{"holder", "{holder}"}});
         const int at = sentence.indexOf("{holder}");
-        std::vector<ScreenLabel::Span> spans{{sentence.substring(0, at), TextRole::body}};
+        std::vector<ScreenLabel::Span> spans{{sentence.substring(0, at), TextRole::Body}};
         if (holder->name.isNotEmpty()) {
-            spans.push_back({holder->name, TextRole::strong});
+            spans.push_back({holder->name, TextRole::Strong});
             if (holder->email.isNotEmpty()) {
-                spans.push_back({" (" + holder->email + ")", TextRole::body});
+                spans.push_back({" (" + holder->email + ")", TextRole::Body});
             }
         } else {
-            spans.push_back({holder->email, TextRole::strong});
+            spans.push_back({holder->email, TextRole::Strong});
         }
-        spans.push_back({sentence.substring(at + 8), TextRole::body});
+        spans.push_back({sentence.substring(at + 8), TextRole::Body});
         cardLine_.setSpans(spans);
-        caption.push_back({details, TextRole::caption});
+        caption.push_back({details, TextRole::Caption});
     } else {
         cardLine_.setWords(details.isNotEmpty() ? details : t(Msg::HeadlineLicensed));
     }
     if (!licence.empty()) {
         if (!caption.empty() && caption.front().text.isNotEmpty()) {
             caption.push_back(
-                {t(Msg::FormatJoined, {{"first", ""}, {"second", ""}}), TextRole::caption});
+                {t(Msg::FormatJoined, {{"first", ""}, {"second", ""}}), TextRole::Caption});
         } else {
             caption.clear();
         }
@@ -180,24 +180,24 @@ void ActivationComponent::showCard(const View& v) {
     want(cardCaption_, !caption.empty());
     const bool floating = s == LicenseState::FloatingLeased;
     if (!floating) {
-        show(check_, ButtonRole::secondary, Icon::refresh, true);
+        show(check_, ButtonRole::Secondary, Icon::Refresh, true);
     }
     if (floating) {
-        show(release_, ButtonRole::secondary, Icon::none, true);
+        show(release_, ButtonRole::Secondary, Icon::None, true);
         if (!v.borrowingOff) {
-            show(borrow_, ButtonRole::secondary, Icon::none, true);
+            show(borrow_, ButtonRole::Secondary, Icon::None, true);
         }
     }
     // A borrow counts on the server until its end, and the server refuses to deactivate the
     // computer until then (BORROWED_SEAT_HELD): the details line says why.
     if (v.borrowHeldUntil <= now) {
-        show(deactivate_, ButtonRole::danger, Icon::none, true);
+        show(deactivate_, ButtonRole::Danger, Icon::None, true);
     }
     bool primaryTaken = false;
     if (s == LicenseState::Trial) {
         if (!v.buyLink().empty()) {
             buy_.setButtonText(t(Msg::ButtonBuy));
-            show(buy_, ButtonRole::primary, Icon::bag);
+            show(buy_, ButtonRole::Primary, Icon::Bag);
             primaryTaken = true;
         }
         linkLead_.setWords(t(Msg::LinkAlreadyBought));
@@ -238,18 +238,18 @@ void ActivationComponent::showProblem(const View& v) {
     buy_.setButtonText(t(s == LicenseState::Expired && !trial ? Msg::ButtonRenew : Msg::ButtonBuy));
     switch (s) {
     case LicenseState::GracePeriod:
-        show(check_, ButtonRole::primary, Icon::refresh);
+        show(check_, ButtonRole::Primary, Icon::Refresh);
         break;
     case LicenseState::Revoked:
-        show(otherSerial_, ButtonRole::primary, Icon::key);
+        show(otherSerial_, ButtonRole::Primary, Icon::Key);
         if (canBuy) {
-            show(buy_, ButtonRole::secondary, Icon::bag);
+            show(buy_, ButtonRole::Secondary, Icon::Bag);
         }
         break;
     case LicenseState::FloatingLeaseLost:
-        show(lease_, ButtonRole::primary, Icon::refresh);
+        show(lease_, ButtonRole::Primary, Icon::Refresh);
         if (canBuy) {
-            show(buy_, ButtonRole::secondary, Icon::bag);
+            show(buy_, ButtonRole::Secondary, Icon::Bag);
         }
         if (model_.offersOtherSerial) {
             offerSerialLink();
@@ -263,13 +263,13 @@ void ActivationComponent::showProblem(const View& v) {
         const bool renewable = !v.licenseId.empty() && (!trial || waits);
         const bool buyLeads = canBuy && !waits;
         if (buyLeads) {
-            show(buy_, ButtonRole::primary, Icon::bag);
+            show(buy_, ButtonRole::Primary, Icon::Bag);
         }
         if (renewable) {
-            show(check_, buyLeads ? ButtonRole::secondary : ButtonRole::primary, Icon::refresh);
+            show(check_, buyLeads ? ButtonRole::Secondary : ButtonRole::Primary, Icon::Refresh);
         }
         if (canBuy && waits && !v.clockBehind) {
-            show(buy_, ButtonRole::secondary, Icon::bag);
+            show(buy_, ButtonRole::Secondary, Icon::Bag);
         }
         if (model_.offersOtherSerial) {
             offerSerialLink();
@@ -285,7 +285,7 @@ void ActivationComponent::showProblem(const View& v) {
     }
     const bool on = activated(s);
     if (on && v.borrowHeldUntil <= now) {
-        show(deactivate_, ButtonRole::danger);
+        show(deactivate_, ButtonRole::Danger);
     }
     if (on) {
         want(updatesTitle_);
@@ -327,11 +327,11 @@ void ActivationComponent::hideBody() {
     for (auto* b :
          {&activate_, &trial_, &check_, &deactivate_, &release_, &lease_, &borrow_, &saveRequest_,
           &loadFile_, &signIn_, &openPage_, &copyLink_, &cancelSignIn_, &buy_, &otherSerial_}) {
-        setButtonRole(*b, ButtonRole::secondary);
+        setButtonRole(*b, ButtonRole::Secondary);
         setButtonSmall(*b, false);
         setButtonBusy(*b, false);
     }
-    setButtonRole(serialLink_, ButtonRole::link);
+    setButtonRole(serialLink_, ButtonRole::Link);
 }
 
 /// The marks applied: each part shown or hidden only where that changes it, so the field being

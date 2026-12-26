@@ -1,6 +1,7 @@
 // RecordingTransport and the facts diagnostics show. Included by afterglow_juce.cpp.
 
 namespace afterglow::juce_adapter {
+namespace detail {
 
 HttpResponse RecordingTransport::send(const HttpRequest& request) {
     CallRecord call;
@@ -33,6 +34,8 @@ std::uint64_t RecordingTransport::made() const {
     const std::lock_guard<std::mutex> lock(mutex_);
     return seq_;
 }
+
+} // namespace detail
 
 std::string withoutHome(const std::string& path, const std::string& home) {
     if (home.empty() || path.compare(0, home.size(), home) != 0) {

@@ -59,22 +59,26 @@ std::optional<PublicKey> parsePublicKey(std::string_view id, std::string_view ba
 
 /// The signed content of a token. Optional claims are zero, false or empty when absent.
 struct Claims {
-    std::string iss;               ///< Always "afterglow".
-    std::string sub;               ///< Licence ID; empty in an activation's NOT_FOUND answer.
-    std::string prd;               ///< Product ID.
-    std::string aud;               ///< Account ID.
-    std::string mode;              ///< "live" or "test".
-    std::string dev;               ///< Device ID.
-    std::string nonce;             ///< The nonce of the request it answers.
-    bool valid = false;            ///< Whether the licence is usable on this device.
-    std::string code;              ///< The result code, e.g. "VALID" or "REVOKED".
-    std::int64_t iat = 0;          ///< Issued at, Unix seconds.
-    std::int64_t validatedAt = 0;  ///< When the server decided, Unix seconds.
-    std::int64_t exp = 0;          ///< Expires, Unix seconds.
-    std::int64_t leaseUntil = 0;   ///< A floating seat's lease end; 0 when not floating.
-    bool trial = false;            ///< A trial licence.
-    bool offline = false;          ///< From an offline licence file.
-    std::string ent;               ///< Entitlement codes, sorted, space-separated.
+    std::string iss;              ///< Always "afterglow".
+    std::string sub;              ///< Licence ID; empty in an activation's NOT_FOUND answer.
+    std::string prd;              ///< Product ID.
+    std::string aud;              ///< Account ID.
+    std::string mode;             ///< "live" or "test".
+    std::string dev;              ///< Device ID.
+    std::string nonce;            ///< The nonce of the request it answers.
+    bool valid = false;           ///< Whether the licence is usable on this device.
+    std::string code;             ///< The result code, e.g. "VALID" or "REVOKED".
+    std::int64_t iat = 0;         ///< Issued at, Unix seconds.
+    std::int64_t validatedAt = 0; ///< When the server decided, Unix seconds.
+    std::int64_t exp = 0;         ///< Expires, Unix seconds.
+    std::int64_t leaseUntil = 0;  ///< A floating seat's lease end; 0 when not floating.
+    bool trial = false;           ///< A trial licence.
+    bool offline = false;         ///< From an offline licence file.
+    std::string ent;              ///< Entitlement codes, sorted, space-separated.
+    /// When codes the customer pays for per period stop, those that do before the token:
+    /// "code=unix seconds", space-separated. Read it through hasEntitlement() with a time
+    /// (coverage.hpp).
+    std::string entUntil;
     std::int64_t updatesUntil = 0; ///< Last release date covered, Unix seconds; 0 if none.
     std::int64_t maxMajor = 0;     ///< Highest major version covered; 0 if none.
     /// A licence sold by subscription: on its every token, valid or denied (a lapse too).
@@ -95,6 +99,10 @@ struct Claims {
     /// well-formed encoding (claimText()). They only inform: show them, never decide by them.
     std::string customerName;
     std::string customerEmail;
+    /// The product's content keys, sealed to this device's credential (content.hpp): on a valid
+    /// token only, and empty when the seller uses none or this device's credential is no longer
+    /// the activation's.
+    std::string contentKeys;
 };
 
 /// A customer_name or customer_email claim as text, or nothing. The claim is percent-encoded so

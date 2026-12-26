@@ -99,6 +99,9 @@ std::string FakeApi::token(const Request& r, const std::string& sub, const std::
     if (valid && l != nullptr && !l->ent.empty()) {
         p += ",\"ent\":" + q(l->ent);
     }
+    if (valid && l != nullptr && !l->entUntil.empty()) {
+        p += ",\"ent_until\":" + q(l->entUntil);
+    }
     if (valid && l != nullptr && l->updatesUntil != 0) {
         p += ",\"updates_until\":" + std::to_string(l->updatesUntil);
     }
@@ -106,6 +109,9 @@ std::string FakeApi::token(const Request& r, const std::string& sub, const std::
         p += ",\"max_major\":" + std::to_string(l->maxMajor);
     }
     p += valid && l != nullptr ? l->ownerClaims : std::string();
+    if (valid && l != nullptr) {
+        p += contentClaim(r, sub);
+    }
     if (l != nullptr && !sub.empty() && l->subscription) { // any token about the licence
         p += ",\"subscription\":true";
         p += l->owned ? std::string(",\"owned\":true")

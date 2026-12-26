@@ -366,7 +366,7 @@ TEST_CASE("feedback window: opened, closed, opened again", "[feedback][screens]"
     PluginFeedback feedback(server.ports());
     Branding b;
     b.productName = "Meridian";
-    b.appearance = Branding::Appearance::light;
+    b.appearance = Branding::Appearance::Light;
     feedback.setBranding(b);
     CHECK(server.asked == 0); // no window, nothing read yet
     feedback.open();

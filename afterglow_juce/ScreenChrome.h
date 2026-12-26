@@ -6,6 +6,8 @@
 
 namespace afterglow::juce_adapter {
 
+namespace detail {
+
 /// A window's spacing at its size: the compact frame at 440 by 380, the roomy one from 520
 /// by 500, in between in proportion. The headline's y follows the size, never the state.
 struct ScreenFrame {
@@ -15,8 +17,6 @@ struct ScreenFrame {
     bool wide = true;    ///< The body is wide enough for a field and its button on one row.
     juce::Rectangle<int> body;
 };
-
-namespace detail {
 
 ScreenFrame screenFrame(const Theme& theme, int width, int height, int maxColumn);
 
@@ -74,7 +74,7 @@ class PoweredByLine {
     PoweredByLink link;
 
   private:
-    ScreenLabel before_{TextRole::caption, true}, after_{TextRole::caption, true};
+    ScreenLabel before_{TextRole::Caption, true}, after_{TextRole::Caption, true};
 };
 
 /// A rounded box with a 1-pixel outline.

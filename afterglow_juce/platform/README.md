@@ -1,6 +1,6 @@
 # afterglow-platform
 
-The module compiles this folder in `../afterglow_juce_core.cpp`, with the core; CMake also builds it as the `afterglow::platform` library for its tests.
+The module compiles this folder in `../afterglow_juce_core.cpp`, with the core; CMake also builds it as the `afterglow::platform` library, for its tests and for projects without JUCE (`../core/README.md`).
 
 The core's ports on the operating system, with no JUCE: `FileStorage` (the licence file, replaced atomically), `FileLock` (an exclusive lock with a deadline), `PlatformFingerprint` (the raw machine ID), `SystemClock` and `SystemEntropy` (nonces), the licence folder (`paths.hpp`), and Windows' "Show animations" setting (`prefersReducedMotion()`, for the licence window's spinners; the module reads macOS's with AppKit, and it lives here because it needs `<windows.h>`, which the JUCE unity source never includes). For the update's download, `NewFile` (`new_file.hpp`) makes a file only where nothing is, a link to nothing included (`O_CREAT|O_EXCL|O_NOFOLLOW`, `CREATE_NEW` on Windows), so two downloads never write one file, and `renameNew` renames one only to a free name (`renamex_np(RENAME_EXCL)`, `renameat2(RENAME_NOREPLACE)` with a hard link or a look-then-rename where the file system lacks it, `MoveFileExW` without replace), so nothing there is ever replaced.
 

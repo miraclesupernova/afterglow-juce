@@ -55,10 +55,10 @@ __attribute__((noinline)) BOOL isKindOfClass(id self, SEL, Class asked) {
         return answer;
     }
     if (asked == textField) {
-        return askerAt(caller) != detail::Asker::other && isTypedIn(self);
+        return askerAt(caller) != detail::Asker::Other && isTypedIn(self);
     }
     const bool hide =
-        handlingShortcut() && askerAt(caller) == detail::Asker::hostSearch && isTypedIn(self);
+        handlingShortcut() && askerAt(caller) == detail::Asker::HostSearch && isTypedIn(self);
     return !hide;
 }
 
@@ -91,11 +91,11 @@ namespace {
 detail::Asker askerInReaper(const void* address) {
     Dl_info info{};
     if (dladdr(address, &info) == 0 || info.dli_fbase != _dyld_get_image_header(0)) {
-        return detail::Asker::other;
+        return detail::Asker::Other;
     }
     const bool isChild =
         info.dli_sname != nullptr && std::string_view(info.dli_sname) == "_Z7IsChildP6HWND__S0_";
-    return isChild ? detail::Asker::hostSearch : detail::Asker::host;
+    return isChild ? detail::Asker::HostSearch : detail::Asker::Host;
 }
 
 bool applicationHandlesShortcut() {

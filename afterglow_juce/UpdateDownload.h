@@ -61,6 +61,8 @@ class InstallerFetch {
 /// The production fetch: a JuceTransport of its own, stopping after kIdleMs without a byte.
 std::unique_ptr<InstallerFetch> makeInstallerFetch();
 
+namespace detail {
+
 /// Where installers are saved: home's Downloads folder when there is one, else desktop when it
 /// exists, else home's Downloads, which the download then makes. Never makes a Desktop folder.
 juce::File installerFolder(const juce::File& home, const juce::File& desktop);
@@ -117,4 +119,5 @@ class UpdateDownload {
     std::thread thread_; // the download thread; joined before the next and at the end
 };
 
+} // namespace detail
 } // namespace afterglow::juce_adapter

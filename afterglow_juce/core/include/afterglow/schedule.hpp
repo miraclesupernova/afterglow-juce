@@ -29,6 +29,8 @@ namespace afterglow {
 
 constexpr std::int64_t kRefreshSeconds = std::int64_t{24} * 60 * 60;
 constexpr std::int64_t kDenialRecheckSeconds = std::int64_t{60} * 60;
+/// The same, while sealed content waits for a key the licence has not brought.
+constexpr std::int64_t kKeyRecheckSeconds = std::int64_t{60} * 60;
 constexpr std::int64_t kValidateRetrySeconds = std::int64_t{5} * 60;
 constexpr std::int64_t kValidateRetryMaxSeconds = std::int64_t{60} * 60;
 constexpr std::int64_t kLeaseRetrySeconds = 30;
@@ -51,6 +53,7 @@ struct ScheduleInput {
     bool floating = false;                      ///< The licence is floating: lease, never validate.
     bool released = false;          ///< The floating seat was given back: take none until asked.
     bool confirmNow = false;        ///< The licence came from another process's file: ask now.
+    bool keyWanted = false;         ///< Sealed content waits for a key: ask within the hour.
     std::int64_t validatedAt = 0;   ///< The token in hand's validated_at; 0 when there is none.
     std::int64_t leaseUntil = 0;    ///< Its lease_until; 0 when none.
     int failures = 0;               ///< Consecutive calls without a token.

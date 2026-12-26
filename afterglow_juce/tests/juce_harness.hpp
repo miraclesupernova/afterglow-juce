@@ -42,6 +42,7 @@ class FakeBackend final : public juce_adapter::Backend {
                      LicensingPorts{recording_, storage_, lock_, clock_, fingerprint_, entropy_}) {}
 
     Licensing& licensing() override { return licensing_; }
+    FakeFingerprint& fingerprint() { return fingerprint_; }
     const Clock& clock() const override { return clock_; }
     void cancel() override {
         ++cancels;
@@ -84,7 +85,12 @@ class FakeBackend final : public juce_adapter::Backend {
         f.calls = recording_.recent();
         return f;
     }
-    std::uint64_t callsMade() const override { return recording_.made(); }
+    std::uint64_t callsMade() const override {
+        if (onLook) {
+            onLook();
+        }
+        return recording_.made();
+    }
     std::function<void(const juce::String&)> diagnosticSink() const override { return sink; }
 
     /// What diagnosticsFacts() reports besides the calls.
@@ -110,10 +116,11 @@ class FakeBackend final : public juce_adapter::Backend {
     std::atomic<int> cancels{0};
     std::atomic<int> resumedWith{0};
     std::function<void()> onCancel;
+    std::function<void()> onLook; ///< On the worker, each time round its loop. Set before start.
 
   private:
     Clock& clock_;
-    juce_adapter::RecordingTransport recording_;
+    juce_adapter::detail::RecordingTransport recording_;
     MemoryStorage storage_;
     FakeLock lock_;
     FakeFingerprint fingerprint_;

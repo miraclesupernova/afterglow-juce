@@ -91,8 +91,8 @@ TEST_CASE("typing: the view is a text field to the host, only while one is typed
     void* view = window.getPeer()->getNativeHandle();
     CHECK_FALSE(isA(view, "NSTextField"));
 
-    answerForTyping(window.text, askedBy<Asker::host>, aShortcut);
-    answerForTyping(window.text, askedBy<Asker::host>, aShortcut);
+    answerForTyping(window.text, askedBy<Asker::Host>, aShortcut);
+    answerForTyping(window.text, askedBy<Asker::Host>, aShortcut);
     CHECK(isA(view, "NSView"));
     CHECK(isA(view, "NSObject"));
     CHECK_FALSE(isA(view, "NSButton"));
@@ -115,14 +115,14 @@ TEST_CASE("typing: the view is a text field to the host, only while one is typed
     CHECK_FALSE(isA(view, "NSTextField")); // the space bar is the host's again
 
     window.text.grabKeyboardFocus();
-    answerForTyping(window.text, askedBy<Asker::other>, aShortcut); // the system asks
+    answerForTyping(window.text, askedBy<Asker::Other>, aShortcut); // the system asks
     CHECK_FALSE(isA(view, "NSTextField"));
 }
 
 TEST_CASE("typing: the host's window doesn't find the view for a shortcut in a field", "[window]") {
     Window window;
     void* view = window.getPeer()->getNativeHandle();
-    answerForTyping(window.text, askedBy<Asker::hostSearch>, aShortcut);
+    answerForTyping(window.text, askedBy<Asker::HostSearch>, aShortcut);
     window.toFront(true);
     window.button.grabKeyboardFocus();
     CHECK(isA(view, "NSView")); // the shortcuts are the host's
@@ -134,11 +134,11 @@ TEST_CASE("typing: the host's window doesn't find the view for a shortcut in a f
     CHECK(isA(view, "NSTextField"));
     CHECK(isA(view, "NSObject"));
 
-    answerForTyping(window.text, askedBy<Asker::hostSearch>, anotherKey); // Return, say
+    answerForTyping(window.text, askedBy<Asker::HostSearch>, anotherKey); // Return, say
     CHECK(isA(view, "NSView"));
-    answerForTyping(window.text, askedBy<Asker::host>, aShortcut);
+    answerForTyping(window.text, askedBy<Asker::Host>, aShortcut);
     CHECK(isA(view, "NSView"));
-    answerForTyping(window.text, askedBy<Asker::other>, aShortcut);
+    answerForTyping(window.text, askedBy<Asker::Other>, aShortcut);
     CHECK(isA(view, "NSView"));
 }
 

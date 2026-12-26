@@ -81,6 +81,10 @@ TEST_CASE("words: every state has a headline, every outcome code a sentence", "[
     o.kind = Outcome::Kind::Ok;
     o.code = "VALID";
     CHECK(afterglow::juce_adapter::outcomeMessage(o).isEmpty());
+    o.code = "FILE_NOT_SAVED"; // a new seat is held and saved later; one given back is gone
+    CHECK(afterglow::juce_adapter::outcomeMessage(o).startsWith("Activated, but"));
+    o.kind = Outcome::Kind::Failed;
+    CHECK(afterglow::juce_adapter::outcomeMessage(o).startsWith("The seat is free, but"));
     o.kind = Outcome::Kind::Denied;
     for (const char* code :
          {"NOT_FOUND", "SERIAL_MALFORMED", "TOO_MANY_ACTIVATIONS", "NO_SEATS_AVAILABLE",

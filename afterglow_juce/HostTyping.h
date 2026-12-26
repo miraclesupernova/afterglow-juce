@@ -18,9 +18,9 @@ namespace detail {
 
 /// Whose code asked a view what it is.
 enum class Asker {
-    other,      ///< the system's, or a plugin's
-    host,       ///< the host's
-    hostSearch, ///< the host's, looking for the window a view is in
+    Other,      ///< the system's, or a plugin's
+    Host,       ///< the host's
+    HostSearch, ///< the host's, looking for the window a view is in
 };
 
 /// What keepTypingInReaper() does once it is in REAPER. whoAsks: whose code is at an address;

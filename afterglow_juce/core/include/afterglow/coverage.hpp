@@ -19,7 +19,21 @@ namespace afterglow {
 
 /// Whether claims are a valid licence's (Claims::valid) and carry entitlement code in `ent`,
 /// matched exactly, case and all. False for a denial, an empty code, or a code not granted.
+/// It doesn't look at a code's own end: call it on claims settleEntitlements() has gone over,
+/// as LicenseController's View has, or give the time.
 bool hasEntitlement(const Claims& claims, std::string_view code) noexcept;
+
+/// Whether claims are a valid licence's and grant code at nowUnixSeconds (Licensing::serverNow()).
+/// A code the customer pays for per period, an add-on by the month, stops at its own end, which
+/// can come before the token's: the token names it in `ent_until`. There the time decides alone,
+/// whether or not `ent` has the code. An entry that can't be read grants nothing.
+bool hasEntitlement(const Claims& claims, std::string_view code,
+                    std::int64_t nowUnixSeconds) noexcept;
+
+/// Makes claims.ent the codes granted at nowUnixSeconds, by hasEntitlement()'s rule, and returns
+/// when the next of them ends: kNever when none does. Call it again then, on the claims as they
+/// were read. It allocates: not for the audio thread.
+std::int64_t settleEntitlements(Claims& claims, std::int64_t nowUnixSeconds);
 
 /// The major version of version, read as the server reads release versions: MAJOR.MINOR.PATCH,
 /// numbers without leading zeros (at most 999999999), optional pre-release identifiers of

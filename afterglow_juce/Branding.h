@@ -19,10 +19,10 @@ struct Theme;
 
 struct Branding {
     enum class Appearance {
-        dark,
-        light,
+        Dark,
+        Light,
         /// The computer's own setting (light or dark mode), read when the branding is set.
-        system,
+        System,
     };
 
     /// The face for one kind of text: a choice of one, not a juce::Typeface. typeface wins (one
@@ -71,7 +71,7 @@ struct Branding {
     std::optional<juce::Colour> accent;
     /// The window's theme, unless there is a background (below, or Colours::background): its
     /// lightness then decides, so the words always read on it.
-    Appearance appearance = Appearance::dark;
+    Appearance appearance = Appearance::Dark;
     /// The plugin's own colours, over the theme's.
     Colours colours;
     /// The plugin's logo: square, drawn 44 by 44 with rounded corners at the window's top left.

@@ -43,9 +43,9 @@ TEST_CASE("the build's logo comes after one in code and before the icon and the 
         image.clear(image.getBounds(), juce::Colours::green);
         return image;
     };
-    CHECK(chooseLogo(nullptr, buildLogo(), icon, "Kestrel").source == LogoSource::build);
+    CHECK(chooseLogo(nullptr, buildLogo(), icon, "Kestrel").source == LogoSource::Build);
     const std::shared_ptr<const juce::Drawable> code = std::make_shared<juce::DrawableRectangle>();
-    CHECK(chooseLogo(code, buildLogo(), icon, "Kestrel").source == LogoSource::branding);
+    CHECK(chooseLogo(code, buildLogo(), icon, "Kestrel").source == LogoSource::Branding);
 }
 
 TEST_CASE("the window draws the build's logo, unless the branding sets one", "[build-logo]") {

@@ -37,7 +37,7 @@ UpdateRow::UpdateRow(juce::Component& parent, LicenseController& controller)
     parent.addChildComponent(secondary_);
     primary_.onClick = [this] { clicked(primaryDoes_); };
     secondary_.onClick = [this] { clicked(secondaryDoes_); };
-    setButtonRole(secondary_, ButtonRole::secondary);
+    setButtonRole(secondary_, ButtonRole::Secondary);
     for (auto* b : {&primary_, &secondary_}) {
         b->setMouseCursor(juce::MouseCursor::PointingHandCursor);
     }
@@ -105,11 +105,11 @@ void UpdateRow::show(const View& v, const ScreenText& t, bool inUse, bool primar
     primary_.setEnabled(primaryDoes_ == Do::Cancel || !v.busy);
     // Download (or its retry) is the primary when nothing else is; the rest stay secondary.
     const bool lead = primary && (primaryDoes_ == Do::Download || primaryDoes_ == Do::OpenPage);
-    setButtonRole(primary_, lead ? ButtonRole::primary : ButtonRole::secondary);
-    setButtonIcon(primary_, primaryDoes_ == Do::Download   ? Icon::download
-                            : primaryDoes_ == Do::OpenPage ? Icon::external
-                            : primaryDoes_ == Do::OpenBuy  ? Icon::bag
-                                                           : Icon::none);
+    setButtonRole(primary_, lead ? ButtonRole::Primary : ButtonRole::Secondary);
+    setButtonIcon(primary_, primaryDoes_ == Do::Download   ? Icon::Download
+                            : primaryDoes_ == Do::OpenPage ? Icon::External
+                            : primaryDoes_ == Do::OpenBuy  ? Icon::Bag
+                                                           : Icon::None);
     secondary_.setEnabled(!v.busy);
 }
 

@@ -41,11 +41,13 @@ juce::String FeedbackComponent::problemWords() const {
 void FeedbackComponent::setText(std::shared_ptr<const ScreenText> words) {
     text_ = std::move(words);
     applyText();
+    styleFields(); // the typeface follows the language
     refresh();
 }
 
 void FeedbackComponent::applyText() {
     const ScreenText& t = text();
+    skin_->setJapanese(t.japanese());
     setTitle(t(Msg::FeedbackWindowTitle, {{"product", productName()}}));
     kinds_.setSegments({t(Msg::FeedbackBug), t(Msg::FeedbackIdea)});
     kinds_.setTitle(t(Msg::FeedbackKinds));
@@ -62,6 +64,7 @@ void FeedbackComponent::setBranding(Branding branding) {
     logo_.reset();
     auto fresh = std::make_unique<SkinLookAndFeel>(branding_);
     fresh->setFocusVisible(skin_->focusVisible());
+    fresh->setJapanese(text().japanese());
     if (&getLookAndFeel() == skin_.get()) { // not one the plugin set
         setLookAndFeel(fresh.get());
     }
@@ -94,7 +97,7 @@ void FeedbackComponent::applyColours() {
 /// text under the caret.
 void FeedbackComponent::styleFields() {
     const Theme& t = theme();
-    const auto font = skin_->font(TextRole::body);
+    const auto font = skin_->font(TextRole::Body);
     for (auto* e : {&message_, &email_}) {
         e->setFont(font);
         e->setBorder({});
@@ -105,7 +108,7 @@ void FeedbackComponent::styleFields() {
     }
     message_.setIndents(t.controls.fieldPadX, 9);
     message_.setLineSpacing(std::max(
-        1.0F, static_cast<float>(SkinLookAndFeel::lineHeight(TextRole::body)) / font.getHeight()));
+        1.0F, static_cast<float>(SkinLookAndFeel::lineHeight(TextRole::Body)) / font.getHeight()));
     email_.setIndents(t.controls.fieldPadX, 0);
     email_.setJustification(juce::Justification::centredLeft);
 }
@@ -218,11 +221,11 @@ void FeedbackComponent::paint(juce::Graphics& g) {
     const Problem p = outbox_.problem();
     const bool offline = p == Problem::Unreachable;
     if (thanking()) {
-        paintBadge(g, tile, t, t.ok.fg, Icon::check);
+        paintBadge(g, tile, t, t.ok.fg, Icon::Check);
     } else if (outbox_.state() == FeedbackOutbox::State::Sending) {
-        paintBadge(g, tile, t, t.info.fg, Icon::none, turn_ * juce::MathConstants<float>::twoPi);
+        paintBadge(g, tile, t, t.info.fg, Icon::None, turn_ * juce::MathConstants<float>::twoPi);
     } else if (p != Problem::None) {
-        paintBadge(g, tile, t, t.warn.fg, offline ? Icon::wifiOff : Icon::alert);
+        paintBadge(g, tile, t, t.warn.fg, offline ? Icon::WifiOff : Icon::Alert);
     }
     if (branding_.poweredBy) {
         g.setColour(t.divider);
@@ -232,9 +235,9 @@ void FeedbackComponent::paint(juce::Graphics& g) {
         paintThanks(g);
     } else if (!problemBox_.isEmpty()) {
         paintToneBox(g, problemBox_, t, copied_ ? t.info : t.warn,
-                     copied_   ? Icon::copy
-                     : offline ? Icon::wifiOff
-                               : Icon::alert);
+                     copied_   ? Icon::Copy
+                     : offline ? Icon::WifiOff
+                               : Icon::Alert);
     }
     paintButtonShadows(g, *this, t);
 }
@@ -258,7 +261,7 @@ void FeedbackComponent::paintThanks(juce::Graphics& g) {
     g.setColour(t.ok.fg);
     g.strokePath(ring, {2.5F, juce::PathStrokeType::curved, juce::PathStrokeType::rounded});
     if (tick > 0.0F) {
-        drawIcon(g, Icon::check, area.withSizeKeepingCentre(32.0F * tick, 32.0F * tick),
+        drawIcon(g, Icon::Check, area.withSizeKeepingCentre(32.0F * tick, 32.0F * tick),
                  t.ok.fg.withMultipliedAlpha(tick), 2.5F);
     }
 }

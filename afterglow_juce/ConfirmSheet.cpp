@@ -7,9 +7,9 @@ ConfirmSheet::ConfirmSheet() {
     for (auto* l : {&title_, &body_}) {
         addAndMakeVisible(*l);
     }
-    setButtonRole(cancel_, ButtonRole::secondary);
-    setButtonRole(confirm_, ButtonRole::dangerFilled);
-    setButtonIcon(confirm_, Icon::trash);
+    setButtonRole(cancel_, ButtonRole::Secondary);
+    setButtonRole(confirm_, ButtonRole::DangerFilled);
+    setButtonIcon(confirm_, Icon::Trash);
     for (auto* b : {&cancel_, &confirm_}) {
         b->setMouseCursor(juce::MouseCursor::PointingHandCursor);
         addAndMakeVisible(*b);

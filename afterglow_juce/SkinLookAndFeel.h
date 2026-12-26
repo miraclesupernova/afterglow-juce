@@ -13,24 +13,24 @@ namespace afterglow::juce_adapter {
 
 /// What a piece of text is in the window, so the skin, not each screen, picks its type.
 enum class TextRole {
-    headline, ///< The state, 20/28 semibold.
-    code,     ///< The sign-in code, 32/40 monospaced semibold.
-    body,     ///< Paragraphs, list lines, field text: 13/20.
-    caption,  ///< Captions, hints, errors: 12/16.
-    section,  ///< A group's title, 13/20 semibold.
-    title,    ///< The confirm sheet's and the drop overlay's title, 15/22 semibold.
-    eyebrow,  ///< The product and version over the headline, 12/16 medium.
-    mono,     ///< Serials, licence IDs and error codes, 13 monospaced.
-    strong,   ///< A name in a sentence, 13/20 semibold.
+    Headline, ///< The state, 20/28 semibold.
+    Code,     ///< The sign-in code, 32/40 monospaced semibold.
+    Body,     ///< Paragraphs, list lines, field text: 13/20.
+    Caption,  ///< Captions, hints, errors: 12/16.
+    Section,  ///< A group's title, 13/20 semibold.
+    Title,    ///< The confirm sheet's and the drop overlay's title, 15/22 semibold.
+    Eyebrow,  ///< The product and version over the headline, 12/16 medium.
+    Mono,     ///< Serials, licence IDs and error codes, 13 monospaced.
+    Strong,   ///< A name in a sentence, 13/20 semibold.
 };
 
 /// How a button looks. The window gives each of its buttons one, and one primary at most.
 enum class ButtonRole {
-    primary,      ///< The state's main action: filled with the accent.
-    secondary,    ///< Other actions: a raised fill and an outline.
-    danger,       ///< Secondary, its words in the bad tone (Remove from this computer).
-    dangerFilled, ///< Filled with the danger colour: Remove, in the confirm sheet.
-    link,         ///< Words in the link colour, underlined, at least 32 pixels tall to hit.
+    Primary,      ///< The state's main action: filled with the accent.
+    Secondary,    ///< Other actions: a raised fill and an outline.
+    Danger,       ///< Secondary, its words in the bad tone (Remove from this computer).
+    DangerFilled, ///< Filled with the danger colour: Remove, in the confirm sheet.
+    Link,         ///< Words in the link colour, underlined, at least 32 pixels tall to hit.
 };
 
 /// Gives a button its role, kept in its properties for any LookAndFeel to read.
@@ -85,6 +85,10 @@ class SkinLookAndFeel : public juce::LookAndFeel_V4 {
     /// The line height a role is laid out at.
     [[nodiscard]] static int lineHeight(TextRole role);
 
+    /// The words are Japanese (ScreenText::japanese()): text is drawn in the system's Japanese
+    /// typeface, unless the plugin's own (Branding::fonts) has kana. On JUCE 7, always.
+    void setJapanese(bool japanese) noexcept { japanese_ = japanese; }
+
     /// Whether focus rings show: after a key is used, not after a click.
     void setFocusVisible(bool visible) { focusVisible_ = visible; }
     bool focusVisible() const noexcept { return focusVisible_; }
@@ -116,7 +120,9 @@ class SkinLookAndFeel : public juce::LookAndFeel_V4 {
     Theme theme_;
     Branding::Fonts fonts_;
     skin::Palette palette_;
+    juce::Font withJapanese(const juce::Font& font, float size, int weight) const;
     bool focusVisible_ = false;
+    bool japanese_ = false;
 };
 
 } // namespace afterglow::juce_adapter

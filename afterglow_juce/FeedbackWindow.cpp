@@ -55,7 +55,7 @@ void PluginFeedback::open() {
 
 FeedbackWindow& PluginFeedback::window() {
     if (window_ == nullptr) {
-        const ScreenText& t = text_ ? *text_ : ScreenText::english();
+        const ScreenText& t = text_ ? *text_ : ScreenText::standard();
         const juce::String product = productNameOf(branding_);
         window_ = std::make_unique<FeedbackWindow>(
             outbox_, t(Msg::FeedbackWindowTitle,

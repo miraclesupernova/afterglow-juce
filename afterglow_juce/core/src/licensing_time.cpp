@@ -5,6 +5,7 @@
 #include "licensing_events.hpp"
 
 #include <algorithm>
+#include <utility>
 
 namespace afterglow {
 
@@ -56,6 +57,30 @@ void Licensing::checkTime(std::int64_t nowMs, Outcome& out) {
           nowMs, out);
 }
 
+void Licensing::recheck(std::int64_t nowMs, Outcome& out) {
+    if (!allowsNewSession(snapshot_) || nowMs < recheckAtMs_) {
+        return;
+    }
+    if (snapshot_.state == LicenseState::Trial && claims_ && !detail::isValid(*claims_)) {
+        return; // a denial that leaves a trial running until its next launch (license_state.cpp)
+    }
+    recheckAtMs_ = nowMs + kRecheckMs;
+    auto proof = verifyStored(token_, licenseId_);
+    if (proof && detail::isValid(*proof)) {
+        if (proof->offline && claims_) {
+            // The server's later word on an offline file's licence (keepsOfflineFile()).
+            proof->validatedAt = std::max(proof->validatedAt, claims_->validatedAt);
+        }
+        claims_ = std::move(proof); // what is in memory is what was signed
+        return;
+    }
+    // An ordinary end, as the state machine knows it: a session that plays keeps its audio.
+    apply(snapshot_.state == LicenseState::FloatingLeased ? EventKind::LeaseRenewFailed
+                                                          : EventKind::Expired,
+          nowMs, out);
+    confirmNow_ = true; // the server settles it: a fresh answer restores a licence that is good
+}
+
 bool Licensing::wouldPlay(const Claims& claims) const noexcept {
     return detail::isValid(claims) && highWater_ < claims.exp;
 }
@@ -76,6 +101,11 @@ void Licensing::scheduledCall(std::int64_t nowMs, Outcome& out) {
 Outcome Licensing::check(std::int64_t nowMs) {
     Outcome out;
     out.transition.next = snapshot_;
+    if (loadOwed_) {
+        loadAgain(nowMs, out); // the customer asks: now, not at the next tick
+        out.kind = Outcome::Kind::Idle;
+        out.code.clear();
+    }
     if (!client_ || licenseId_.empty() || credential_.empty()) {
         out.kind = Outcome::Kind::Failed;
         out.code = std::string(outcome::kNoLicense);
@@ -119,6 +149,7 @@ ScheduleInput Licensing::scheduleInput() const noexcept {
     in.floating = floating_;
     in.released = released_;
     in.confirmNow = confirmNow_;
+    in.keyWanted = keyWanted_;
     in.validatedAt = claims_ ? claims_->validatedAt : 0;
     in.leaseUntil = claims_ ? claims_->leaseUntil : 0;
     in.failures = failures_;

@@ -5,14 +5,24 @@
 # and the platform adapters as libraries (no JUCE), their tests, and with AFTERGLOW_BUILD_JUCE,
 # JUCE, the module's tests and the demo plugin.
 cmake_minimum_required(VERSION 3.24)
-project(afterglow_sdk VERSION 0.11.0 LANGUAGES C CXX)
+project(afterglow_sdk VERSION 0.12.0 LANGUAGES C CXX)
 
 # afterglow_juce_licence_logo(): the licence window's logo from a file, for a plugin's build.
 include(${CMAKE_CURRENT_SOURCE_DIR}/afterglow_juce/cmake/AfterglowLicenceLogo.cmake)
 
-# Pulled into a plugin's build (FetchContent, add_subdirectory): there is nothing to build here,
-# only the module folder to add.
+# Pulled into another project's build (FetchContent, add_subdirectory). A JUCE plugin adds the
+# module folder, which compiles everything itself. A project without JUCE links afterglow::core
+# (the licensing, over ports it implements) or afterglow::platform (the core, and every port but
+# the transport). They are built only when something links them, and the warnings are the
+# project's own business, so ours are none here.
 if(NOT PROJECT_IS_TOP_LEVEL)
+    if(NOT TARGET afterglow::core)
+        add_library(afterglow_sdk_warnings INTERFACE)
+        add_library(afterglow::warnings ALIAS afterglow_sdk_warnings)
+        add_subdirectory(afterglow_juce/third_party/monocypher EXCLUDE_FROM_ALL)
+        add_subdirectory(afterglow_juce/core EXCLUDE_FROM_ALL)
+        add_subdirectory(afterglow_juce/platform EXCLUDE_FROM_ALL)
+    endif()
     return()
 endif()
 
@@ -68,6 +78,19 @@ endif()
 
 add_subdirectory(afterglow_juce/platform)
 
+if(AFTERGLOW_BUILD_TESTS)
+    # The console example under our own warnings; then, as projects of their own, the example
+    # and one that adds the SDK and links nothing of it.
+    add_executable(afterglow_console_example afterglow_juce/core/example/console.cpp)
+    target_link_libraries(afterglow_console_example PRIVATE afterglow::platform afterglow::warnings)
+    add_test(NAME afterglow_core_without_juce
+        COMMAND ${CMAKE_COMMAND} -DSDK_DIR=${PROJECT_SOURCE_DIR}
+                -DWORK_DIR=${CMAKE_BINARY_DIR}/without_juce -DGENERATOR=${CMAKE_GENERATOR}
+                -DPLATFORM=${CMAKE_GENERATOR_PLATFORM} -DMAKE_PROGRAM=${CMAKE_MAKE_PROGRAM}
+                -DCXX=${CMAKE_CXX_COMPILER} -DCC=${CMAKE_C_COMPILER} -DCONFIG=$<CONFIG>
+                -P ${PROJECT_SOURCE_DIR}/afterglow_juce/core/tests/without_juce.cmake)
+endif()
+
 
 if(AFTERGLOW_BUILD_JUCE)
     # JUCE, the afterglow_juce module, its tests and the demo plugin (AFTERGLOW_BUILD_JUCE).
@@ -83,4 +106,10 @@ if(AFTERGLOW_BUILD_JUCE)
         add_subdirectory(${PROJECT_SOURCE_DIR}/afterglow_juce/tests ${CMAKE_BINARY_DIR}/afterglow_juce_tests)
     endif()
     add_subdirectory(${PROJECT_SOURCE_DIR}/demo ${CMAKE_BINARY_DIR}/demo)
+    if(AFTERGLOW_BUILD_TESTS AND APPLE)
+        # Two plugins with this module, of different versions, may be loaded in one host.
+        add_test(NAME afterglow_juce_symbols_are_hidden
+            COMMAND ${CMAKE_COMMAND} -DBINARY=$<TARGET_FILE:AfterglowDemo_VST3> -DNM=${CMAKE_NM}
+                    -P ${PROJECT_SOURCE_DIR}/cmake/HiddenSymbols.cmake)
+    endif()
 endif()

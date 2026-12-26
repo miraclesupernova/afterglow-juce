@@ -27,8 +27,8 @@ void setProperty(juce::Component& c, const char* name, int value) {
 /// palette's colours in their slots.
 Theme themeOf(const skin::Palette& p) {
     const juce::Colour bg(p.bg);
-    Theme t = deriveTheme(bg.getPerceivedBrightness() < 0.5F ? Branding::Appearance::dark
-                                                             : Branding::Appearance::light,
+    Theme t = deriveTheme(bg.getPerceivedBrightness() < 0.5F ? Branding::Appearance::Dark
+                                                             : Branding::Appearance::Light,
                           juce::Colour(p.primary));
     t.bg = bg;
     t.field = juce::Colour(p.surface);
@@ -52,7 +52,7 @@ void setButtonRole(juce::Button& button, ButtonRole role) {
 }
 ButtonRole buttonRole(const juce::Button& button) {
     return static_cast<ButtonRole>(
-        intProperty(button, kRoleProperty, static_cast<int>(ButtonRole::secondary)));
+        intProperty(button, kRoleProperty, static_cast<int>(ButtonRole::Secondary)));
 }
 void setButtonIcon(juce::Button& button, Icon icon) {
     setProperty(button, kIconProperty, static_cast<int>(icon));
@@ -135,7 +135,7 @@ float SkinLookAndFeel::focusRadius(const juce::Component& c) const {
         return theme_.radii.checkbox;
     }
     if (const auto* b = dynamic_cast<const juce::Button*>(&c);
-        b != nullptr && buttonRole(*b) == ButtonRole::link) {
+        b != nullptr && buttonRole(*b) == ButtonRole::Link) {
         return 3.0F;
     }
     return theme_.radii.control;
@@ -149,10 +149,10 @@ int SkinLookAndFeel::getTextButtonWidthToFitText(juce::TextButton& button, int) 
     const bool small = buttonSmall(button);
     const auto& c = theme_.controls;
     const float words = compat::textWidth(buttonFont(button), button.getButtonText());
-    if (buttonRole(button) == ButtonRole::link) {
+    if (buttonRole(button) == ButtonRole::Link) {
         return juce::roundToInt(std::ceil(words)) + 2;
     }
-    const bool icon = buttonIcon(button) != Icon::none || buttonBusy(button);
+    const bool icon = buttonIcon(button) != Icon::None || buttonBusy(button);
     const int iconRoom = icon ? (small ? c.smallIcon : c.icon) + c.iconGap : 0;
     return juce::roundToInt(std::ceil(words)) + iconRoom +
            2 * (small ? c.smallButtonPadX : c.buttonPadX) + 2;
@@ -161,7 +161,7 @@ int SkinLookAndFeel::getTextButtonWidthToFitText(juce::TextButton& button, int) 
 void SkinLookAndFeel::drawButtonBackground(juce::Graphics& g, juce::Button& button,
                                            const juce::Colour&, bool highlighted, bool down) {
     const ButtonRole role = buttonRole(button);
-    if (role == ButtonRole::link) {
+    if (role == ButtonRole::Link) {
         return;
     }
     const Theme& t = theme_;
@@ -171,17 +171,17 @@ void SkinLookAndFeel::drawButtonBackground(juce::Graphics& g, juce::Button& butt
     const float alpha = !button.isEnabled() ? 0.45F : buttonBusy(button) ? 0.85F : 1.0F;
     juce::Colour fill = t.raised, edge = t.border;
     switch (role) {
-    case ButtonRole::primary:
+    case ButtonRole::Primary:
         fill = !lit ? t.accent : down ? t.accentPress : t.accentHover;
         edge = t.accentEdge;
         break;
-    case ButtonRole::dangerFilled:
+    case ButtonRole::DangerFilled:
         fill = !lit ? t.dangerFill : t.dangerFill.interpolatedWith(juce::Colours::black, 0.1F);
         edge = t.dangerFill;
         break;
-    case ButtonRole::secondary:
-    case ButtonRole::danger:
-    case ButtonRole::link:
+    case ButtonRole::Secondary:
+    case ButtonRole::Danger:
+    case ButtonRole::Link:
         fill = !lit ? t.raised : down ? t.surface.interpolatedWith(t.text, 0.06F) : t.surface;
         break;
     }
@@ -194,14 +194,14 @@ void SkinLookAndFeel::drawButtonBackground(juce::Graphics& g, juce::Button& butt
 void SkinLookAndFeel::drawButtonText(juce::Graphics& g, juce::TextButton& button, bool highlighted,
                                      bool down) {
     const ButtonRole role = buttonRole(button);
-    if (role == ButtonRole::link) {
+    if (role == ButtonRole::Link) {
         drawLink(g, button, button.isEnabled() && (highlighted || down));
         return;
     }
     const Theme& t = theme_;
-    const juce::Colour colour = role == ButtonRole::primary        ? t.onAccent
-                                : role == ButtonRole::dangerFilled ? t.onDanger
-                                : role == ButtonRole::danger       ? t.bad.fg
+    const juce::Colour colour = role == ButtonRole::Primary        ? t.onAccent
+                                : role == ButtonRole::DangerFilled ? t.onDanger
+                                : role == ButtonRole::Danger       ? t.bad.fg
                                                                    : t.text;
     const float alpha = button.isEnabled() ? 1.0F : 0.45F;
     const bool small = buttonSmall(button);
@@ -213,7 +213,7 @@ void SkinLookAndFeel::drawButtonText(juce::Graphics& g, juce::TextButton& button
                                                       : t.controls.icon);
     const float words = compat::textWidth(font, button.getButtonText());
     const float gap = static_cast<float>(t.controls.iconGap);
-    const bool hasIcon = busy || icon != Icon::none;
+    const bool hasIcon = busy || icon != Icon::None;
     const float total = words + (hasIcon ? iconSize + gap : 0.0F);
     const auto area = button.getLocalBounds().toFloat();
     float x = std::max(area.getX() + 4.0F, area.getCentreX() - total / 2.0F);
@@ -269,7 +269,7 @@ void SkinLookAndFeel::drawToggleButton(juce::Graphics& g, juce::ToggleButton& bu
     if (button.getToggleState()) {
         g.setColour(t.accentEdge.withMultipliedAlpha(alpha));
         g.fillRoundedRectangle(box, radius);
-        drawIcon(g, Icon::check, box.reduced(2.0F), t.onEdge.withMultipliedAlpha(alpha), 3.0F);
+        drawIcon(g, Icon::Check, box.reduced(2.0F), t.onEdge.withMultipliedAlpha(alpha), 3.0F);
     } else {
         g.setColour(t.field.withMultipliedAlpha(alpha));
         g.fillRoundedRectangle(box, radius);
@@ -281,7 +281,7 @@ void SkinLookAndFeel::drawToggleButton(juce::Graphics& g, juce::ToggleButton& bu
         g.drawRoundedRectangle(box.reduced(0.5F), radius - 0.5F, 1.0F);
     }
     g.setColour(t.text.withMultipliedAlpha(alpha));
-    g.setFont(font(TextRole::body));
+    g.setFont(font(TextRole::Body));
     g.drawText(button.getButtonText(),
                button.getLocalBounds().withTrimmedLeft(juce::roundToInt(size) + 8),
                juce::Justification::centredLeft, true);
@@ -289,7 +289,7 @@ void SkinLookAndFeel::drawToggleButton(juce::Graphics& g, juce::ToggleButton& bu
 
 void SkinLookAndFeel::changeToggleButtonWidthToFitText(juce::ToggleButton& button) {
     const int words = juce::roundToInt(
-        std::ceil(compat::textWidth(font(TextRole::body), button.getButtonText())));
+        std::ceil(compat::textWidth(font(TextRole::Body), button.getButtonText())));
     button.setSize(theme_.controls.checkbox + 8 + words + 2, button.getHeight());
 }
 

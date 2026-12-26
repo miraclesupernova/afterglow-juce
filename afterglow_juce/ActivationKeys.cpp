@@ -68,7 +68,7 @@ juce::Button* ActivationComponent::primaryButton() {
     for (auto* b : getChildren()) {
         auto* button = dynamic_cast<juce::Button*>(b);
         if (button != nullptr && button->isVisible() && button->isEnabled() &&
-            buttonRole(*button) == ButtonRole::primary) {
+            buttonRole(*button) == ButtonRole::Primary) {
             return button;
         }
     }

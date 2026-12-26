@@ -57,7 +57,7 @@ class UpdateRow {
              const juce::String& secondWords);
 
     LicenseController& controller_;
-    detail::ScreenLabel line_{TextRole::body};
+    detail::ScreenLabel line_{TextRole::Body};
     juce::TextButton primary_, secondary_;
     Do primaryDoes_ = Do::Nothing, secondaryDoes_ = Do::Nothing;
     std::string page_; ///< The download page of the offer shown.

@@ -22,6 +22,7 @@
 #include "core/src/feedback.cpp"
 #include "core/src/download.cpp"
 #include "core/src/sha256.cpp"
+#include "core/src/content.cpp"
 #include "core/src/schedule.cpp"
 #include "core/src/licensing.cpp"
 #include "core/src/licensing_account.cpp"

@@ -2,6 +2,7 @@
 /// Encoding and decoding the licence file's text.
 #include "afterglow/license_cache.hpp"
 
+#include <algorithm>
 #include <set>
 
 namespace afterglow {
@@ -39,7 +40,7 @@ std::optional<std::int64_t> unixSeconds(std::string_view s) {
 std::optional<std::string> encodeLicenseCache(const LicenseCache& c) {
     if ((c.token.empty() && c.offlineRequest.empty() && !c.released) || !printable(c.licenseId) ||
         !printable(c.credential) || !printable(c.token) || !printable(c.offlineRequest) ||
-        c.highWater < 0 || c.borrowedUntil < 0) {
+        !printable(c.contentKeys) || c.highWater < 0 || c.borrowedUntil < 0 || c.clockBehind < 0) {
         return std::nullopt;
     }
     std::string out(kMagic);
@@ -59,6 +60,18 @@ std::optional<std::string> encodeLicenseCache(const LicenseCache& c) {
     field("Borrowed-Until", c.borrowedUntil > 0 ? std::to_string(c.borrowedUntil) : std::string());
     field("Released", c.released ? std::string("yes") : std::string());
     field("Offline-Request", c.offlineRequest);
+    field("Content-Keys", c.contentKeys);
+    field("Clock-Behind", c.clockBehind > 0 ? std::to_string(c.clockBehind) : std::string());
+    std::string kept;
+    for (const auto& line : c.unknown) {
+        if (!printable(line)) {
+            return std::nullopt;
+        }
+        kept.append(line).append("\n");
+    }
+    if (out.size() + kept.size() <= kMaxLicenseCacheBytes) {
+        out += kept;
+    }
     return out;
 }
 
@@ -113,6 +126,8 @@ std::optional<LicenseCache> decodeLicenseCache(std::string_view bytes) noexcept 
                 c.highWater = *v;
             } else if (key == "Offline-Request") {
                 c.offlineRequest = value;
+            } else if (key == "Content-Keys") {
+                c.contentKeys = value;
             } else if (key == "Floating" || key == "Released") {
                 if (value != "yes") {
                     return std::nullopt;
@@ -124,8 +139,15 @@ std::optional<LicenseCache> decodeLicenseCache(std::string_view bytes) noexcept 
                     return std::nullopt;
                 }
                 c.borrowedUntil = *v;
+            } else if (key == "Clock-Behind") {
+                const auto v = unixSeconds(value);
+                if (!v) {
+                    return std::nullopt;
+                }
+                c.clockBehind = *v;
+            } else {
+                c.unknown.emplace_back(line); // a newer SDK's: kept as it is
             }
-            // Any other key is a newer SDK's: ignored.
         }
         if (first || version != kVersion ||
             (c.token.empty() && c.offlineRequest.empty() && !c.released)) {
@@ -135,6 +157,31 @@ std::optional<LicenseCache> decodeLicenseCache(std::string_view bytes) noexcept 
     } catch (...) {
         return std::nullopt;
     }
+}
+
+bool newerLicenseCache(std::string_view bytes) noexcept {
+    constexpr std::string_view kKey = "Version: ";
+    bool first = true;
+    for (std::size_t from = 0; from < bytes.size();) {
+        const auto nl = std::min(bytes.find('\n', from), bytes.size());
+        auto line = bytes.substr(from, nl - from);
+        from = nl + 1;
+        if (!line.empty() && line.back() == '\r') {
+            line.remove_suffix(1);
+        }
+        if (first && line != kMagic) {
+            return false;
+        }
+        first = false;
+        if (line.substr(0, kKey.size()) == kKey) {
+            const auto version = line.substr(kKey.size());
+            return version != kVersion && version != "0" && !version.empty() &&
+                   version.front() != '0' &&
+                   std::all_of(version.begin(), version.end(),
+                               [](char c) { return c >= '0' && c <= '9'; });
+        }
+    }
+    return false;
 }
 
 } // namespace afterglow

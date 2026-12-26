@@ -1,5 +1,6 @@
-// JuceTransport's Connection over juce::WebInputStream: WinINet on Windows, libcurl on Linux.
-// Included by JuceTransport.cpp everywhere but Apple.
+// JuceTransport's Connection over juce::WebInputStream: WinINet on Windows. Included by
+// JuceTransport.cpp there, and on a Linux build that loads curl's symbols lazily, which can't
+// call curl itself (JuceTransportCurl.cpp): there cancel() waits for a connection being made.
 
 namespace afterglow::juce_adapter {
 namespace {

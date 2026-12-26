@@ -100,6 +100,8 @@ std::string serverJson(const Claims& c) {
         s += "," + flag("offline", true);
     if (!c.ent.empty())
         s += "," + str("ent", c.ent);
+    if (!c.entUntil.empty())
+        s += "," + str("ent_until", c.entUntil);
     if (c.updatesUntil != 0)
         s += "," + num("updates_until", c.updatesUntil);
     if (c.maxMajor != 0)
@@ -118,6 +120,8 @@ std::string serverJson(const Claims& c) {
         s += "," + str("customer_name", percentEncode(c.customerName, true));
     if (!c.customerEmail.empty())
         s += "," + str("customer_email", percentEncode(c.customerEmail, true));
+    if (!c.contentKeys.empty())
+        s += "," + str("content_keys", c.contentKeys);
     return s + "}";
 }
 
@@ -169,7 +173,7 @@ TEST_CASE("tokens.tsv: accepted tokens give the server's claims, the rest are re
             ++accepted;
         }
     }
-    CHECK(accepted == 22);
+    CHECK(accepted == 25);
 }
 
 TEST_CASE("the owner's claims read as the server wrote them", "[token]") {

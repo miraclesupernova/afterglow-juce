@@ -1,7 +1,12 @@
 /// @file ScreenText.h
-/// The words of the activation screens and the feedback form, in English or in the plugin's
-/// language: every message has an ID (ScreenTextCatalogue.h), and a translation overrides messages
-/// by ID.
+/// The words of the activation screens and the feedback form. They speak the computer's language
+/// when it is English, German or Japanese, and English otherwise; a plugin can fix the language
+/// for all its windows:
+///
+///     ScreenText::setDefaultLanguage(ScreenLanguage::English); // before the first window
+///
+/// Every message has an ID (ScreenTextCatalogue.h), and a plugin's own text overrides messages
+/// by ID, on top of English or of another of the SDK's languages:
 ///
 ///     auto text = std::make_shared<const ScreenText>(ScreenText::Overrides{
 ///         {"headline.unlicensed", "Auf diesem Computer nicht aktiviert"},
@@ -19,6 +24,7 @@
 #include <initializer_list>
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -37,8 +43,14 @@ enum class Msg : int {
 static_assert(static_cast<int>(Msg::Month12) - static_cast<int>(Msg::Month1) == 11,
               "the months are twelve messages in order");
 
-/// The screens' words: English, with a translation's overrides on top. Immutable once made,
-/// so one can be shared by every screen of the plugin.
+/// A language the SDK has every message in.
+enum class ScreenLanguage { English, German, Japanese };
+
+/// The language for a tag such as "de-AT", "ja_JP" or "fr": English for one the SDK has not.
+ScreenLanguage screenLanguageFor(const juce::String& tag);
+
+/// The screens' words: one of the SDK's languages, with a plugin's overrides on top. Immutable
+/// once made, so one can be shared by every screen of the plugin.
 class ScreenText {
   public:
     /// A message's ID and its English text.
@@ -57,9 +69,19 @@ class ScreenText {
     /// unknown ID, an empty text, or other placeholders than the English text's, is left out
     /// and listed in problems(): the screen shows English there rather than a broken sentence.
     explicit ScreenText(const Overrides& overrides);
+    /// As above, on top of language's words rather than the English.
+    ScreenText(ScreenLanguage language, const Overrides& overrides);
 
     /// The English text, shared.
     static const ScreenText& english();
+    /// The SDK's text in language, shared: give it to setText() to fix one window's language.
+    static std::shared_ptr<const ScreenText> in(ScreenLanguage language);
+    /// What a window without a text of its own shows: the default language's.
+    static const ScreenText& standard();
+    /// The language of every window without a text of its own, in this plugin binary: the
+    /// computer's until this sets one, and again after an empty value. Call it before making
+    /// the windows: one already open keeps its words until its next setText(). Message thread.
+    static void setDefaultLanguage(std::optional<ScreenLanguage> language);
     /// Every message, in a fixed order: the template to give a translator.
     static const std::vector<Entry>& catalogue();
 
@@ -70,9 +92,15 @@ class ScreenText {
     /// stays as written.
     juce::String operator()(Msg message, Args args = {}) const;
 
+    /// Any message has Japanese kana, whoever translated it: the windows then draw in the
+    /// system's Japanese typeface (SkinLookAndFeel::setJapanese).
+    bool japanese() const noexcept { return japanese_; }
+
   private:
+    void apply(const Overrides& overrides);
     std::vector<juce::String> text_;
     juce::StringArray problems_;
+    bool japanese_ = false;
 };
 
 /// The {names} a text holds, sorted. A brace that doesn't enclose a lower_case name is text.

@@ -24,43 +24,43 @@ template <std::size_t N> juce::Path parsed(const char* const (&paths)[N]) {
 juce::Path build(Icon icon) {
     namespace l = lucide;
     switch (icon) {
-    case Icon::none:
+    case Icon::None:
         return {};
-    case Icon::alert:
+    case Icon::Alert:
         return parsed(l::kAlert);
-    case Icon::bag:
+    case Icon::Bag:
         return parsed(l::kBag);
-    case Icon::check:
+    case Icon::Check:
         return parsed(l::kCheck);
-    case Icon::clock:
+    case Icon::Clock:
         return parsed(l::kClock);
-    case Icon::copy:
+    case Icon::Copy:
         return parsed(l::kCopy);
-    case Icon::download:
+    case Icon::Download:
         return parsed(l::kDownload);
-    case Icon::external:
+    case Icon::External:
         return parsed(l::kExternal);
-    case Icon::fileDown:
+    case Icon::FileDown:
         return parsed(l::kFileDown);
-    case Icon::fileUp:
+    case Icon::FileUp:
         return parsed(l::kFileUp);
-    case Icon::key:
+    case Icon::Key:
         return parsed(l::kKey);
-    case Icon::refresh:
+    case Icon::Refresh:
         return parsed(l::kRefresh);
-    case Icon::trash:
+    case Icon::Trash:
         return parsed(l::kTrash);
-    case Icon::user:
+    case Icon::User:
         return parsed(l::kUser);
-    case Icon::users:
+    case Icon::Users:
         return parsed(l::kUsers);
-    case Icon::warn:
+    case Icon::Warn:
         return parsed(l::kWarn);
-    case Icon::wave:
+    case Icon::Wave:
         return parsed(l::kWave);
-    case Icon::wifiOff:
+    case Icon::WifiOff:
         return parsed(l::kWifiOff);
-    case Icon::xCircle:
+    case Icon::XCircle:
         return parsed(l::kXCircle);
     }
     return {};
@@ -70,7 +70,7 @@ juce::Path build(Icon icon) {
 
 const juce::Path& iconPath(Icon icon) {
     static const auto paths = [] {
-        std::array<juce::Path, static_cast<std::size_t>(Icon::xCircle) + 1> all;
+        std::array<juce::Path, static_cast<std::size_t>(Icon::XCircle) + 1> all;
         for (std::size_t i = 0; i < all.size(); ++i) {
             all[i] = build(static_cast<Icon>(i));
         }
@@ -81,7 +81,7 @@ const juce::Path& iconPath(Icon icon) {
 
 void drawIcon(juce::Graphics& g, Icon icon, juce::Rectangle<float> box, juce::Colour colour,
               float strokeWidth) {
-    if (icon == Icon::none || box.isEmpty()) {
+    if (icon == Icon::None || box.isEmpty()) {
         return;
     }
     const float scale = box.getWidth() / 24.0F;

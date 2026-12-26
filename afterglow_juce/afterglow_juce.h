@@ -12,7 +12,7 @@
 
   ID:                 afterglow_juce
   vendor:             afterglow
-  version:            0.11.0
+  version:            0.12.0
   name:               Afterglow licensing
   description:        Activation, validation, offline files and floating leases for Afterglow.
   website:            https://afterglow.audio
@@ -38,6 +38,7 @@
 #include <juce_events/juce_events.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 
+#include <afterglow/content.hpp>
 #include <afterglow/coverage.hpp>
 #include <afterglow/feedback.hpp>
 #include <afterglow/licensing.hpp>

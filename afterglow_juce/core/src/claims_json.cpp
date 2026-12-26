@@ -54,10 +54,12 @@ constexpr Field kFields[] = {
     {"trial_until", Kind::Integer, false},
     {"customer_name", Kind::String, false},
     {"customer_email", Kind::String, false},
+    {"content_keys", Kind::String, false},
+    {"ent_until", Kind::String, false},
 };
 constexpr std::size_t kFieldCount = sizeof kFields / sizeof kFields[0];
 // assign() gives the last field the switch's default: a new claim needs its own case there.
-static_assert(kFieldCount == 25, "a new claim needs its case in assign()");
+static_assert(kFieldCount == 27, "a new claim needs its case in assign()");
 
 /// The claim listing the claims a reader must understand to accept the token.
 constexpr std::string_view kCrit = "crit";
@@ -149,8 +151,14 @@ void assign(Claims& c, std::size_t field, const Value& v) {
     case 23:
         c.customerName = claimText(v.text).value_or("");
         break;
-    default:
+    case 24:
         c.customerEmail = claimText(v.text).value_or("");
+        break;
+    case 25:
+        c.contentKeys = v.text;
+        break;
+    default:
+        c.entUntil = v.text;
         break;
     }
 }

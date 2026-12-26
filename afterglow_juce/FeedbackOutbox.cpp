@@ -4,19 +4,11 @@
 namespace afterglow::juce_adapter {
 namespace {
 
-// JUCE's curl can't be woken from a wait on Linux, which lasts up to the connection timeout: so
-// long can deleting the outbox take there. Elsewhere cancel() ends it at once.
-#if JUCE_LINUX || JUCE_BSD
-constexpr int kLongestConnectMs = 3'000;
-#else
-constexpr int kLongestConnectMs = std::numeric_limits<int>::max();
-#endif
-
 class PluginFeedbackLine final : public FeedbackLine {
   public:
     explicit PluginFeedbackLine(const PluginConfig& config) : transport_(config.apiBase) {
         const TransportTimeouts t = transportTimeouts(config);
-        transport_.setTimeoutMs(std::min(t.connectMs, kLongestConnectMs));
+        transport_.setTimeoutMs(t.connectMs);
         transport_.setDeadlineMs(t.deadlineMs);
     }
     HttpResponse send(const HttpRequest& request) override { return transport_.send(request); }

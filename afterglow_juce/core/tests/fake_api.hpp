@@ -11,6 +11,7 @@
 #pragma once
 
 #include "afterglow/api_client.hpp"
+#include "afterglow/content.hpp"
 #include "fakes.hpp"
 
 #include <atomic>
@@ -54,6 +55,7 @@ struct FakeLicense {
     int deactivationsLeft = -1;
     std::int64_t expiresAt = 0;    ///< 0: never.
     std::string ent;               ///< Entitlement codes, sorted, space-separated (valid only).
+    std::string entUntil;          ///< Those with an end of their own (valid only).
     std::int64_t updatesUntil = 0; ///< Coverage, Unix seconds; 0: none (valid only).
     std::int64_t maxMajor = 0;     ///< Coverage; 0: none (valid only).
     /// The owner's claims as the server writes them, each led by a comma (valid only).
@@ -100,6 +102,9 @@ class FakeApi : public Transport {
     std::optional<Refusal> refuseWith;
     /// An activation answers this result code, signed, whatever the serial (none when empty).
     std::string denyWith;
+    /// The product's released content keys, newest first: in every valid token whose request
+    /// proves its credential.
+    std::vector<ContentKey> contentKeys;
     bool trialOffered = true; ///< The product offers a trial.
     std::int64_t trialSeconds = std::int64_t{14} * 24 * 60 * 60;
     /// Called with every answer's body before it is sent, to forge or garble it.
@@ -189,6 +194,8 @@ class FakeApi : public Transport {
     std::string token(const Request& r, const std::string& sub, const std::string& code,
                       const FakeLicense* license, std::int64_t leaseUntil,
                       std::int64_t offlineUntil = 0) const;
+    /// The content_keys claim of a valid token about sub, led by a comma; empty for none.
+    std::string contentClaim(const Request& r, const std::string& sub) const;
     HttpResponse answer(const Request& r, const std::string& sub, const std::string& code,
                         const FakeLicense* license, std::int64_t leaseUntil,
                         const std::string& credential = {}) const;
@@ -205,6 +212,9 @@ class FakeApi : public Transport {
     std::vector<HttpRequest> requests_;
     int minted_ = 0;
 };
+
+/// plain, sealed with key as `afterglow content seal` does.
+std::string sealedContent(const ContentKey& key, const std::string& plain);
 
 /// The device ID a FakeFingerprint with this machine ID has, for the fake API's account.
 std::string deviceIdFor(const std::string& machineId);

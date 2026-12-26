@@ -36,6 +36,8 @@ using namespace detail;
 #include "UpdateDownload.cpp"
 #include "LicenseController.cpp"
 #include "LicenseControllerUpdates.cpp"
+#include "LicenseControllerContent.cpp"
+#include "LicenseControllerDiagnostics.cpp"
 #include "View.cpp"
 #include "FeedbackOutbox.cpp"
 #include "ScreenText.cpp"

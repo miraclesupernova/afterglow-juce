@@ -29,7 +29,24 @@ struct HttpResponse {
     std::string body; ///< Raw response body.
 };
 
-/// Sends HTTP requests. Implementations block the calling (background) thread.
+/// Sends HTTP requests: the one port the SDK can't fill without a framework's HTTP client. The
+/// JUCE module's is JuceTransport; core/example shows where yours goes. An implementation:
+///
+/// - sends method to the API's base (kProductionApiBase, api_client.hpp) followed by path, with
+///   every header given and body as it is, and adds no credential of its own;
+/// - uses HTTPS, checks the server's certificate against the system's store, and follows no
+///   redirect: the headers carry the publishable key and the body the device's credential;
+/// - returns the status and body of any answer, a 4xx or 5xx too: the core reads its code;
+/// - returns status 0 for everything else (no connection, a timeout, an answer cut short), which
+///   the core takes as "no answer" and never as a denial;
+/// - ends in bounded time: a connection timeout (JuceTransport's is 10 s) and a deadline for the
+///   whole request (30 s), and a way for your shutdown to abort it from another thread;
+/// - may refuse a body over 64 KiB, as status 0: the API sends none that large.
+///
+/// It needn't judge what it receives. The core believes only a signed token that answers this
+/// request, so a tampered body does no more harm than a lost one.
+///
+/// Implementations block the calling (background) thread.
 class Transport {
   public:
     virtual ~Transport() = default;

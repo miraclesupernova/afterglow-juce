@@ -44,6 +44,7 @@
     X(HeadlineNoSeat, "headline.no_seat", "No seat free") \
     X(OutcomeUnreachable, "outcome.unreachable", "Couldn't reach the licence server. Check your connection and try again.") \
     X(OutcomeNotSaved, "outcome.not_saved", "Activated, but the licence file couldn't be saved yet. It will be retried.") \
+    X(OutcomeReleaseNotSaved, "outcome.release_not_saved", "The seat is free, but the licence file couldn't be updated. Check that the plugin can write to its licence folder.") \
     X(OutcomeRequestSaved, "outcome.request_saved", "Request saved. On a computer that's online, open the seller's activation page with your serial and this file, then load the licence file you get here.") \
     X(OutcomeAccessDenied, "outcome.access_denied", "The request was denied in the browser. Nothing changed.") \
     X(OutcomeNotTrusted, "outcome.not_trusted", "The licence server's answer couldn't be verified. Check this computer's date and time, then sign in with your account again.") \

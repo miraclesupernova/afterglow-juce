@@ -7,34 +7,34 @@ namespace afterglow::juce_adapter::detail {
 
 /// The badge on the logo: a tone and an icon, or a spinner; none while not activated.
 struct ScreenBadge {
-    enum class Tone { none, ok, info, warn, bad };
-    Tone tone = Tone::none;
-    Icon icon = Icon::none;
+    enum class Tone { None, Ok, Info, Warn, Bad };
+    Tone tone = Tone::None;
+    Icon icon = Icon::None;
     bool spinner = false;
 };
 
 /// A problem's callout: its tone, icon and words, and the caption under them (a licence ID
 /// and an error code are monospaced spans).
 struct ScreenCallout {
-    ScreenBadge::Tone tone = ScreenBadge::Tone::warn;
-    Icon icon = Icon::warn;
+    ScreenBadge::Tone tone = ScreenBadge::Tone::Warn;
+    Icon icon = Icon::Warn;
     juce::String text;
     std::vector<ScreenLabel::Span> caption;
 };
 
 /// The body the window shows.
 enum class ScreenBody {
-    tabs,    ///< Not activated: Activate, Free trial, Offline.
-    signIn,  ///< A code waiting for approval.
-    card,    ///< Licensed, a floating seat or a trial: the licence's card, then updates.
-    problem, ///< A callout in its tone, then the state's actions.
+    Tabs,    ///< Not activated: Activate, Free trial, Offline.
+    SignIn,  ///< A code waiting for approval.
+    Card,    ///< Licensed, a floating seat or a trial: the licence's card, then updates.
+    Problem, ///< A callout in its tone, then the state's actions.
 };
 
 /// The licence's state as the window sees it: what it shows and why.
 struct ScreenModel {
-    ScreenBody body = ScreenBody::tabs;
+    ScreenBody body = ScreenBody::Tabs;
     ScreenBadge badge;
-    ScreenCallout callout; ///< For ScreenBody::problem.
+    ScreenCallout callout; ///< For ScreenBody::Problem.
     /// A problem in which the plugin can't play (all but the grace period): "Use a different
     /// serial" goes to the tabs, where a serial, signing in and the licence files are.
     bool offersOtherSerial = false;

@@ -4,7 +4,7 @@
 ///
 /// The format is text, so support can read it:
 ///
-///     Afterglow licence cache
+///     Afterglow license cache
 ///     Version: 1
 ///     License: lic_...
 ///     Credential: agdc_...
@@ -14,13 +14,17 @@
 ///     Borrowed-Until: 1795867200
 ///     Released: yes
 ///     Offline-Request: 3q2-7w...
+///     Content-Keys: x1Yb...
+///     Clock-Behind: 600
 ///
 /// Rules, chosen because two plugin binaries of one product may carry different SDK versions
 /// and share this file:
 /// - The first line is the magic line. Lines end in LF; a CR before it is dropped.
-/// - Headers are "Key: value", each key once. **Unknown keys are ignored**, so a newer SDK can
-///   add a key and an older one still reads the file. Version changes only for a change older
-///   readers must not misread; a reader refuses a version it does not know.
+/// - Headers are "Key: value", each key once. **Unknown keys are kept**: a newer SDK can
+///   add a key, an older one still reads the file, and writes the key back with every answer
+///   about the same seat (LicenseCache::unknown). Only a new seat starts without them. Version
+///   changes only for a change older readers must not misread; a reader refuses a version it
+///   does not know, and writes over such a file only for a new seat (newerLicenseCache()).
 /// - Token is required, unless Offline-Request is set (an air-gapped machine that has asked
 ///   for a licence file and holds nothing yet) or Released is (a floating seat given back holds
 ///   no token). It is trusted only after verifyFor(). The other keys are optional.
@@ -32,6 +36,15 @@
 ///   held offline, and closing the host does not give it back.
 /// - Released is "yes" or absent: the customer gave the floating seat back, so no format
 ///   takes one again until the customer asks (Licensing::lease()).
+/// - Content-Keys is the last content_keys claim this seat was given, sealed to its credential.
+///   It is kept apart from the token because a later valid token may come without it: when
+///   another user of this computer activates, the credential in this file stops being the
+///   activation's, and the server seals keys to that one only.
+/// - Clock-Behind is how many seconds this computer's clock was behind the server's when the
+///   server last answered: a launch offline adds it back when the clock alone would look set
+///   back. Written only for a clock behind by more than kMaxClockSkewSeconds and by at most
+///   kMaxSavedClockBehindSeconds. It only ever makes the time later, never earlier than the
+///   mark, so editing it buys nothing.
 /// - At most kMaxLicenseCacheBytes.
 #pragma once
 
@@ -40,6 +53,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace afterglow {
 
@@ -56,14 +70,23 @@ struct LicenseCache {
     std::string offlineRequest;     ///< The pending device request's nonce; may be empty.
     std::int64_t borrowedUntil = 0; ///< A borrowed seat's end, Unix seconds; 0 if none.
     bool released = false;          ///< The floating seat was given back: no token is kept.
+    std::string contentKeys{};      ///< The last content_keys claim given; may be empty.
+    std::int64_t clockBehind = 0;   ///< Seconds this clock was behind the server's; 0 if none.
+    /// The lines whose keys this SDK does not know ("Key: value"), in the file's order.
+    std::vector<std::string> unknown{};
 };
 
 /// The file's bytes, with each field written only when set. Nothing when the token is empty
 /// and neither an offline request nor a released seat explains it, or a field holds anything
-/// but printable ASCII (a line break would split the file).
+/// but printable ASCII (a line break would split the file). The unknown lines are left out if
+/// the file would pass kMaxLicenseCacheBytes with them.
 std::optional<std::string> encodeLicenseCache(const LicenseCache& cache);
 
 /// Reads the file's bytes, or nothing if they are not a licence cache this SDK can read.
 std::optional<LicenseCache> decodeLicenseCache(std::string_view bytes) noexcept;
+
+/// Whether bytes are a licence file of a later Version, written by a newer SDK: not readable
+/// here, and still another plugin's licence, so not to be written over but by a new seat.
+bool newerLicenseCache(std::string_view bytes) noexcept;
 
 } // namespace afterglow

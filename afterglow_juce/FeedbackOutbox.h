@@ -17,7 +17,7 @@
 /// Message thread only. It broadcasts a change, before the call that made it returns, when the
 /// draft, the state, the problem or retrying() changes. The request runs on a thread of the
 /// outbox's own; the destructor cancels it and waits for the thread, not for the network (on
-/// Linux, where JUCE can't end a wait in curl, that can take 3 seconds).
+/// Linux within about a second).
 #pragma once
 
 #include "JuceTransport.h"

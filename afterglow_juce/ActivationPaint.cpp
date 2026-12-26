@@ -16,14 +16,14 @@ float spinnerAngle() {
 
 const Theme::Tone& toneOf(const Theme& t, ScreenBadge::Tone tone) {
     switch (tone) {
-    case ScreenBadge::Tone::ok:
+    case ScreenBadge::Tone::Ok:
         return t.ok;
-    case ScreenBadge::Tone::info:
+    case ScreenBadge::Tone::Info:
         return t.info;
-    case ScreenBadge::Tone::bad:
+    case ScreenBadge::Tone::Bad:
         return t.bad;
-    case ScreenBadge::Tone::warn:
-    case ScreenBadge::Tone::none:
+    case ScreenBadge::Tone::Warn:
+    case ScreenBadge::Tone::None:
         break;
     }
     return t.warn;
@@ -64,7 +64,7 @@ void ActivationComponent::paintHeader(juce::Graphics& g) {
     const auto logo = logoArea_.toFloat();
     logo_.paint(g, logo, *skin_, branding_);
     const ScreenBadge& b = model_.badge;
-    if (b.tone != ScreenBadge::Tone::none) { // decorative: the headline says the state
+    if (b.tone != ScreenBadge::Tone::None) { // decorative: the headline says the state
         paintBadge(g, logo, t, toneOf(t, b.tone).fg, b.icon,
                    b.spinner ? std::optional<float>(spinnerAngle()) : std::nullopt);
     }
@@ -78,7 +78,7 @@ void ActivationComponent::paintCallout(juce::Graphics& g, juce::Rectangle<int> a
 void ActivationComponent::paintBody(juce::Graphics& g) {
     const Theme& t = theme();
     if (!noticeBox_.isEmpty() && notice_.isVisible()) {
-        paintCallout(g, noticeBox_, ScreenBadge::Tone::info, Icon::alert);
+        paintCallout(g, noticeBox_, ScreenBadge::Tone::Info, Icon::Alert);
     }
     if (!card_.isEmpty()) {
         paintBox(g, card_, t.surface, t.divider, t.radii.card);
@@ -102,7 +102,7 @@ void ActivationComponent::paintBody(juce::Graphics& g) {
     if (!dropZone_.isEmpty()) {
         dashed(g, dropZone_.toFloat().reduced(0.5F), t.radii.card, 1.0F, t.border);
         const auto words = dropHint_.getBounds().toFloat();
-        drawIcon(g, Icon::fileUp, {words.getX() - 24.0F, words.getCentreY() - 8.0F, 16, 16},
+        drawIcon(g, Icon::FileUp, {words.getX() - 24.0F, words.getCentreY() - 8.0F, 16, 16},
                  t.text2);
     }
     int number = 1;
@@ -124,11 +124,11 @@ void ActivationComponent::paintBody(juce::Graphics& g) {
         for (const int top : tickTops_) {
             const auto tick = juce::Rectangle<float>(
                 static_cast<float>(r.getX() - 22), static_cast<float>(r.getY() + top + 3), 14, 14);
-            drawIcon(g, Icon::check, tick, t.ok.fg, 2.25F);
+            drawIcon(g, Icon::Check, tick, t.ok.fg, 2.25F);
         }
     }
     if (!messageIcon_.isEmpty()) { // an error's icon before its words
-        drawIcon(g, Icon::alert, messageIcon_.toFloat(), t.bad.fg);
+        drawIcon(g, Icon::Alert, messageIcon_.toFloat(), t.bad.fg);
     }
 }
 
@@ -139,7 +139,7 @@ void ActivationComponent::paintOverlay(juce::Graphics& g) {
     g.fillRoundedRectangle(area, t.radii.dropOverlay);
     dashed(g, area.reduced(1.0F), t.radii.dropOverlay, 2.0F, t.accentText);
     const auto title = overlayTitle_.getBounds().toFloat();
-    drawIcon(g, Icon::fileUp, {title.getCentreX() - 14.0F, title.getY() - 36.0F, 28, 28},
+    drawIcon(g, Icon::FileUp, {title.getCentreX() - 14.0F, title.getY() - 36.0F, 28, 28},
              t.accentText);
 }
 

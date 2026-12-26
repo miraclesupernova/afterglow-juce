@@ -81,7 +81,9 @@ juce::String outcomeMessage(const Outcome& o, const ScreenText& t) {
         return known != nullptr ? t(*known, code) : t(Msg::OutcomeUnreachable);
     }
     if (c == outcome::kNotSaved) {
-        return t(Msg::OutcomeNotSaved);
+        // Giving a seat back or removing the licence fails with it, and the seat is free all the
+        // same; a new seat is held, and saved later.
+        return t(o.kind == K::Failed ? Msg::OutcomeReleaseNotSaved : Msg::OutcomeNotSaved);
     }
     if (c == LicenseController::kRequestSaved) {
         return t(Msg::OutcomeRequestSaved);

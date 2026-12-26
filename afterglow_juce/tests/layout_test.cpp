@@ -25,7 +25,7 @@ TEST_CASE("layout: every state fits every size, in every look", "[theme][screens
                            "Free updates for a year"};
     looks.emplace_back("dark", plain);
     Branding light = plain;
-    light.appearance = Branding::Appearance::light;
+    light.appearance = Branding::Appearance::Light;
     looks.emplace_back("light", light);
     Branding gold = plain;
     gold.accent = juce::Colour(0xFFC9A96E);
@@ -50,7 +50,7 @@ TEST_CASE("layout: every state fits every size, in every look", "[theme][screens
                     continue;
                 }
                 // A field's example shows whole: its words, indent and border.
-                const float needs = afterglow::juce_adapter::compat::textWidth(
+                const float needs = afterglow::juce_adapter::detail::compat::textWidth(
                                         e->getFont(), e->getTextToShowWhenEmpty()) +
                                     static_cast<float>(e->getLeftIndent()) + 2.0F;
                 INFO(e->getTextToShowWhenEmpty() << " needs " << needs);
@@ -117,9 +117,9 @@ TEST_CASE("layout: the headline sits level with the logo", "[theme][screens]") {
             const ScreenLabel* product = nullptr;
             for (auto* c : s.getChildren()) {
                 if (auto* l = dynamic_cast<const ScreenLabel*>(c)) {
-                    if (l->role() == TextRole::headline) {
+                    if (l->role() == TextRole::Headline) {
                         headline = l;
-                    } else if (l->role() == TextRole::eyebrow) {
+                    } else if (l->role() == TextRole::Eyebrow) {
                         product = l;
                     }
                 }
@@ -153,7 +153,7 @@ TEST_CASE("layout: the headline is where it was, in every state", "[theme][scree
         forEachScreenState(Branding{}, o, [&](const juce::String& state, ActivationComponent& s) {
             int top = -1;
             for (auto* l : visible<ScreenLabel>(s)) {
-                if (l->role() == afterglow::juce_adapter::TextRole::headline) {
+                if (l->role() == afterglow::juce_adapter::TextRole::Headline) {
                     top = l->getY();
                 }
             }

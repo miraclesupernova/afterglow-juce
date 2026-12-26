@@ -1,6 +1,7 @@
 // What a licence unlocks (coverage.hpp): entitlements, and release coverage against the
 // server's own rule (vectors/coverage.tsv, written by the server's tests).
 #include "afterglow/coverage.hpp"
+#include "afterglow/schedule.hpp"
 #include "vectors.hpp"
 
 #include <string>
@@ -134,4 +135,36 @@ TEST_CASE("wholeVersion: a build's short version gets its zeros", "[coverage]") 
     }
     const std::string longest(62, '1');
     CHECK(wholeVersion(longest) == longest); // no room: left for the server to refuse
+}
+
+// An add-on paid by the month: the time in ent_until decides, whatever ent says.
+TEST_CASE("hasEntitlement: a code with its own end stops at it", "[coverage]") {
+    Claims claims = valid("midi stems");
+    claims.entUntil = "stems=2000 surround=3000 broken= huge=1234567890123 word=12x4 bare";
+    CHECK(hasEntitlement(claims, "midi", 5000));
+    CHECK(hasEntitlement(claims, "stems", 1999));
+    CHECK_FALSE(hasEntitlement(claims, "stems", 2000));
+    CHECK(hasEntitlement(claims, "surround", 2999)); // an offline file's: not in ent
+    CHECK_FALSE(hasEntitlement(claims, "surround", 3000));
+    for (const char* code : {"broken", "huge", "word", "bare", "", "2000", "stems=2000"}) {
+        INFO("code [" << code << "]");
+        CHECK_FALSE(hasEntitlement(claims, code, 1));
+    }
+
+    Claims at = claims;
+    CHECK(afterglow::settleEntitlements(at, 1000) == 2000);
+    CHECK(at.ent == "midi stems surround");
+    at = claims;
+    CHECK(afterglow::settleEntitlements(at, 2000) == 3000);
+    CHECK(at.ent == "midi surround");
+    CHECK_FALSE(hasEntitlement(at, "stems"));
+    at = claims;
+    CHECK(afterglow::settleEntitlements(at, 3000) == afterglow::kNever);
+    CHECK(at.ent == "midi");
+    at = valid("");
+    CHECK(afterglow::settleEntitlements(at, 1) == afterglow::kNever);
+    CHECK(at.ent.empty());
+
+    claims.valid = false;
+    CHECK_FALSE(hasEntitlement(claims, "stems", 1));
 }

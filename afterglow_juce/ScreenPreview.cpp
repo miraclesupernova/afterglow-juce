@@ -49,7 +49,7 @@ class ScreenPreview {
         c.view_.last = {Outcome::Kind::Ok, LicenseController::kRequestSaved, {}};
         c.view_.lastAction = Action::OfflineRequest;
         c.sendSynchronousChangeMessage();
-        pickTab(s, ActivationComponent::Tab::offline);
+        pickTab(s, ActivationComponent::Tab::Offline);
     }
     /// "Use a different serial" (or a trial's "Activate with your serial") clicked: at once,
     /// where triggerClick() would post the click for after the picture.
@@ -111,15 +111,15 @@ const std::vector<PreviewState>& previewStates() {
         {"unlicensed", [](View&) {},
          [](ActivationComponent& s, LicenseController&) { ScreenPreview::focusSerial(s); }},
         {"trial-tab", [](View&) {},
-         [](ActivationComponent& s, LicenseController&) { ScreenPreview::pickTab(s, Tab::trial); }},
+         [](ActivationComponent& s, LicenseController&) { ScreenPreview::pickTab(s, Tab::Trial); }},
         {"unlicensed-email", [](View&) {},
          [](ActivationComponent& s, LicenseController&) {
-             ScreenPreview::pickTab(s, Tab::trial);
+             ScreenPreview::pickTab(s, Tab::Trial);
              ScreenPreview::typeEmail(s, "you@example.com");
          }},
         {"offline-tab", [](View&) {},
          [](ActivationComponent& s, LicenseController&) {
-             ScreenPreview::pickTab(s, Tab::offline);
+             ScreenPreview::pickTab(s, Tab::Offline);
          }},
         {"request-saved", [](View&) {}, ScreenPreview::requestSaved},
         {"refused",

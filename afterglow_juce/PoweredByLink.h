@@ -23,7 +23,7 @@ class PoweredByLink final : public juce::HyperlinkButton {
 
   private:
     juce::Colour hover_;
-    juce::Font base_ = compat::font(kTextHeight);
+    juce::Font base_ = detail::compat::font(kTextHeight);
 };
 
 } // namespace afterglow::juce_adapter

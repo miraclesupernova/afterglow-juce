@@ -174,13 +174,13 @@ LogoChoice chooseLogo(std::shared_ptr<const juce::Drawable> branding,
                       const std::function<juce::Image()>& icon, const juce::String& productName) {
     LogoChoice c;
     if (branding != nullptr) {
-        c.source = LogoSource::branding, c.drawable = std::move(branding);
+        c.source = LogoSource::Branding, c.drawable = std::move(branding);
     } else if (build != nullptr) {
-        c.source = LogoSource::build, c.drawable = std::move(build);
+        c.source = LogoSource::Build, c.drawable = std::move(build);
     } else if (auto image = icon ? icon() : juce::Image(); image.isValid()) {
-        c.source = LogoSource::pluginIcon, c.icon = std::move(image);
+        c.source = LogoSource::PluginIcon, c.icon = std::move(image);
     } else if (auto letter = monogramOf(productName); letter.isNotEmpty()) {
-        c.source = LogoSource::monogram, c.letter = std::move(letter);
+        c.source = LogoSource::Monogram, c.letter = std::move(letter);
     }
     return c;
 }

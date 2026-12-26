@@ -19,7 +19,7 @@ a source archive and its `SHA256SUMS`. With CMake's `FetchContent`, pin the arch
 ```cmake
 include(FetchContent)
 FetchContent_Declare(afterglow
-    URL https://github.com/miraclesupernova/afterglow-juce/releases/download/v0.10.3/afterglow-juce-0.10.3.tar.gz
+    URL https://github.com/miraclesupernova/afterglow-juce/releases/download/v0.11.0/afterglow-juce-0.11.0.tar.gz
     URL_HASH SHA256=<the archive's line in SHA256SUMS>)
 FetchContent_MakeAvailable(afterglow)
 
@@ -35,12 +35,20 @@ On Linux, give your `juce_add_plugin` call `NEEDS_CURL TRUE` (in Projucer, leave
 `JUCE_USE_CURL` on) and install libcurl's development package: JUCE has no HTTPS there without
 curl, so the module refuses to build without it.
 
+### Without JUCE
+
+The licensing itself is plain C++17. In a project on another framework, `FetchContent_MakeAvailable`
+as above, then link `afterglow::platform` instead of adding the module, and bring your own HTTP
+client, background thread and screens.
+[`afterglow_juce/core/README.md`](afterglow_juce/core/README.md) says how, and
+`afterglow_juce/core/example/` is a small program that does it.
+
 ## What's here
 
 | Path | What |
 |---|---|
 | `afterglow_juce/` | The JUCE module, and the whole SDK: `LicenseController`, `PluginSession`, `LicenseGate`, `ActivationComponent`, and `PluginFeedback`, a form for bug reports and ideas. |
-| `afterglow_juce/core/` | Plain C++17, no JUCE: serials, signed tokens, the licence state machine, the client API calls. |
+| `afterglow_juce/core/` | Plain C++17, no JUCE: serials, signed tokens, the licence state machine, the client API calls. Usable on its own: see [Without JUCE](#without-juce). |
 | `afterglow_juce/platform/` | The licence file, its lock, the machine ID and the licence folder on macOS, Linux and Windows. |
 | `afterglow_juce/third_party/monocypher/` | Ed25519 for token checks, vendored with its licence. |
 | `demo/` | A gain plugin gated by a licence: the worked example, for CMake and for Projucer. |

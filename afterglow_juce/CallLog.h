@@ -24,6 +24,8 @@ struct CallRecord {
     std::string requestId;   ///< The Request-Id sent; empty when entropy failed.
 };
 
+namespace detail {
+
 /// A Transport that passes each request on and keeps the last kKept calls. Its calls come from
 /// the worker; recent() may be read from any thread.
 class RecordingTransport final : public Transport {
@@ -44,6 +46,8 @@ class RecordingTransport final : public Transport {
     std::deque<CallRecord> calls_; // newest first
     std::uint64_t seq_ = 0;
 };
+
+} // namespace detail
 
 /// What a backend tells diagnostics about this build and its licence folder.
 struct DiagnosticsFacts {

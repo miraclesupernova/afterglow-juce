@@ -28,9 +28,11 @@ Outcome Licensing::load(std::int64_t nowMs) {
     if (!ensureClient()) {
         out.kind = Outcome::Kind::Failed;
         out.code = std::string(outcome::kNoDeviceId);
+        loadOwed_ = true;
         apply(EventKind::LoadFailed, nowMs, out);
         return out;
     }
+    loadOwed_ = false;
     const StoredBlob blob = ports_.storage.read();
     if (blob.status == StoredBlob::Status::Missing) {
         out.kind = Outcome::Kind::Ok;
@@ -83,6 +85,42 @@ Outcome Licensing::load(std::int64_t nowMs) {
     return out;
 }
 
+bool Licensing::loadAgain(std::int64_t nowMs, Outcome& out) {
+    if (!ensureClient()) {
+        return false; // asked again at the next tick: an ID can fail while a computer starts
+    }
+    snapshot_ = Snapshot{}; // nothing was read, so nothing was decided: Loading once more
+    const Outcome loaded = load(nowMs);
+    out.transition = loaded.transition;
+    out.transition.changed = true;
+    return true;
+}
+
+void Licensing::takeClockBehind(const LicenseCache& file) noexcept {
+    savedClockBehind_ =
+        file.clockBehind <= kMaxSavedClockBehindSeconds ? file.clockBehind : std::int64_t{0};
+    if (!skewMeasured_ && savedClockBehind_ > 0 &&
+        serverNow() < file.highWater - kMaxClockSkewSeconds) {
+        skew_ = -savedClockBehind_;
+    }
+}
+
+bool Licensing::removeFile(const std::string& credential) {
+    if (ports_.storage.read().status == StoredBlob::Status::Missing) {
+        return true; // nothing to remove, nor a folder to lock where none can be kept
+    }
+    if (!ports_.lock.acquire(lockWaitMs_)) {
+        return false;
+    }
+    const StoredBlob blob = ports_.storage.read();
+    const auto file =
+        blob.status == StoredBlob::Status::Found ? decodeLicenseCache(blob.blob) : std::nullopt;
+    const bool ours = file && file->credential == credential;
+    const bool gone = ours ? ports_.storage.remove() : blob.status != StoredBlob::Status::Failed;
+    ports_.lock.release();
+    return gone;
+}
+
 Expect Licensing::storedExpect(const std::string& licenseId) const {
     return Expect{licenseId,           config_.productId,
                   config_.accountId,   std::string(keyMode(config_.publishableKey)),
@@ -125,7 +163,27 @@ void Licensing::adopt(const LicenseCache& file) {
     lastFailureAt_ = 0;
     highWater_ = std::max(highWater_, file.highWater);
     pendingRequest_ = file.offlineRequest;
+    unknown_ = file.unknown;
+    takeClockBehind(file);
     claims_ = verifyStored(token_, licenseId_);
+    contentClaim_.clear();
+    takeContent(file);
+}
+
+void Licensing::takeContent(const LicenseCache& file) {
+    if (!file.contentKeys.empty()) {
+        contentClaim_ = file.contentKeys;
+    } else if (claims_ && !claims_->contentKeys.empty()) {
+        contentClaim_ = claims_->contentKeys;
+    }
+}
+
+std::vector<ContentKey> Licensing::contentKeys() const {
+    if (contentClaim_.empty() || !client_ || !allowsNewSession(snapshot_)) {
+        return {};
+    }
+    return unsealContentKeys(contentClaim_, credential_, licenseId_, config_.productId,
+                             client_->deviceId());
 }
 
 void Licensing::keepUnsaved() {
@@ -170,6 +228,15 @@ void Licensing::sync(std::int64_t nowMs, Outcome& out) {
     if (!usable(file)) {
         return;
     }
+    if (!removeOwed_.empty()) {
+        if (file->credential == removeOwed_) {
+            if (removeFile(removeOwed_)) {
+                removeOwed_.clear();
+            }
+            return; // the seat this object gave back: never taken up again
+        }
+        removeOwed_.clear(); // another format has activated since
+    }
     const bool sameSeat = file->licenseId == licenseId_ && file->credential == credential_;
     if (sameSeat && file->released != released_) {
         adopt(*file); // another format gave the seat back, or took one again
@@ -185,6 +252,9 @@ void Licensing::sync(std::int64_t nowMs, Outcome& out) {
     if (sameSeat) {
         // Another format's answer about this seat: taken only when it is newer than ours.
         highWater_ = std::max(highWater_, file->highWater);
+        if (!skewMeasured_) {
+            takeClockBehind(*file);
+        }
         // A borrow is the seat's, whichever format took it, even when its answer is no newer
         // than ours: closing must not give it back.
         borrowedUntil_ = std::max(borrowedUntil_, file->borrowedUntil);
@@ -194,6 +264,7 @@ void Licensing::sync(std::int64_t nowMs, Outcome& out) {
         }
         token_ = file->token;
         claims_ = std::move(theirs);
+        takeContent(*file);
         if (detail::isValid(*claims_)) {
             failures_ = 0;
             lastFailureAt_ = 0;
@@ -215,7 +286,7 @@ void Licensing::sync(std::int64_t nowMs, Outcome& out) {
 }
 
 bool Licensing::persist(bool newSeat) {
-    if (!ports_.lock.acquire(kLockTimeoutMs)) {
+    if (!ports_.lock.acquire(lockWaitMs_)) {
         return false;
     }
     bool ok = true;
@@ -229,12 +300,20 @@ bool Licensing::persist(bool newSeat) {
         if (ok && pendingRequest_.empty()) {
             pendingRequest_ = file->offlineRequest; // another format's request stays
         }
+        if (ok) {
+            unknown_ = file->unknown; // as a newer SDK last wrote them
+        }
     }
     if (ok) {
         LicenseCache cache{licenseId_, credential_, token_,
                            highWater_, floating_,   newSeat ? std::string() : pendingRequest_};
         cache.borrowedUntil = borrowedUntil_;
         cache.released = released_;
+        cache.contentKeys = contentClaim_;
+        cache.clockBehind = savedClockBehind_;
+        if (!newSeat) {
+            cache.unknown = unknown_;
+        }
         const auto bytes = encodeLicenseCache(cache);
         ok = bytes && ports_.storage.write(*bytes);
     }
@@ -251,6 +330,8 @@ void Licensing::forget() {
     credential_.clear();
     token_.clear();
     claims_.reset();
+    contentClaim_.clear();
+    unknown_.clear();
     floating_ = false;
     released_ = false;
     borrowedUntil_ = 0;

@@ -77,7 +77,7 @@ TEST_CASE("branding: an accent's colours match the server's", "[branding]") {
         INFO(line);
         const auto got = afterglow::juce_adapter::deriveAccent(
             juce::Colour(hexColour(accent)),
-            theme == "light" ? Branding::Appearance::light : Branding::Appearance::dark);
+            theme == "light" ? Branding::Appearance::Light : Branding::Appearance::Dark);
         CHECK(got.primary == hexColour(primary));
         CHECK(got.primaryHover == hexColour(hover));
         CHECK(got.primaryActive == hexColour(active));
@@ -94,11 +94,11 @@ TEST_CASE("branding: without an accent, the neutral theme", "[branding]") {
     using afterglow::juce_adapter::brandedPalette;
     using afterglow::juce_adapter::themeFor;
     Branding b;
-    b.appearance = Branding::Appearance::dark;
+    b.appearance = Branding::Appearance::Dark;
     CHECK(brandedPalette(b).bg == 0xFF161618U); // tokens.json neutral dark bg
     CHECK(brandedPalette(b).primary == 0xFFEDEDEFU);
     CHECK(brandedPalette(b).onPrimary == 0xFF111113U);
-    b.appearance = Branding::Appearance::light;
+    b.appearance = Branding::Appearance::Light;
     const auto light = brandedPalette(b);
     CHECK(light.primary == 0xFF18181BU);
     CHECK(light.bg == themeFor(b).bg.getARGB());
@@ -113,7 +113,7 @@ TEST_CASE("branding: the screens in the plugin's colours, theme and logo", "[bra
     Screen s;
     Branding b;
     b.accent = juce::Colour(0xFF3B82F6);
-    b.appearance = Branding::Appearance::light;
+    b.appearance = Branding::Appearance::Light;
     auto logo = std::make_unique<juce::DrawablePath>();
     juce::Path square;
     square.addRectangle(0.0F, 0.0F, 20.0F, 10.0F);
@@ -178,7 +178,7 @@ TEST_CASE("branding: the theme colours the labels under the plugin's LookAndFeel
     juce::LookAndFeel_V4 own;
     s.screens.setLookAndFeel(&own);
     Branding b;
-    b.appearance = Branding::Appearance::light;
+    b.appearance = Branding::Appearance::Light;
     b.trialIncludes = {"Every effect"};
     s.screens.setBranding(b);
     pickTab(s.screens, "Free trial");

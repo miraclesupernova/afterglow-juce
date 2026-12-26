@@ -12,7 +12,7 @@ using afterglow::DownloadLink;
 using afterglow::juce_adapter::DownloadView;
 using afterglow::juce_adapter::InstallerFetch;
 using afterglow::juce_adapter::JuceTransport;
-using afterglow::juce_adapter::UpdateDownload;
+using afterglow::juce_adapter::detail::UpdateDownload;
 
 namespace {
 
@@ -112,7 +112,7 @@ juce::StringArray names(const juce::File& folder) {
 TEST_CASE("update download: a file is named in its folder, never by a path", "[download]") {
     juce::TemporaryFile scratch;
     const juce::File folder = scratch.getFile();
-    using afterglow::juce_adapter::fileIn;
+    using afterglow::juce_adapter::detail::fileIn;
     CHECK(fileIn(folder, "Meridian 1.4.0.pkg") == folder.getChildFile("Meridian 1.4.0.pkg"));
     // To juce::File::getChildFile a leading "~" is a home folder on macOS and Linux.
     CHECK(fileIn(folder, "~root").getParentDirectory() == folder);
@@ -177,11 +177,11 @@ TEST_CASE("update download: installers go to Downloads, else the desktop, else a
     const juce::File downloads = home.getChildFile("Downloads");
     REQUIRE(home.createDirectory());
     // Neither: a Downloads folder (made when the download starts), never a Desktop.
-    CHECK(afterglow::juce_adapter::installerFolder(home, desktop) == downloads);
+    CHECK(afterglow::juce_adapter::detail::installerFolder(home, desktop) == downloads);
     REQUIRE(desktop.createDirectory());
-    CHECK(afterglow::juce_adapter::installerFolder(home, desktop) == desktop);
+    CHECK(afterglow::juce_adapter::detail::installerFolder(home, desktop) == desktop);
     REQUIRE(downloads.createDirectory());
-    CHECK(afterglow::juce_adapter::installerFolder(home, desktop) == downloads);
+    CHECK(afterglow::juce_adapter::detail::installerFolder(home, desktop) == downloads);
     home.deleteRecursively();
 }
 

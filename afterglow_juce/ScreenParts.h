@@ -28,7 +28,7 @@ class ScreenLabel : public juce::Label {
         juce::String text;
         TextRole role;
     };
-    explicit ScreenLabel(TextRole role = TextRole::body, bool oneLine = false);
+    explicit ScreenLabel(TextRole role = TextRole::Body, bool oneLine = false);
 
     void setRole(TextRole role);
     TextRole role() const noexcept { return role_; }
@@ -137,7 +137,7 @@ class ConfirmSheet : public juce::Component {
     std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override;
 
   private:
-    ScreenLabel title_{TextRole::title}, body_{TextRole::body};
+    ScreenLabel title_{TextRole::Title}, body_{TextRole::Body};
     juce::TextButton cancel_, confirm_;
     juce::Rectangle<int> sheet_;
 };

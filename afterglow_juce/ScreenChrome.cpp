@@ -104,7 +104,7 @@ void LogoTile::paint(juce::Graphics& g, juce::Rectangle<float> tile, const SkinL
             g.setColour(t.logoBg);
             g.fillRect(tile);
             if (logo_.letter.isEmpty()) { // no name to show: a waveform
-                drawIcon(g, Icon::wave, tile.withSizeKeepingCentre(22.0F, 22.0F), t.logoFg, 2.0F);
+                drawIcon(g, Icon::Wave, tile.withSizeKeepingCentre(22.0F, 22.0F), t.logoFg, 2.0F);
             } else {
                 g.setColour(t.logoFg);
                 letter_.draw(g);
@@ -138,7 +138,7 @@ void LogoTile::layOut(juce::Rectangle<float> tile, int px, const SkinLookAndFeel
     // Sized by its capitals' height, 36% of the tile's (a 22-pixel letter in 44), whatever the
     // typeface's proportions, and centred on that height rather than the line box, so the letter
     // sits in the middle.
-    const juce::Font base = skin.font(TextRole::headline).withHeight(tile.getHeight() / 2.0F);
+    const juce::Font base = skin.font(TextRole::Headline).withHeight(tile.getHeight() / 2.0F);
     const auto inkOf = [](const juce::Font& f, const juce::String& s) { // the outline's bounds
         juce::GlyphArrangement a;
         a.addLineOfText(f, s, 0.0F, 0.0F);
@@ -239,7 +239,7 @@ void paintButtonShadows(juce::Graphics& g, const juce::Component& window, const 
     for (auto* c : window.getChildren()) {
         auto* b = dynamic_cast<juce::TextButton*>(c);
         if (b == nullptr || !b->isVisible() || !b->isEnabled() ||
-            buttonRole(*b) == ButtonRole::link) {
+            buttonRole(*b) == ButtonRole::Link) {
             continue;
         }
         juce::Path p;

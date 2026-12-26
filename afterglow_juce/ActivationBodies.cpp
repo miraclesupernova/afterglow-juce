@@ -26,11 +26,11 @@ int ActivationComponent::layOutSignIn(const ScreenFrame& f, juce::Rectangle<int>
                    cw <=
                area.getWidth();
     };
-    setButtonIcon(openPage_, Icon::external);
-    setButtonIcon(copyLink_, Icon::copy);
+    setButtonIcon(openPage_, Icon::External);
+    setButtonIcon(copyLink_, Icon::Copy);
     for (auto* b : {&copyLink_, &openPage_}) {
         if (!fits()) {
-            setButtonIcon(*b, Icon::none);
+            setButtonIcon(*b, Icon::None);
         }
     }
     const int bottom = buttonRow(area, y, {&openPage_, &copyLink_});
@@ -112,7 +112,7 @@ int ActivationComponent::layOutProblem(const ScreenFrame& f, juce::Rectangle<int
     // The primary leads the row, whichever button it is.
     std::vector<juce::Button*> row{&buy_, &check_, &lease_, &otherSerial_, &deactivate_};
     std::stable_sort(row.begin(), row.end(), [](juce::Button* a, juce::Button* b) {
-        return buttonRole(*a) == ButtonRole::primary && buttonRole(*b) != ButtonRole::primary;
+        return buttonRole(*a) == ButtonRole::Primary && buttonRole(*b) != ButtonRole::Primary;
     });
     int bottom = buttonRow(area, y, row);
     if (serialLink_.isVisible()) { // its lead words go with it, room allowing

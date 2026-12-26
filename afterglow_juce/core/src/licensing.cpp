@@ -153,6 +153,12 @@ void Licensing::answer(Op op, const Answer& a, std::int64_t sentAt, std::int64_t
         floating_ = a.claims.leaseUntil != 0;
         released_ = false;
         borrowedUntil_ = 0;
+        contentClaim_.clear(); // sealed to the seat it came with
+        loadOwed_ = false;     // this seat's file replaces whatever is there
+        removeOwed_.clear();
+    }
+    if (!a.claims.contentKeys.empty()) {
+        contentClaim_ = a.claims.contentKeys; // an answer without them takes none away
     }
     if (keepsOfflineFile(op, a.claims)) {
         // The customer carries the file's token to play offline until its end; the server's
@@ -170,7 +176,10 @@ void Licensing::answer(Op op, const Answer& a, std::int64_t sentAt, std::int64_t
     highWater_ = a.claims.offline ? ports_.clock.nowUnixSeconds() : a.claims.iat;
     if (op == Op::Borrow && valid) {
         borrowedUntil_ = a.claims.leaseUntil;
+        released_ = false; // taken again, even after release(): the file must not say given back
     }
+    savedClockBehind_ =
+        -skew_ > kMaxClockSkewSeconds && -skew_ <= kMaxSavedClockBehindSeconds ? -skew_ : 0;
     const bool saved = persist(newSeat);
     if (newSeat) {
         unsaved_ = !saved; // the seat is taken either way; tick() writes it later
@@ -214,7 +223,8 @@ Outcome Licensing::migrate(std::string_view license, std::int64_t nowMs) {
     return out;
 }
 
-Outcome Licensing::startTrial(std::string_view email, std::int64_t nowMs, bool news) {
+Outcome Licensing::startTrial(std::string_view email, std::int64_t nowMs,
+                              const TrialOptions& options) {
     if (!ensureClient()) {
         return failed(noClient(config_));
     }
@@ -232,7 +242,7 @@ Outcome Licensing::startTrial(std::string_view email, std::int64_t nowMs, bool n
         return out;
     }
     const auto sent = ports_.clock.nowUnixSeconds();
-    answer(Op::Trial, client_->startTrial(email, sent, news), sent, nowMs, out);
+    answer(Op::Trial, client_->startTrial(email, sent, options), sent, nowMs, out);
     return out;
 }
 
@@ -309,6 +319,7 @@ Outcome Licensing::releaseOnClose(std::int64_t nowMs) {
     if (!client_) {
         return out;
     }
+    lockWaitMs_ = kClosingLockTimeoutMs; // the host waits for this
     // Another format may have borrowed the seat, given it back or deactivated since this one's
     // last tick: the file says so, and its word decides. (A read needs no lock: writes replace
     // the file whole. sync() takes the lock itself if it has to write.)
@@ -341,18 +352,17 @@ Outcome Licensing::deactivate(std::int64_t nowMs) {
         !(a.kind == Answer::Kind::Refused && a.errorCode == "DEVICE_CREDENTIAL_INVALID")) {
         return out;
     }
-    if (ports_.lock.acquire(kLockTimeoutMs)) {
-        const auto blob = ports_.storage.read();
-        const auto file =
-            blob.status == StoredBlob::Status::Found ? decodeLicenseCache(blob.blob) : std::nullopt;
-        if (file && file->credential == credential_) {
-            ports_.storage.remove();
-        }
-        ports_.lock.release();
-    }
+    const std::string credential = credential_;
+    const bool removed = removeFile(credential);
     forget();
     out.kind = Outcome::Kind::Ok;
     out.code.clear();
+    if (!removed) {
+        // The seat is free, but the next launch would play on the file until its token ends.
+        removeOwed_ = credential;
+        out.kind = Outcome::Kind::Failed;
+        out.code = std::string(outcome::kNotSaved);
+    }
     apply(EventKind::Deactivated, nowMs, out);
     return out;
 }
@@ -363,11 +373,15 @@ Outcome Licensing::tick(std::int64_t nowMs) {
     if (grant_ && client_ && ports_.clock.nowUnixSeconds() >= grant_->nextPollAt) { // local
         return pollGrant(nowMs); // activation by account: its own tick
     }
+    if (loadOwed_ && !loadAgain(nowMs, out)) {
+        return out;
+    }
     if (!client_ || (snapshot_.state == LicenseState::Loading && !floating_)) {
         return out; // load() first
     }
     sync(nowMs, out);
     checkTime(nowMs, out);
+    recheck(nowMs, out);
     scheduledCall(nowMs, out);
     return out;
 }

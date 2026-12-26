@@ -126,9 +126,9 @@ TEST_CASE("contrast: ratios as WCAG 2.2 gives them", "[theme]") {
 // The neutral themes are the design's tokens as they are; a plugin's (a gold accent on a blue
 // slate) is derived from its two colours alone, within a step of rounding.
 TEST_CASE("theme: the design's tokens, neutral and derived", "[theme]") {
-    const Theme dark = deriveTheme(Branding::Appearance::dark);
-    const Theme light = deriveTheme(Branding::Appearance::light);
-    const Theme gold = deriveTheme(Branding::Appearance::dark, hex("#C9A96E"), hex("#1C2127"));
+    const Theme dark = deriveTheme(Branding::Appearance::Dark);
+    const Theme light = deriveTheme(Branding::Appearance::Light);
+    const Theme gold = deriveTheme(Branding::Appearance::Dark, hex("#C9A96E"), hex("#1C2127"));
     for (const auto& token : kTokens) {
         INFO(token.name << ": gold " << (gold.*token.slot).toDisplayString(false) << " for "
                         << token.gold);
@@ -150,7 +150,7 @@ TEST_CASE("theme: the design's tokens, neutral and derived", "[theme]") {
 // A Theme made without deriving one draws: it is the neutral dark theme, not transparent black.
 TEST_CASE("theme: Theme{} is the neutral dark theme", "[theme]") {
     const Theme made{};
-    const Theme derived = deriveTheme(Branding::Appearance::dark);
+    const Theme derived = deriveTheme(Branding::Appearance::Dark);
     const auto colours = [](const Theme& t) {
         std::vector<juce::Colour> all = {t.bg,
                                          t.surface,
@@ -217,13 +217,13 @@ TEST_CASE("theme: the skin keeps the typefaces, not the branding", "[theme]") {
 
 // The Powered by link without an accent: Afterglow's amber on dark, one moved to read on light.
 TEST_CASE("theme: the Powered by link's amber", "[theme]") {
-    CHECK(deriveTheme(Branding::Appearance::dark).link == hex("#FFC062"));
-    const Theme light = deriveTheme(Branding::Appearance::light);
+    CHECK(deriveTheme(Branding::Appearance::Dark).link == hex("#FFC062"));
+    const Theme light = deriveTheme(Branding::Appearance::Light);
     CHECK(light.link != hex("#FFC062"));
     CHECK(contrastRatio(light.link, light.bg) >= 4.5);
     CHECK(contrastRatio(light.link, light.surface) >= 4.5);
     CHECK(light.link.getRed() > light.link.getBlue()); // still amber, not grey
-    const Theme blue = deriveTheme(Branding::Appearance::dark, hex("#3E63DD"));
+    const Theme blue = deriveTheme(Branding::Appearance::Dark, hex("#3E63DD"));
     CHECK(blue.link == blue.accentText);
 }
 
@@ -231,19 +231,19 @@ TEST_CASE("theme: the Powered by link's amber", "[theme]") {
 // move toward the text until they read.
 TEST_CASE("theme: every accent passes on both appearances", "[theme]") {
     for (const char* accent : {"#3E63DD", "#30A46C", "#E5484D", "#8E4EC6", "#C9A96E", "#FFE066"}) {
-        for (const auto a : {Branding::Appearance::dark, Branding::Appearance::light}) {
+        for (const auto a : {Branding::Appearance::Dark, Branding::Appearance::Light}) {
             const Theme t = deriveTheme(a, hex(accent));
-            INFO(accent << (a == Branding::Appearance::dark ? " dark" : " light"));
+            INFO(accent << (a == Branding::Appearance::Dark ? " dark" : " light"));
             for (const auto& issue : themeIssues(t)) {
                 UNSCOPED_INFO(issue.what << " " << issue.ratio);
             }
             CHECK(themeIssues(t).empty());
         }
     }
-    for (const auto a : {Branding::Appearance::dark, Branding::Appearance::light}) {
+    for (const auto a : {Branding::Appearance::Dark, Branding::Appearance::Light}) {
         CHECK(themeIssues(deriveTheme(a)).empty());
     }
-    CHECK(themeIssues(deriveTheme(Branding::Appearance::dark, hex("#C9A96E"), hex("#1C2127")))
+    CHECK(themeIssues(deriveTheme(Branding::Appearance::Dark, hex("#C9A96E"), hex("#1C2127")))
               .empty());
 }
 
@@ -251,7 +251,7 @@ TEST_CASE("theme: every accent passes on both appearances", "[theme]") {
 // dark words, a dark one light words, and both read.
 TEST_CASE("theme: a background's lightness picks dark or light words", "[theme]") {
     for (const auto appearance :
-         {Branding::Appearance::dark, Branding::Appearance::light, Branding::Appearance::system}) {
+         {Branding::Appearance::Dark, Branding::Appearance::Light, Branding::Appearance::System}) {
         Branding light;
         light.appearance = appearance;
         light.background = hex("#F4F1EA");
@@ -353,7 +353,7 @@ TEST_CASE("theme: one primary, 32-pixel targets, padded fields", "[theme][screen
         int primaries = 0;
         for (auto* b : visible<juce::Button>(s)) {
             INFO(b->getButtonText());
-            primaries += buttonRole(*b) == ButtonRole::primary ? 1 : 0;
+            primaries += buttonRole(*b) == ButtonRole::Primary ? 1 : 0;
             CHECK(b->getHeight() >= 32);
             CHECK(b->getMouseCursor() == juce::MouseCursor::PointingHandCursor);
         }
@@ -365,13 +365,13 @@ TEST_CASE("theme: one primary, 32-pixel targets, padded fields", "[theme][screen
         }
     });
     inState("unlicensed", Branding{}, {520, 500}, [](ActivationComponent& s) {
-        CHECK(buttonRole(afterglow::test::button(s, "Activate")) == ButtonRole::primary);
+        CHECK(buttonRole(afterglow::test::button(s, "Activate")) == ButtonRole::Primary);
         CHECK(buttonRole(afterglow::test::button(s, "Sign in with your account")) ==
-              ButtonRole::secondary);
+              ButtonRole::Secondary);
     });
     inState("licensed", Branding{}, {520, 500}, [](ActivationComponent& s) {
         CHECK(buttonRole(afterglow::test::button(s, "Remove from this computer")) ==
-              ButtonRole::danger);
+              ButtonRole::Danger);
     });
 }
 
@@ -433,7 +433,7 @@ TEST_CASE("theme: the remove sheet keeps the keys to itself", "[theme][screens]"
         auto& sheet = *sheets.front();
         CHECK(sheet.isKeyboardFocusContainer());
         CHECK(tabOrder(sheet) == juce::StringArray{"Cancel", "Remove"});
-        CHECK(buttonRole(sheet.confirmButton()) == ButtonRole::dangerFilled);
+        CHECK(buttonRole(sheet.confirmButton()) == ButtonRole::DangerFilled);
         CHECK(sheet.getBounds() == s.getLocalBounds()); // the scrim covers the window
         CHECK(afterglow::test::misfits(sheet).empty());
         CHECK(s.getLocalBounds().reduced(20).contains(sheet.sheetBounds()));
@@ -485,6 +485,6 @@ TEST_CASE("theme: a plugin's family the system lacks still measures", "[theme]")
         const auto f = own.uiFont(13.0F, weight);
         CHECK(f.getTypefacePtr() != nullptr);
         CHECK(f.getHeight() > 0.0F);
-        CHECK(afterglow::juce_adapter::compat::textWidth(f, "Activate") > 0.0F);
+        CHECK(afterglow::juce_adapter::detail::compat::textWidth(f, "Activate") > 0.0F);
     }
 }

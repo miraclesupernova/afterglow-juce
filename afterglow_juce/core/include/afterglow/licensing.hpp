@@ -30,16 +30,21 @@
 ///   it was issued ahead of this clock; clockBehind() then tells the UI why the licence shows
 ///   as expired. nowMs must therefore come from one monotonic clock for the object's life.
 /// - Time is the server's: each fresh answer measures how far this machine's clock
-///   is from the server's (the skew, kept in memory), and expiry, grace and the call plan run
+///   is from the server's (the skew), and expiry, grace and the call plan run
 ///   on this machine's clock less the skew. A clock running fast or slow thus neither drops a
 ///   denial nor ends or stretches a licence, and does not make every tick a call. Without a
-///   fresh answer yet (a launch offline), the skew is zero: only this machine's clock is known.
+///   fresh answer yet (a launch offline), the skew is zero, unless this clock is behind the
+///   file's mark and the file says it was behind the server's (license_cache.hpp, Clock-Behind).
+/// - The token in hand is verified again while the plugin runs (kRecheckMs), not only when it
+///   arrives: what the state machine says never outlives the signature it came from by more.
 #pragma once
 
 #include "afterglow/api_client.hpp"
 #include "afterglow/clock_guard.hpp"
+#include "afterglow/content.hpp"
 #include "afterglow/license_cache.hpp"
 #include "afterglow/license_state.hpp"
+#include "afterglow/outcome.hpp"
 #include "afterglow/ports.hpp"
 #include "afterglow/schedule.hpp"
 #include "afterglow/token.hpp"
@@ -48,55 +53,18 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace afterglow {
 
 /// How long a writer waits for the licence file's lock.
 constexpr int kLockTimeoutMs = 2'000;
+/// The same once the host is closing the plugin (releaseOnClose()): the host waits for it.
+constexpr int kClosingLockTimeoutMs = 250;
+/// How often tick() verifies the token in hand again (monotonic milliseconds).
+constexpr std::int64_t kRecheckMs = 60 * 60 * 1000;
 /// The longest serial the server reads, in characters (code points).
 constexpr std::size_t kMaxSerialCharacters = 128;
-
-/// Outcome codes of the SDK's own, beside the API's result and error codes.
-namespace outcome {
-constexpr std::string_view kBadConfig = "BAD_CONFIG";       ///< validConfig() fails: a build bug.
-constexpr std::string_view kNoDeviceId = "NO_DEVICE_ID";    ///< No usable machine ID.
-constexpr std::string_view kNoLicense = "NO_LICENSE";       ///< Nothing to validate or free.
-constexpr std::string_view kUnreadable = "FILE_UNREADABLE"; ///< The licence file was not read.
-constexpr std::string_view kNoEntropy = "NO_ENTROPY";       ///< No random bytes for a nonce.
-constexpr std::string_view kFileInvalid = "LICENSE_FILE_INVALID"; ///< Not a file for this request.
-constexpr std::string_view kNoRequest = "NO_OFFLINE_REQUEST";     ///< No device request to answer.
-constexpr std::string_view kNotSaved = "FILE_NOT_SAVED"; ///< The licence file was not written.
-/// An earlier version's licence file empty or over kMaxLegacyLicenseBytes: not sent.
-constexpr std::string_view kLegacySize = "LEGACY_LICENSE_SIZE";
-/// An approved activation by account whose token did not verify (often this computer's clock):
-/// the server used the grant, so polling again would only say it expired.
-constexpr std::string_view kNotTrusted = "ACTIVATION_NOT_TRUSTED";
-} // namespace outcome
-
-/// How this computer is identified (fingerprint.hpp): what diagnostics show of it, never the
-/// machine ID, the seller's ID or the computer's name.
-struct DeviceIdentity {
-    /// What the device ID is derived from.
-    enum class Basis {
-        Platform,     ///< The platform's machine ID ("agd1_").
-        Seller,       ///< The seller's own ID, from Fingerprint::sellerId ("agp1_").
-        ComputerName, ///< The computer's name, the seller's fallback ("agn1_").
-    };
-    enum class Problem {
-        None,        ///< deviceId is set.
-        NoMachineId, ///< The platform gave none.
-        Unusable,    ///< Malformed, or a placeholder many machines share.
-        BadConfig,   ///< The build's configuration is invalid (BAD_CONFIG): no ID to derive.
-    };
-    std::string deviceId;    ///< "agd1_..." (or agp1_, agn1_), or empty with a problem.
-    std::string platform;    ///< "macos", "windows", "linux".
-    std::string_view source; ///< machineIdSource(platform), or what basis names.
-    int spec = 0;            ///< kFingerprintSpec.
-    Basis basis = Basis::Platform;
-    Problem problem = Problem::None; ///< About basis: why it gave no ID.
-    /// With Basis::ComputerName: why the platform's machine ID wasn't used.
-    Problem platformProblem = Problem::None;
-};
 
 /// The ports a Licensing object uses. Each must outlive it.
 struct LicensingPorts {
@@ -108,51 +76,6 @@ struct LicensingPorts {
     Entropy& entropy;
 };
 
-/// What one call did, for the controller and the UI.
-struct Outcome {
-    enum class Kind {
-        Ok,          ///< Done: a valid token, or a release or deactivation.
-        Denied,      ///< The server answered with a denial; code says which.
-        Refused,     ///< The server refused the request (4xx, or a seat its policy doesn't
-                     ///< give: BORROWING_NOT_ALLOWED, LICENSE_NOT_FLOATING); code says which.
-                     ///< The licence in hand stays as it is.
-        Unreachable, ///< No usable answer; try again later. code says why when the server did
-                     ///< ("RATE_LIMITED": too many calls, wait a minute; "INVALID_API_KEY":
-                     ///< it refuses this build's key), else it is empty.
-        Failed,      ///< A local failure; code is one of outcome::.
-        Idle,        ///< Nothing was due.
-        Waiting,     ///< Activation by account: not approved yet (code says which wait).
-    };
-    Kind kind = Kind::Idle;
-    std::string code;      ///< "VALID", a denial or error code, or an outcome:: code.
-    Transition transition; ///< What the state did (changed is false when nothing did).
-    /// A tick that polled activation by account: the UI shows its outcome (approved, denied,
-    /// expired) as it would a command's.
-    bool accountSignIn = false;
-    /// release() of a borrowed seat: the server keeps counting it until then, the borrow's
-    /// end (server time, Unix seconds), so others can use it only from then. 0: the seat is
-    /// free for others now.
-    std::int64_t seatFreesAtUnix = 0;
-    /// Refused with DEACTIVATION_LIMIT: when the month's deactivations start again (Unix
-    /// seconds, UTC); 0 when the server did not say.
-    std::int64_t resetsAtUnix = 0;
-};
-
-/// Activation by account in progress: what the plugin shows while the customer
-/// approves in the browser.
-struct AccountSignIn {
-    std::string userCode;                ///< "KQ7-4MX".
-    std::string verificationUri;         ///< The approval page.
-    std::string verificationUriComplete; ///< With the code: open it, or offer to copy it.
-    std::int64_t expiresAtUnix = 0;      ///< When the code stops working.
-};
-
-/// A device request for an air-gapped machine (offline_file.hpp), and how making it went.
-struct OfflineRequest {
-    Outcome outcome;  ///< Ok; FILE_NOT_SAVED when only this run remembers its nonce.
-    std::string text; ///< The request file's text, for the customer to carry; empty on failure.
-};
-
 /// One product's licence on this device.
 class Licensing {
   public:
@@ -160,7 +83,8 @@ class Licensing {
     Licensing(ApiConfig config, LicensingPorts ports);
 
     /// Reads the licence file and resolves Loading (or, for a floating licence whose lease
-    /// ended, leaves it to the first tick()'s lease).
+    /// ended, leaves it to the first tick()'s lease). Failed with NO_DEVICE_ID when the machine
+    /// ID could not be read: tick() and check() then try again, and read the file once it can be.
     Outcome load(std::int64_t nowMs);
     /// Does what is due. See the file comment.
     Outcome tick(std::int64_t nowMs);
@@ -184,7 +108,8 @@ class Licensing {
     /// Spaces around the email are ignored, as the server does.
     /// An email that could not be an address (no "@", no domain) is refused here with
     /// "EMAIL_INVALID", the server's own code for one, and nothing is sent.
-    Outcome startTrial(std::string_view email, std::int64_t nowMs, bool news = false);
+    Outcome startTrial(std::string_view email, std::int64_t nowMs,
+                       const TrialOptions& options = {});
     /// Takes a floating seat now (after release(), or when the customer asks to retry).
     Outcome lease(std::int64_t nowMs);
     /// Holds the floating seat offline for up to seconds (0: the policy's most).
@@ -198,9 +123,12 @@ class Licensing {
     /// others can have it now, and leaves the licence file alone. Unlike release(), nothing is
     /// recorded as given back: the next launch, and any other format still running on this
     /// device, take a seat by themselves. A borrowed seat, or one given back already, is kept
-    /// (Idle, no call).
+    /// (Idle, no call). A seat still unsaved() is written first. The last call: from here the
+    /// licence file's lock is waited for only briefly (kClosingLockTimeoutMs).
     Outcome releaseOnClose(std::int64_t nowMs);
-    /// Frees this device's seat and forgets the licence.
+    /// Frees this device's seat and forgets the licence. Failed with FILE_NOT_SAVED when the
+    /// server freed the seat but the licence file could not be removed: this object holds no
+    /// licence any more, and tick() goes on trying, since the next launch would read the file.
     Outcome deactivate(std::int64_t nowMs);
 
     /// Offline activation, step 1: a device request with a fresh nonce, which is
@@ -248,6 +176,18 @@ class Licensing {
     /// The verified token in hand: what the UI shows (trial end, entitlements, coverage).
     const std::optional<Claims>& claims() const noexcept { return claims_; }
     const std::string& licenseId() const noexcept { return licenseId_; }
+    /// The token claims() were read from, for a caller that verifies it for itself (verifyFor());
+    /// empty without one. It is no secret from this computer's user, but keep it out of logs.
+    const std::string& token() const noexcept { return token_; }
+    /// The server's time as this machine's clock says it, less the measured skew: what a
+    /// token's times are compared with.
+    std::int64_t serverNow() const noexcept;
+    /// The keys to the seller's sealed content (content.hpp), newest first: those of the last
+    /// answer that brought any for this seat, while the licence lets a new session play. Empty
+    /// otherwise; what has been opened is the caller's to keep.
+    std::vector<ContentKey> contentKeys() const;
+    /// Some sealed content waits for a key: tick() asks hourly, not daily, until told otherwise.
+    void wantContentKey(bool wanted) noexcept { keyWanted_ = wanted; }
     /// A floating seat given back on purpose (release()), not lost to others: the UI says
     /// so, and no seat is taken until lease().
     bool seatGivenBack() const noexcept { return released_; }
@@ -284,6 +224,13 @@ class Licensing {
     Outcome pollGrant(std::int64_t nowMs);
 
     bool ensureClient();
+    /// load() again, after one that failed for want of a machine ID. Whether it did.
+    bool loadAgain(std::int64_t nowMs, Outcome& out);
+    /// Removes the licence file if it still holds credential. False when it may still do.
+    bool removeFile(const std::string& credential);
+    /// The file says this clock was behind the server's: corrects it when the clock alone would
+    /// look set back, until a live answer measures it.
+    void takeClockBehind(const LicenseCache& file) noexcept;
     void apply(EventKind kind, std::int64_t nowMs, Outcome& out);
     void apply(const Event& event, Outcome& out);
     /// What an answer does. sentAt: this machine's clock when the request left, which the
@@ -299,6 +246,9 @@ class Licensing {
     void scheduledCall(std::int64_t nowMs, Outcome& out);
     void call(bool validate, std::int64_t nowMs, Outcome& out);
     void checkTime(std::int64_t nowMs, Outcome& out);
+    /// Every kRecheckMs, while the state lets new sessions play: verifies the token in hand
+    /// again, and ends the licence when it no longer vouches for it.
+    void recheck(std::int64_t nowMs, Outcome& out);
     /// Moves the mark on by what the monotonic clock says has passed (clock_guard.hpp).
     void keepPace(std::int64_t nowMs);
     /// Moves the mark on to the licence file's stamp, until a fresh answer in this process has
@@ -312,6 +262,9 @@ class Licensing {
     bool stillStale(const std::string& bytes);
     void sync(std::int64_t nowMs, Outcome& out);
     void adopt(const LicenseCache& file);
+    /// Takes the sealed content keys the file holds, or its token does (an older SDK's write
+    /// keeps only the token).
+    void takeContent(const LicenseCache& file);
     /// What a token read back from the file must be about.
     Expect storedExpect(const std::string& licenseId) const;
     std::optional<Claims> verifyStored(const std::string& token,
@@ -327,8 +280,6 @@ class Licensing {
     void clockRolledBack(bool blame, std::int64_t nowMs, Outcome& out);
     void forget();
     ScheduleInput scheduleInput() const noexcept;
-    /// The server's time as this machine's clock says it, less the skew.
-    std::int64_t serverNow() const noexcept;
 
     ApiConfig config_;
     LicensingPorts ports_;
@@ -340,9 +291,14 @@ class Licensing {
     std::string credential_;
     std::string token_;
     std::optional<Claims> claims_;
+    std::string contentClaim_; ///< The last content_keys claim given to this seat.
     bool floating_ = false;
     bool released_ = false;
+    bool keyWanted_ = false; // wantContentKey()
     bool confirmNow_ = false;
+    int lockWaitMs_ = kLockTimeoutMs;
+    bool loadOwed_ = false;      ///< load() found no machine ID: the file is still unread.
+    std::string removeOwed_;     ///< A freed seat's credential whose file could not be removed.
     bool clockBehind_ = false;   ///< The clock guard expired the licence (see clockBehind()).
     std::string pendingRequest_; ///< The last device request's nonce.
     std::optional<PendingGrant> grant_; ///< Activation by account in progress.
@@ -353,9 +309,12 @@ class Licensing {
     std::string staleFile_;
     bool staleKnown_ = false;
     std::int64_t highWater_ = 0;
-    std::int64_t savedHighWater_ = 0; ///< The mark last written to the licence file.
-    ClockPace pace_;                  ///< The wall clock against the monotonic one.
-    bool skewMeasured_ = false;       ///< A live answer in this process measured the skew.
+    std::int64_t savedHighWater_ = 0;   ///< The mark last written to the licence file.
+    std::int64_t savedClockBehind_ = 0; ///< The file's Clock-Behind.
+    std::vector<std::string> unknown_;  ///< The file's lines a newer SDK wrote for this seat.
+    ClockPace pace_;                    ///< The wall clock against the monotonic one.
+    bool skewMeasured_ = false;         ///< A live answer in this process measured the skew.
+    std::int64_t recheckAtMs_ = 0;      ///< When recheck() verifies next, monotonic.
     int failures_ = 0;
     std::int64_t lastFailureAt_ = 0;
     std::int64_t skew_ = 0; ///< This clock less the server's, from the last fresh answer.

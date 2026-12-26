@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <map>
+#include <set>
 #include <vector>
 
 namespace afterglow {
@@ -76,12 +77,13 @@ std::optional<std::vector<std::string>> armored(std::string_view text, std::stri
 }
 
 /// Rule 3: "Key: value" lines, each of required exactly once, each of optional at most once,
-/// and no other; Version is 1.
+/// any other at most once, and left out; Version is 1.
 std::optional<std::map<std::string, std::string>>
 headers(const std::vector<std::string>& lines, std::size_t count,
         std::initializer_list<std::string_view> required,
         std::initializer_list<std::string_view> optional = {}) {
     std::map<std::string, std::string> h;
+    std::set<std::string> seen;
     std::size_t present = 0;
     for (std::size_t i = 0; i < count; ++i) {
         const std::string_view line = lines[i];
@@ -96,11 +98,13 @@ headers(const std::vector<std::string>& lines, std::size_t count,
         }
         const bool need = std::find(required.begin(), required.end(), key) != required.end();
         const bool may = std::find(optional.begin(), optional.end(), key) != optional.end();
-        if (value.empty() || (!need && !may) || h.count(key) != 0) {
+        if (key.empty() || value.empty() || !seen.insert(key).second) {
             return std::nullopt;
         }
         present += need ? 1 : 0;
-        h[key] = std::string(value);
+        if (need || may) { // else a later version's
+            h[key] = std::string(value);
+        }
     }
     if (present != required.size() || h["Version"] != "1") {
         return std::nullopt;
@@ -174,6 +178,8 @@ constexpr DetailKey kDetailKeys[] = {{"Computer", &DeviceDetails::name},
                                      {"Host", &DeviceDetails::host},
                                      {"Format", &DeviceDetails::format},
                                      {"Plugin-Version", &DeviceDetails::pluginVersion}};
+
+constexpr std::string_view kSdkKey = "SDK";
 
 bool isControl(unsigned char c) {
     return c < 0x20 || c == 0x7F;
@@ -251,6 +257,9 @@ std::string deviceRequestText(const DeviceRequest& r) {
             lines.push_back(std::string(d.key) + ": " + value);
         }
     }
+    if (const auto sdk = encodeDetail(r.sdkVersion); !sdk.empty()) {
+        lines.push_back(std::string(kSdkKey) + ": " + sdk);
+    }
     return armor(kRequestLabel, lines);
 }
 
@@ -258,7 +267,7 @@ std::optional<DeviceRequest> parseDeviceRequest(std::string_view text) noexcept 
     try {
         const auto lines = armored(text, kRequestLabel);
         auto h = lines ? headers(*lines, lines->size(), {"Version", "Product", "Device", "Nonce"},
-                                 {"Computer", "OS", "Host", "Format", "Plugin-Version"})
+                                 {"Computer", "OS", "Host", "Format", "Plugin-Version", kSdkKey})
                        : std::nullopt;
         if (!h) {
             return std::nullopt;
@@ -275,9 +284,19 @@ std::optional<DeviceRequest> parseDeviceRequest(std::string_view text) noexcept 
             }
             r.device.*d.field = std::move(*value);
         }
+        if (const auto sdk = h->find(std::string(kSdkKey)); sdk != h->end()) {
+            auto value = decodeDetail(sdk->second);
+            if (!value) {
+                return std::nullopt;
+            }
+            r.sdkVersion = std::move(*value);
+        }
+        const bool device = matches(r.deviceId, "agd1_", 1, 75, isB64) ||
+                            matches(r.deviceId, "agp1_", 1, 75, isB64) ||
+                            matches(r.deviceId, "agn1_", 1, 75, isB64);
         auto lowerOrDigit = [](char c) { return isDigit(c) || isLower(c); };
-        if (!matches(r.productId, "prd_", 1, 60, lowerOrDigit) ||
-            !matches(r.deviceId, "agd1_", 1, 75, isB64) || !matches(r.nonce, "", 16, 64, isB64)) {
+        if (!matches(r.productId, "prd_", 1, 60, lowerOrDigit) || !device ||
+            !matches(r.nonce, "", 16, 64, isB64)) {
             return std::nullopt;
         }
         return r;

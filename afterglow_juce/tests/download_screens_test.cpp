@@ -13,7 +13,7 @@ using afterglow::LicenseState;
 using afterglow::juce_adapter::ActivationComponent;
 using afterglow::juce_adapter::DownloadView;
 using afterglow::juce_adapter::LicenseController;
-using afterglow::juce_adapter::UpdateDownload;
+using afterglow::juce_adapter::detail::UpdateDownload;
 using namespace afterglow::test;
 using Phase = DownloadView::Phase;
 

@@ -27,12 +27,39 @@ juce::String systemMonoFamily() {
 #endif
 }
 
-/// The style names a weight goes by, best first. 500 falls back to 400, 600 to bold.
+/// The system's Japanese family: Hiragino Sans on macOS, Yu Gothic UI on Windows (Meiryo UI
+/// where it is missing), the first known one on Linux. The system's UI font has no kana, and
+/// a fallback the system picks may draw kanji in their Chinese forms on a computer whose own
+/// language isn't Japanese.
+const juce::String& japaneseFamily() {
+    static const juce::String family = [] {
+#if JUCE_MAC
+        const juce::StringArray known{"Hiragino Sans", "Hiragino Kaku Gothic ProN"};
+#elif JUCE_WINDOWS
+        const juce::StringArray known{"Yu Gothic UI", "Meiryo UI", "Meiryo", "MS UI Gothic"};
+#else
+        const juce::StringArray known{"Noto Sans CJK JP", "Noto Sans JP", "Source Han Sans JP",
+                                      "IPAexGothic",      "IPAPGothic",   "TakaoPGothic",
+                                      "VL PGothic"};
+#endif
+        const auto installed = juce::Font::findAllTypefaceNames();
+        for (const auto& name : known) {
+            if (installed.contains(name)) {
+                return name;
+            }
+        }
+        return systemUiFamily();
+    }();
+    return family;
+}
+
+/// The style names a weight goes by, best first. 500 falls back to 400, 600 to bold. W3 to W6
+/// are Hiragino's.
 const juce::StringArray& styleNames(int weight) {
-    static const juce::StringArray regular{"Regular", "Roman", "Book", "Normal", "Plain"};
-    static const juce::StringArray medium{"Medium", "Regular", "Roman", "Book", "Normal"};
+    static const juce::StringArray regular{"Regular", "Roman", "Book", "Normal", "Plain", "W3"};
+    static const juce::StringArray medium{"Medium", "W4", "Regular", "Roman", "Book", "Normal"};
     static const juce::StringArray semibold{"Semibold", "SemiBold", "Semi Bold", "Demi Bold",
-                                            "DemiBold", "Demibold", "Bold"};
+                                            "DemiBold", "Demibold", "W6",        "Bold"};
     return weight >= 600 ? semibold : weight >= 500 ? medium : regular;
 }
 
@@ -124,13 +151,25 @@ juce::Typeface::Ptr systemFont(float size, int weight) {
 
 } // namespace
 
+/// The plugin's own font, or the system's Japanese one when the words are Japanese and the
+/// plugin's has no kana. The whole text changes font, not its missing characters alone: those
+/// JUCE would draw in the family's thinnest weight, and on lines of another height.
+juce::Font SkinLookAndFeel::withJapanese(const juce::Font& font, float size, int weight) const {
+    static const juce::String kana = juce::String::fromUTF8("\xE3\x81\x82");
+    return !japanese_ || compat::draws(font, kana) ? font
+                                                   : familyFont(japaneseFamily(), size, weight);
+}
+
 juce::Font SkinLookAndFeel::uiFont(float size, int weight) const {
     const Branding::FontFace& f = fonts_.body;
     if (f.typeface != nullptr) {
-        return typefaceFont(f.typeface, size);
+        return withJapanese(typefaceFont(f.typeface, size), size, weight);
     }
     if (f.family.isNotEmpty()) {
-        return familyFont(f.family, size, weight);
+        return withJapanese(familyFont(f.family, size, weight), size, weight);
+    }
+    if (japanese_) {
+        return familyFont(japaneseFamily(), size, weight);
     }
 #if JUCE_MAC && JUCE_MAJOR_VERSION >= 9
     if (auto sf = systemFont(size, weight); sf != nullptr) {
@@ -150,31 +189,31 @@ juce::Font SkinLookAndFeel::font(TextRole role) const {
     // The headline's typeface, else body's.
     const auto heading = [this, &f](float size) {
         if (f.headline.typeface != nullptr) {
-            return typefaceFont(f.headline.typeface, size);
+            return withJapanese(typefaceFont(f.headline.typeface, size), size, 600);
         }
         if (f.headline.family.isNotEmpty()) {
-            return familyFont(f.headline.family, size, 600);
+            return withJapanese(familyFont(f.headline.family, size, 600), size, 600);
         }
         return uiFont(size, 600);
     };
     switch (role) {
-    case TextRole::headline:
+    case TextRole::Headline:
         return heading(t.headline).withExtraKerningFactor(-0.01F);
-    case TextRole::code:
+    case TextRole::Code:
         return monoFont(t.code, 600).withExtraKerningFactor(0.08F);
-    case TextRole::body:
+    case TextRole::Body:
         return uiFont(t.body, 400);
-    case TextRole::caption:
+    case TextRole::Caption:
         return uiFont(t.caption, 400);
-    case TextRole::section:
+    case TextRole::Section:
         return heading(t.section);
-    case TextRole::title:
+    case TextRole::Title:
         return heading(t.title);
-    case TextRole::eyebrow:
+    case TextRole::Eyebrow:
         return uiFont(t.caption, 500);
-    case TextRole::mono:
+    case TextRole::Mono:
         return monoFont(t.mono).withExtraKerningFactor(0.02F);
-    case TextRole::strong:
+    case TextRole::Strong:
         return uiFont(t.body, 600);
     }
     return uiFont(t.body, 400);
@@ -182,19 +221,19 @@ juce::Font SkinLookAndFeel::font(TextRole role) const {
 
 int SkinLookAndFeel::lineHeight(TextRole role) {
     switch (role) {
-    case TextRole::headline:
+    case TextRole::Headline:
         return 28;
-    case TextRole::code:
+    case TextRole::Code:
         return 40;
-    case TextRole::title:
+    case TextRole::Title:
         return 22;
-    case TextRole::caption:
-    case TextRole::eyebrow:
+    case TextRole::Caption:
+    case TextRole::Eyebrow:
         return 16;
-    case TextRole::body:
-    case TextRole::section:
-    case TextRole::mono:
-    case TextRole::strong:
+    case TextRole::Body:
+    case TextRole::Section:
+    case TextRole::Mono:
+    case TextRole::Strong:
         return 20;
     }
     return 20;
@@ -204,13 +243,13 @@ juce::Font SkinLookAndFeel::buttonFont(const juce::Button& button) const {
     const bool small = buttonSmall(button);
     const float size = small ? theme_.type.smallButton : theme_.type.button;
     const ButtonRole role = buttonRole(button);
-    const int weight = role == ButtonRole::primary || role == ButtonRole::dangerFilled ? 600 : 500;
+    const int weight = role == ButtonRole::Primary || role == ButtonRole::DangerFilled ? 600 : 500;
     const Branding::FontFace& b = fonts_.buttons;
     if (b.typeface != nullptr) {
-        return typefaceFont(b.typeface, size);
+        return withJapanese(typefaceFont(b.typeface, size), size, weight);
     }
     if (b.family.isNotEmpty()) {
-        return familyFont(b.family, size, weight);
+        return withJapanese(familyFont(b.family, size, weight), size, weight);
     }
     return uiFont(size, weight);
 }

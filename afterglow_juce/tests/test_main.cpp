@@ -18,5 +18,8 @@ int main(int argc, char* argv[]) {
     afterglow::test::createWindowManagerAtoms(); // before JUCE first looks them up
 #endif
     const juce::ScopedJuceInitialiser_GUI juce;
+    // The tests read English, whatever language this computer speaks.
+    afterglow::juce_adapter::ScreenText::setDefaultLanguage(
+        afterglow::juce_adapter::ScreenLanguage::English);
     return Catch::Session().run(argc, argv);
 }

@@ -18,13 +18,19 @@ std::int64_t backoff(int failures, std::int64_t first, std::int64_t most) noexce
     return std::min(delay, most);
 }
 
+/// How long good standing goes without asking. A key made since the last answer would leave
+/// the seller's content shut for a day, so what waits for one shortens it.
+std::int64_t refreshAfter(const ScheduleInput& in) noexcept {
+    return in.keyWanted && in.state != S::Trial ? kKeyRecheckSeconds : kRefreshSeconds;
+}
+
 /// The validation a token in hand asks for: daily while it is good, hourly after a denial.
 std::int64_t validateAt(const ScheduleInput& in) noexcept {
     if (in.validatedAt == 0) {
         return 0;
     }
     const bool good = in.state == S::Licensed || in.state == S::Trial || in.state == S::GracePeriod;
-    return in.validatedAt + (good ? kRefreshSeconds : kDenialRecheckSeconds);
+    return in.validatedAt + (good ? refreshAfter(in) : kDenialRecheckSeconds);
 }
 
 /// Halfway through the lease, and at least daily (a borrow lasts up to 14 days, and online it
@@ -37,7 +43,7 @@ std::int64_t leaseAt(const ScheduleInput& in) noexcept {
     if (in.state != S::FloatingLeased || in.leaseUntil <= in.validatedAt) {
         return 0;
     }
-    return in.validatedAt + std::min((in.leaseUntil - in.validatedAt) / 2, kRefreshSeconds);
+    return in.validatedAt + std::min((in.leaseUntil - in.validatedAt) / 2, refreshAfter(in));
 }
 
 } // namespace

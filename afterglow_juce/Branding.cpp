@@ -89,8 +89,8 @@ Rgb rgbOf(std::uint32_t argb) {
 }
 
 ThemeSpec spec(Branding::Appearance a) {
-    const skin::Palette& p = a == Branding::Appearance::light ? skin::kLight : skin::kDark;
-    return a == Branding::Appearance::light
+    const skin::Palette& p = a == Branding::Appearance::Light ? skin::kLight : skin::kDark;
+    return a == Branding::Appearance::Light
                ? ThemeSpec{{rgbOf(p.bg), rgbOf(p.surface)}, -0.01, -0.06, -0.10}
                : ThemeSpec{{rgbOf(p.bg), rgbOf(p.surface)}, 0.01, 0.06, -0.04};
 }
@@ -153,11 +153,11 @@ AccentColours deriveAccent(juce::Colour accent, Branding::Appearance appearance)
 }
 
 Branding::Appearance resolvedAppearance(Branding::Appearance a) {
-    if (a != Branding::Appearance::system) {
+    if (a != Branding::Appearance::System) {
         return a;
     }
-    return juce::Desktop::getInstance().isDarkModeActive() ? Branding::Appearance::dark
-                                                           : Branding::Appearance::light;
+    return juce::Desktop::getInstance().isDarkModeActive() ? Branding::Appearance::Dark
+                                                           : Branding::Appearance::Light;
 }
 
 namespace detail {

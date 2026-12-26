@@ -27,6 +27,10 @@
 /// - on a fresh server token, stores the token's iat (server time) as the new mark, so a clock
 ///   that once ran fast and was corrected does not count as a rollback forever.
 ///
+/// A clock that is steadily behind was never set back: the server's answer measures by how much,
+/// the licence file keeps it, and a launch offline whose clock alone is behind the mark adds it
+/// back first (Licensing). The time so corrected must still reach the mark.
+///
 /// What it cannot catch (no client-side guard can; the server's answers, which every token's
 /// end forces, are the real limit):
 /// - A clock faked from the first launch on and never shown the real time. The licence then
@@ -53,6 +57,10 @@ constexpr std::int64_t kMaxClockSkewSeconds = 300;
 /// How far the licence file's stamp may be ahead of this clock before it counts against it:
 /// a licence folder on a network share is stamped by the file server's clock.
 constexpr std::int64_t kMaxStampSkewSeconds = 2 * 60 * 60;
+
+/// The most a clock may have been behind the server's for the licence file to say so
+/// (license_cache.hpp, Clock-Behind). A clock further out asks for one connection.
+constexpr std::int64_t kMaxSavedClockBehindSeconds = 24 * 60 * 60;
 
 /// The wall clock may lose 1/kPaceAllowanceDivisor of the monotonic time elapsed (1%) without
 /// counting against it: time sync slews a clock by far less (at most 0.05%).

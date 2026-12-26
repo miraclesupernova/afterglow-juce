@@ -27,6 +27,9 @@ add_executable(afterglow_core_tests
     schedule_test.cpp
     licensing_test.cpp
     licensing_formats_test.cpp
+    licensing_file_trouble_test.cpp
+    licensing_newer_file_test.cpp
+    licensing_slow_clock_test.cpp
     licensing_floating_test.cpp
     licensing_offline_test.cpp
     licensing_clock_test.cpp
@@ -34,6 +37,7 @@ add_executable(afterglow_core_tests
     licensing_long_token_test.cpp
     licensing_account_test.cpp
     licensing_migration_test.cpp
+    licensing_recheck_test.cpp
     licensing_renewal_test.cpp
     licensing_service_test.cpp
     parser_fuzz_test.cpp
@@ -42,10 +46,11 @@ add_executable(afterglow_core_tests
     request_id_test.cpp
     feedback_test.cpp
     device_identity_test.cpp
+    content_test.cpp
 )
 # The fake API and ports, shared with the afterglow_juce tests.
 add_library(afterglow_test_fakes STATIC fake_api.cpp fake_api_gate.cpp fake_api_grants.cpp
-    fake_api_seats.cpp fake_api_tokens.cpp)
+    fake_api_seats.cpp fake_api_tokens.cpp fake_api_content.cpp)
 target_include_directories(afterglow_test_fakes PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}
     ${CMAKE_CURRENT_SOURCE_DIR}/../src)
 # Headers only: each test binary links the core and Monocypher its own way (the libraries

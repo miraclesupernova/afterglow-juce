@@ -15,11 +15,11 @@
 namespace afterglow::juce_adapter::detail {
 
 /// Where the logo tile's picture comes from, in the order the window tries them.
-enum class LogoSource { branding, build, pluginIcon, monogram, glyph };
+enum class LogoSource { Branding, Build, PluginIcon, Monogram, Glyph };
 
 /// What the logo tile shows.
 struct LogoChoice {
-    LogoSource source = LogoSource::glyph;
+    LogoSource source = LogoSource::Glyph;
     std::shared_ptr<const juce::Drawable> drawable; ///< The branding's or the build's logo.
     juce::Image icon;                               ///< The plugin's icon.
     juce::String letter;                            ///< The monogram.

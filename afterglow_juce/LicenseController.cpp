@@ -2,6 +2,36 @@
 
 namespace afterglow::juce_adapter {
 
+namespace {
+
+/// How long a published state stands before its token is verified again.
+constexpr std::int64_t kVouchSeconds = 60 * 60;
+
+/// The state to publish: Licensing's, unless it lets a plugin play and the token in hand
+/// doesn't say so. The token is verified here from the start, whatever Licensing made of it and
+/// apart from its own recheck, so neither place is the only one that decides. An Expired
+/// published here silences new instances only: one that plays keeps its audio, as ever.
+Snapshot vouchedFor(const Licensing& l, const std::string& deviceId) {
+    Snapshot s = l.snapshot();
+    if (!allowsNewSession(s)) {
+        return s;
+    }
+    if (s.state == LicenseState::Trial && l.claims() && !l.claims()->valid) {
+        return s; // a denial that leaves a trial running until its next launch
+    }
+    const ApiConfig& build = l.config();
+    const Expect want{l.licenseId(),   build.productId,
+                      build.accountId, std::string(keyMode(build.publishableKey)),
+                      deviceId,        {}};
+    const auto proof = verifyFor(l.token(), build.keys, l.serverNow(), want);
+    if (!proof || !proof->valid) {
+        s.state = LicenseState::Expired;
+    }
+    return s;
+}
+
+} // namespace
+
 // A shipped build: this machine, as pluginConfig() describes the seller.
 LicenseController::BackendFactory LicenseController::defaultFactory() {
     return [] {
@@ -58,9 +88,9 @@ void LicenseController::activate(const juce::String& serial) {
         return l.activate(s, ms);
     });
 }
-void LicenseController::startTrial(const juce::String& email, bool news) {
-    enqueue(Action::Trial, [e = email.toStdString(), news](Licensing& l, std::int64_t ms) {
-        return l.startTrial(e, ms, news);
+void LicenseController::startTrial(const juce::String& email, TrialOptions options) {
+    enqueue(Action::Trial, [e = email.toStdString(), options](Licensing& l, std::int64_t ms) {
+        return l.startTrial(e, ms, options);
     });
 }
 void LicenseController::checkNow() {
@@ -118,8 +148,14 @@ void LicenseController::cancelAccountSignIn() {
 }
 
 void LicenseController::publish(Licensing& l, const Outcome* commandOutcome, Action action) {
-    const Snapshot s = l.snapshot();
+    device_ = l.describeDevice(); // read again until it answers: the first read may fail
+    if (lastAction_ == Action::None && lastOutcome_.code == outcome::kNoDeviceId &&
+        !device_.deviceId.empty()) {
+        lastOutcome_ = Outcome{}; // the start's failure is over: Licensing reads the file now
+    }
+    const Snapshot s = vouchedFor(l, device_.deviceId);
     const std::int64_t now = backend_->clock().nowUnixSeconds();
+    keepContentKeys(l); // before the state: whoever sees Licensed can open content
     publishedLostAt_.store(s.leaseLostAtMs, std::memory_order_release);
     published_.store(s.state, std::memory_order_release);
     if (commandOutcome != nullptr && action != Action::Download) {
@@ -137,6 +173,8 @@ void LicenseController::publish(Licensing& l, const Outcome* commandOutcome, Act
     View v;
     v.snapshot = s;
     v.claims = l.claims();
+    const std::int64_t ends = v.claims ? settleEntitlements(*v.claims, l.serverNow()) : kNever;
+    const std::int64_t entitlementEnds = ends == kNever ? kNever : now + (ends - l.serverNow());
     v.licenseId = l.licenseId();
     v.signIn = l.accountSignIn();
     v.last = lastOutcome_;
@@ -159,7 +197,7 @@ void LicenseController::publish(Licensing& l, const Outcome* commandOutcome, Act
     v.diagnostics = diagnose(l);
     emitDiagnostics(v);
     viewAt_ = now;
-    viewDueAt_ = nextScreenChange(v, now);
+    viewDueAt_ = std::min({nextScreenChange(v, now), now + kVouchSeconds, entitlementEnds});
     juce::MessageManager::callAsync([self = juce::WeakReference<LicenseController>(this),
                                      posted = std::move(v), done = completed_]() mutable {
         if (auto* c = self.get()) {
@@ -211,71 +249,6 @@ void LicenseController::settleWhenLicensed(const Licensing& l) {
     }
 }
 
-void LicenseController::note(const Outcome& out) {
-    if (out.transition.showNotice) {
-        notices_.fetch_add(1, std::memory_order_acq_rel);
-    }
-    if (out.code == outcome::kUnreadable || out.code == outcome::kNotSaved) {
-        storageFailure_ = out.code;
-        storageFailureAt_ = backend_->clock().nowUnixSeconds();
-    }
-}
-
-Diagnostics LicenseController::diagnose(const Licensing& l) {
-    Diagnostics d;
-    callsShown_ = backend_->callsMade(); // before the facts: a call between is shown next time
-    d.facts = backend_->diagnosticsFacts();
-    d.device = device_;
-    d.config = l.config();
-    d.migrationSettled = migrationSettled_;
-    d.unsaved = l.unsaved();
-    d.storageFailure = storageFailure_;
-    d.storageFailureAtUnix = storageFailureAt_;
-    d.utcOffsetSeconds = juce::Time::getCurrentTime().getUTCOffsetSeconds();
-    return d;
-}
-
-void LicenseController::emitDiagnostics(const View& v) {
-    if (!hasSink_) {
-        return;
-    }
-    juce::StringArray fresh;
-    const auto& calls = v.diagnostics.facts.calls; // newest first
-    for (auto it = calls.rbegin(); it != calls.rend(); ++it) {
-        if (it->seq > callsLogged_) {
-            fresh.add(callLine(*it));
-            callsLogged_ = it->seq;
-        }
-    }
-    if (stateLogged_ != v.snapshot.state) {
-        fresh.add(stateLine(v.nowUnix, stateLogged_, v.snapshot.state,
-                            v.claims ? v.claims->code : std::string()));
-        stateLogged_ = v.snapshot.state;
-    }
-    if (fresh.isEmpty()) {
-        return;
-    }
-    juce::MessageManager::callAsync(
-        [self = juce::WeakReference<LicenseController>(this), lines = std::move(fresh)] {
-            auto* c = self.get();
-            for (const auto& line : lines) {
-                if (c == nullptr || !c->sink_) {
-                    return;
-                }
-                try {
-                    c->sink_(line);
-                } catch (...) { // the seller's logger: a throw turns the sink off for this run
-                    c->sink_ = nullptr;
-                }
-            }
-        });
-}
-
-juce::String LicenseController::diagnostics() const {
-    JUCE_ASSERT_MESSAGE_THREAD
-    return diagnosticsReport(view_, juce::Time::currentTimeMillis() / 1000);
-}
-
 void LicenseController::run() {
     {
         auto made = factory_();
@@ -292,7 +265,6 @@ void LicenseController::run() {
     trialOffered_ = backend_->offersTrial();
     buyUrl_ = backend_->buyUrl();
     migrationSettled_ = backend_->migrationSettled();
-    device_ = l.describeDevice();
     if (auto given = backend_->diagnosticSink()) {
         hasSink_ = true;
         juce::MessageManager::callAsync([self = juce::WeakReference<LicenseController>(this),
@@ -327,7 +299,11 @@ void LicenseController::run() {
                 break;
             }
         }
+        if (threadShouldExit()) {
+            break; // the host waits: nothing more is checked, only what closing needs
+        }
         ticking_.store(true, std::memory_order_release);
+        l.wantContentKey(keyWanted_.load(std::memory_order_acquire));
         const Outcome ticked = l.tick(nowMs());
         note(ticked);
         if (ticked.accountSignIn) {
@@ -352,8 +328,11 @@ void LicenseController::run() {
     // Give a floating seat back to the others, briefly: the host is closing the plugin. Not a
     // borrowed one: a borrow is held offline across quitting until it ends. Not release(),
     // which records the seat as given back, so the next launch would wait for a click.
-    if (l.snapshot().state == LicenseState::FloatingLeased && !l.borrowed()) {
+    const bool leased = l.snapshot().state == LicenseState::FloatingLeased && !l.borrowed();
+    if (leased) {
         backend_->resume(kShutdownReleaseMs);
+    }
+    if (leased || l.unsaved()) { // a new seat the file never got is written now or lost
         l.releaseOnClose(nowMs());
     }
 }

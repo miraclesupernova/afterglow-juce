@@ -18,6 +18,7 @@ add_library(afterglow_core STATIC
     src/feedback.cpp
     src/download.cpp
     src/sha256.cpp
+    src/content.cpp
     src/schedule.cpp
     src/licensing.cpp
     src/licensing_account.cpp

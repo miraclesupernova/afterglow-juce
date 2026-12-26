@@ -209,7 +209,7 @@ void withAccent(Theme& t, juce::Colour accent) {
 Theme deriveTheme(Branding::Appearance appearance, std::optional<juce::Colour> accent,
                   std::optional<juce::Colour> background) {
     using namespace theme_detail;
-    Theme t = neutralBase(resolvedAppearance(appearance) == Branding::Appearance::dark);
+    Theme t = neutralBase(resolvedAppearance(appearance) == Branding::Appearance::Dark);
     if (background) {
         onBackground(t, background->withAlpha(1.0F));
     }
@@ -228,8 +228,8 @@ Theme deriveTheme(Branding::Appearance appearance, std::optional<juce::Colour> a
 Branding::Appearance appearanceOn(juce::Colour background) {
     const juce::Colour bg = background.withAlpha(1.0F);
     return contrastRatio(bg, juce::Colours::white) >= contrastRatio(bg, juce::Colours::black)
-               ? Branding::Appearance::dark
-               : Branding::Appearance::light;
+               ? Branding::Appearance::Dark
+               : Branding::Appearance::Light;
 }
 
 Theme themeFor(const Branding& b) {

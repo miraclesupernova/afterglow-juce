@@ -97,6 +97,17 @@ TEST_CASE("the computer's details are encoded, cleaned and cut as the server rea
     CHECK(cut->device.name.size() == 199);
 }
 
+TEST_CASE("a request names the SDK that wrote it", "[offline]") {
+    afterglow::DeviceRequest req{
+        "prd_1", "agp1_9f86d081884c7d65", "0123456789abcdef", {}, "0.12.0"};
+    const auto text = afterglow::deviceRequestText(req);
+    CHECK(text.find("\nSDK: 0.12.0\n") != std::string::npos);
+    const auto back = afterglow::parseDeviceRequest(text);
+    REQUIRE(back);
+    CHECK(back->sdkVersion == "0.12.0");
+    CHECK(back->deviceId == req.deviceId);
+}
+
 TEST_CASE("an oversized file is refused before it is read", "[offline]") {
     const afterglow::DeviceRequest req{"prd_1", "agd1_9f86d081884c7d65", "0123456789abcdef", {}};
     const auto text = afterglow::deviceRequestText(req);

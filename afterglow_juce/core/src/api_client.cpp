@@ -2,6 +2,7 @@
 /// Client API requests and the reading of their answers.
 #include "afterglow/api_client.hpp"
 
+#include "afterglow/version.hpp"
 #include "api_wire.hpp"
 #include "base64url.hpp"
 #include "json.hpp"
@@ -81,7 +82,8 @@ HttpResponse ApiClient::post(const std::string& path, const std::string& members
                    member("device_id", deviceId_) + (members.empty() ? "" : ",") + members + "}";
     request.headers = {{"Authorization", "Bearer " + config_.publishableKey},
                        {"Content-Type", "application/json"},
-                       {"Accept", "application/json"}};
+                       {"Accept", "application/json"},
+                       {std::string(kSdkVersionHeader), std::string(kSdkVersion)}};
     if (auto id = newRequestId(entropy_)) {
         request.headers.emplace(kRequestIdHeader, std::move(*id));
     }
@@ -164,13 +166,14 @@ Answer ApiClient::migrate(std::string_view license, std::int64_t nowUnix) {
         {}, true, nowUnix);
 }
 
-Answer ApiClient::startTrial(std::string_view email, std::int64_t nowUnix, bool news) {
+Answer ApiClient::startTrial(std::string_view email, std::int64_t nowUnix,
+                             const TrialOptions& options) {
     // A trial names its computer too, so the merchant's console shows more than a device ID.
     // Agreeing to news means nothing without an address to send it to.
     std::string members;
     if (!email.empty()) {
         members = member("email", email);
-        if (news) {
+        if (options.news) {
             members += ",\"marketing_consent\":true";
         }
     }

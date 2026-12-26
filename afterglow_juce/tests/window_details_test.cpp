@@ -101,7 +101,7 @@ TEST_CASE("details: an Activate that did nothing leaves no spinner", "[screens][
     activate.setState(juce::Button::buttonNormal);
     activate.onClick(); // the field is empty
     hold = true;
-    u.controller.startTrial("", false);
+    u.controller.startTrial("");
     REQUIRE(waitFor([&] { return u.controller.view().busy; }));
     waitFor([] { return false; }, 100); // the window's refreshes
     CHECK_FALSE(buttonBusy(activate));

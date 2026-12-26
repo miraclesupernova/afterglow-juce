@@ -67,6 +67,22 @@ TEST_CASE("client: every request carries a fresh ID the server keeps", "[client]
     CHECK(header(t.sent.back()).empty());
 }
 
+TEST_CASE("client: every request says which SDK sent it", "[client]") {
+    Keeping t;
+    CountingEntropy e;
+    FakeClock server{kNow};
+    FakeApi api{server};
+    ApiClient c(api.config(), deviceIdFor(kMachineA), t, e);
+    c.activate("S", kNow);
+    c.release("lic_1", "agdc_x");
+    REQUIRE(t.sent.size() == 2);
+    for (const auto& r : t.sent) {
+        const auto it = r.headers.find("Afterglow-Sdk");
+        REQUIRE(it != r.headers.end());
+        CHECK(it->second == afterglow::kSdkVersion);
+    }
+}
+
 TEST_CASE("the SDK's version is the module's and the project's", "[version]") {
     const std::string v(afterglow::kSdkVersion);
     REQUIRE(std::regex_match(v, std::regex("[0-9]+\\.[0-9]+\\.[0-9]+")));

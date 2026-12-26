@@ -1,6 +1,14 @@
 // JuceTransport: one blocking request per send(), through the platform's Connection. Included by
 // afterglow_juce.cpp.
 
+// curl called directly; a build that loads its symbols lazily can't, and goes through JUCE.
+#if (JUCE_LINUX || JUCE_BSD) && JUCE_USE_CURL && !JUCE_LOAD_CURL_SYMBOLS_LAZILY
+#define AFTERGLOW_CURL_TRANSPORT 1
+#else
+#define AFTERGLOW_CURL_TRANSPORT 0
+#endif
+
+#if !AFTERGLOW_CURL_TRANSPORT // which checks the length itself
 namespace afterglow::juce_adapter {
 namespace {
 
@@ -14,9 +22,12 @@ bool wholeBody(juce::int64 expected, std::size_t read) noexcept {
 
 } // namespace
 } // namespace afterglow::juce_adapter
+#endif
 
 #if JUCE_MAC || JUCE_IOS
 #include "JuceTransportApple.mm"
+#elif AFTERGLOW_CURL_TRANSPORT
+#include "JuceTransportCurl.cpp"
 #else
 #include "JuceTransportWeb.cpp"
 #endif

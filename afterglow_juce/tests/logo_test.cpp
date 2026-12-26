@@ -93,22 +93,22 @@ TEST_CASE("the logo comes from code, then the build, the icon, the name, a wavef
         return solid(48, juce::Colours::green);
     };
     auto c = chooseLogo(code, build, icon, "Kestrel");
-    CHECK(c.source == LogoSource::branding);
+    CHECK(c.source == LogoSource::Branding);
     CHECK(c.drawable == code);
     c = chooseLogo(nullptr, build, icon, "Kestrel");
-    CHECK(c.source == LogoSource::build);
+    CHECK(c.source == LogoSource::Build);
     CHECK(c.drawable == build);
     CHECK(iconAsked == 0); // a logo there: the plugin's icon is never read
     c = chooseLogo(nullptr, nullptr, icon, "Kestrel");
-    CHECK(c.source == LogoSource::pluginIcon);
+    CHECK(c.source == LogoSource::PluginIcon);
     CHECK(c.icon.getWidth() == 48);
     CHECK(iconAsked == 1);
     c = chooseLogo(nullptr, nullptr, [] { return juce::Image(); }, "Kestrel");
-    CHECK(c.source == LogoSource::monogram);
+    CHECK(c.source == LogoSource::Monogram);
     CHECK(c.letter == "K");
-    CHECK(chooseLogo(nullptr, nullptr, {}, "Kestrel").source == LogoSource::monogram);
+    CHECK(chooseLogo(nullptr, nullptr, {}, "Kestrel").source == LogoSource::Monogram);
     c = chooseLogo(nullptr, nullptr, {}, " - ");
-    CHECK(c.source == LogoSource::glyph);
+    CHECK(c.source == LogoSource::Glyph);
     CHECK(c.letter.isEmpty());
 }
 
@@ -140,14 +140,14 @@ TEST_CASE("the monogram is the name's first letter or digit, upper case", "[logo
 }
 
 TEST_CASE("the monogram's tile is the accent's edge, else the neutral logo colours", "[logo]") {
-    const Theme dark = deriveTheme(Branding::Appearance::dark);
+    const Theme dark = deriveTheme(Branding::Appearance::Dark);
     CHECK(dark.logoBg == juce::Colour(0xFF2C2C31));
     CHECK(dark.logoFg == juce::Colour(0xFFEDEDEF));
-    const Theme light = deriveTheme(Branding::Appearance::light);
+    const Theme light = deriveTheme(Branding::Appearance::Light);
     CHECK(light.logoBg == juce::Colour(0xFFE8E8EB));
     CHECK(light.logoFg == juce::Colour(0xFF18181B));
     const Theme gold =
-        deriveTheme(Branding::Appearance::dark, juce::Colour(0xFFC9A96E), juce::Colour(0xFF1C2127));
+        deriveTheme(Branding::Appearance::Dark, juce::Colour(0xFFC9A96E), juce::Colour(0xFF1C2127));
     CHECK(gold.logoBg == juce::Colour(0xFFC9A96E));
     CHECK(gold.logoFg == gold.onEdge);
     Branding asGiven;                                  // Branding::colours.accent, used as given
@@ -167,7 +167,7 @@ TEST_CASE("the monogram reads on its tile for any accent, and the check sees one
         }
         return false;
     };
-    for (const auto appearance : {Branding::Appearance::dark, Branding::Appearance::light}) {
+    for (const auto appearance : {Branding::Appearance::Dark, Branding::Appearance::Light}) {
         CHECK_FALSE(letterIssue(deriveTheme(appearance)));
         for (const juce::uint32 accent : {0xFFC9A96EU, 0xFFE5484DU, 0xFFFFE629U, 0xFF0090FFU,
                                           0xFF30A46CU, 0xFFFFFFFFU, 0xFF000000U, 0xFF7A7A7AU}) {
@@ -176,7 +176,7 @@ TEST_CASE("the monogram reads on its tile for any accent, and the check sees one
             CHECK_FALSE(letterIssue(t));
         }
     }
-    Theme t = deriveTheme(Branding::Appearance::dark);
+    Theme t = deriveTheme(Branding::Appearance::Dark);
     t.logoFg = t.logoBg.brighter(0.1F);
     CHECK(letterIssue(t));
 }
@@ -330,7 +330,7 @@ TEST_CASE("preview: the monogram's header", "[.logo-preview]") {
     }
     for (const juce::String look : {"dark", "light", "gold"}) {
         Branding b;
-        b.appearance = look == "light" ? Branding::Appearance::light : Branding::Appearance::dark;
+        b.appearance = look == "light" ? Branding::Appearance::Light : Branding::Appearance::Dark;
         b.productName = look == "gold" ? "Kestrel" : "Meridian";
         b.productVersion = "1.3.2";
         if (look == "gold") {

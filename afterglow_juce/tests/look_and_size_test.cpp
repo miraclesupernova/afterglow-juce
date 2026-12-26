@@ -20,7 +20,7 @@ constexpr std::int64_t kNow = 1'795'780'800;
 /// A scheme of colours found in no theme, so a colour left over from one shows.
 Branding schemed() {
     Branding b;
-    b.appearance = Branding::Appearance::light;
+    b.appearance = Branding::Appearance::Light;
     b.accent = juce::Colour(0xFF3B82F6); // overridden by colours.accent
     auto& c = b.colours;
     c.background = juce::Colour(0xFF102030);

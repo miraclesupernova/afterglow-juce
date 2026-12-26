@@ -47,6 +47,22 @@ TEST_CASE("schedule: validation is daily in good standing, hourly after a denial
     CHECK(plan(adopted).atUnix == 0);
 }
 
+TEST_CASE("schedule: content that waits for a key asks hourly", "[schedule]") {
+    auto in = held(S::Licensed);
+    in.keyWanted = true;
+    CHECK(plan(in).atUnix == kT + afterglow::kKeyRecheckSeconds);
+    in.failures = 10; // no answer: it waits longer, as any call does
+    in.lastFailureAt = kT + 60;
+    CHECK(plan(in).atUnix > kT + afterglow::kKeyRecheckSeconds);
+    auto trial = held(S::Trial); // the seller may keep keys from trials: nothing to hurry for
+    trial.keyWanted = true;
+    CHECK(plan(trial).atUnix == kT + afterglow::kRefreshSeconds);
+    auto borrowed = held(S::FloatingLeased);
+    borrowed.floating = borrowed.keyWanted = true;
+    borrowed.leaseUntil = kT + 14 * afterglow::kRefreshSeconds;
+    CHECK(plan(borrowed).atUnix == kT + afterglow::kKeyRecheckSeconds);
+}
+
 TEST_CASE("schedule: a floating seat renews halfway, and at once without one", "[schedule]") {
     auto in = held(S::FloatingLeased);
     in.floating = true;

@@ -12,15 +12,15 @@ std::vector<Span> spansWith(const juce::String& words, const juce::String& name,
     const juce::String token = "{" + name + "}";
     const int at = words.indexOf(token);
     if (at < 0) {
-        return {{words, TextRole::caption}};
+        return {{words, TextRole::Caption}};
     }
     std::vector<Span> out;
     if (at > 0) {
-        out.push_back({words.substring(0, at), TextRole::caption});
+        out.push_back({words.substring(0, at), TextRole::Caption});
     }
     out.push_back({value, role});
     if (const auto rest = words.substring(at + token.length()); rest.isNotEmpty()) {
-        out.push_back({rest, TextRole::caption});
+        out.push_back({rest, TextRole::Caption});
     }
     return out;
 }
@@ -35,7 +35,7 @@ std::vector<Span> joined(std::vector<Span> first, const std::vector<Span>& secon
         return first;
     }
     const juce::String glue = t(Msg::FormatJoined, {{"first", ""}, {"second", ""}});
-    first.push_back({glue, TextRole::caption});
+    first.push_back({glue, TextRole::Caption});
     first.insert(first.end(), second.begin(), second.end());
     return first;
 }
@@ -44,12 +44,12 @@ std::vector<Span> errorSpans(const View& v, const char* otherwise, const ScreenT
     const std::string code = v.claims && !v.claims->code.empty() && v.claims->code != "VALID"
                                  ? v.claims->code
                                  : std::string(otherwise);
-    return spansWith(t(Msg::CalloutErrorCode), "code", juce::String(code), TextRole::mono);
+    return spansWith(t(Msg::CalloutErrorCode), "code", juce::String(code), TextRole::Mono);
 }
 
 ScreenCallout expiredCallout(const View& v, std::int64_t now, const ScreenText& t,
                              const juce::String& product, bool& otherSerial) {
-    ScreenCallout c{Tone::warn, Icon::clock, {}, {}};
+    ScreenCallout c{Tone::Warn, Icon::Clock, {}, {}};
     const auto licence = licenceSpans(juce::String(v.licenseId), t);
     // Whatever made it expire, the plugin can't play: another serial, signing in and the
     // licence files stay a step away, a computer that never goes online among them.
@@ -61,14 +61,14 @@ ScreenCallout expiredCallout(const View& v, std::int64_t now, const ScreenText& 
     // The token ran out unchecked because the server refuses this build, not the licence:
     // renewing or buying would change nothing.
     if (!v.serviceProblem.empty() && v.claims && v.claims->valid) {
-        c.icon = Icon::warn;
+        c.icon = Icon::Warn;
         c.text = t(Msg::CalloutBuildRefused,
                    {{"product", product}, {"code", juce::String(v.serviceProblem)}});
         c.caption = licence;
         return c;
     }
     if (v.trialAwaitsConnection(now)) {
-        c.icon = Icon::wifiOff;
+        c.icon = Icon::WifiOff;
         c.text = t(Msg::CalloutTrialOffline);
         c.caption = licence;
         return c;
@@ -93,13 +93,13 @@ ScreenCallout problemCallout(const View& v, std::int64_t now, const ScreenText& 
     const auto licence = licenceSpans(juce::String(v.licenseId), t);
     switch (v.snapshot.state) {
     case LicenseState::GracePeriod: {
-        ScreenCallout c{Tone::info, Icon::wifiOff, {}, {}};
+        ScreenCallout c{Tone::Info, Icon::WifiOff, {}, {}};
         c.text = v.claims ? t(Msg::CalloutGraceUntil,
                               {{"product", product}, {"date", formatDate(v.claims->exp, t)}})
                           : t(Msg::CalloutGrace, {{"product", product}});
         if (!v.serviceProblem.empty() && v.claims) { // online, and refused: no connection helps
-            c.tone = Tone::warn;
-            c.icon = Icon::warn;
+            c.tone = Tone::Warn;
+            c.icon = Icon::Warn;
             c.text = t(Msg::CalloutBuildRefusedUntil, {{"product", product},
                                                        {"code", juce::String(v.serviceProblem)},
                                                        {"date", formatDate(v.claims->exp, t)}});
@@ -107,21 +107,21 @@ ScreenCallout problemCallout(const View& v, std::int64_t now, const ScreenText& 
         if (v.claims && v.claims->validatedAt > 0) {
             c.caption = {{t(Msg::DetailsLastChecked,
                             {{"date_time", formatDateTime(v.claims->validatedAt, t)}}),
-                          TextRole::caption}};
+                          TextRole::Caption}};
         }
         return c;
     }
     case LicenseState::Revoked:
         otherSerial = true;
-        return {Tone::bad, Icon::xCircle, t(Msg::CalloutRevoked),
+        return {Tone::Bad, Icon::XCircle, t(Msg::CalloutRevoked),
                 joined(licence, errorSpans(v, "REVOKED", t), t)};
     case LicenseState::FloatingLeaseLost:
         otherSerial = true; // a new session can't play without a seat
-        return {Tone::warn, Icon::users,
+        return {Tone::Warn, Icon::Users,
                 t(v.seatGivenBack ? Msg::CalloutSeatGivenBack : Msg::CalloutNoSeat),
                 joined(licence,
                        {{detailsLine(v, now, t).upToFirstOccurrenceOf("\n", false, false),
-                         TextRole::caption}},
+                         TextRole::Caption}},
                        t)};
     case LicenseState::Expired:
         return expiredCallout(v, now, t, product, otherSerial);
@@ -138,22 +138,22 @@ ScreenCallout problemCallout(const View& v, std::int64_t now, const ScreenText& 
 ScreenBadge badgeFor(const View& v, std::int64_t now) {
     switch (v.snapshot.state) {
     case LicenseState::Loading:
-        return {Tone::info, Icon::none, true};
+        return {Tone::Info, Icon::None, true};
     case LicenseState::Unlicensed:
         return {};
     case LicenseState::Licensed:
     case LicenseState::FloatingLeased:
-        return {Tone::ok, Icon::check, false};
+        return {Tone::Ok, Icon::Check, false};
     case LicenseState::Trial:
-        return {Tone::info, Icon::clock, false};
+        return {Tone::Info, Icon::Clock, false};
     case LicenseState::GracePeriod:
-        return {Tone::warn, Icon::wifiOff, false};
+        return {Tone::Warn, Icon::WifiOff, false};
     case LicenseState::Expired:
-        return {Tone::warn, v.trialAwaitsConnection(now) ? Icon::wifiOff : Icon::clock, false};
+        return {Tone::Warn, v.trialAwaitsConnection(now) ? Icon::WifiOff : Icon::Clock, false};
     case LicenseState::Revoked:
-        return {Tone::bad, Icon::xCircle, false};
+        return {Tone::Bad, Icon::XCircle, false};
     case LicenseState::FloatingLeaseLost:
-        return {Tone::warn, Icon::users, false};
+        return {Tone::Warn, Icon::Users, false};
     }
     return {};
 }
@@ -172,7 +172,7 @@ std::vector<Span> licenceSpans(const juce::String& id, const ScreenText& t) {
     if (id.isEmpty()) {
         return {};
     }
-    return spansWith(t(Msg::DetailsLicence), "id", shortLicenceId(id), TextRole::mono);
+    return spansWith(t(Msg::DetailsLicence), "id", shortLicenceId(id), TextRole::Mono);
 }
 
 ScreenModel screenModel(const View& v, std::int64_t now, const ScreenText& t,
@@ -181,24 +181,24 @@ ScreenModel screenModel(const View& v, std::int64_t now, const ScreenText& t,
     m.product = product;
     m.badge = badgeFor(v, now);
     if (v.migrating) {
-        m.badge = {Tone::info, Icon::none, true};
+        m.badge = {Tone::Info, Icon::None, true};
     }
     if (v.signIn) {
-        m.body = ScreenBody::signIn;
-        m.badge = {Tone::info, Icon::none, true};
+        m.body = ScreenBody::SignIn;
+        m.badge = {Tone::Info, Icon::None, true};
         return m;
     }
     switch (v.snapshot.state) {
     case LicenseState::Loading:
     case LicenseState::Unlicensed:
-        m.body = ScreenBody::tabs;
+        m.body = ScreenBody::Tabs;
         return m;
     case LicenseState::Trial: // "Activate with your serial" goes to the tabs
-        m.body = enteringSerial ? ScreenBody::tabs : ScreenBody::card;
+        m.body = enteringSerial ? ScreenBody::Tabs : ScreenBody::Card;
         return m;
     case LicenseState::Licensed:
     case LicenseState::FloatingLeased:
-        m.body = ScreenBody::card;
+        m.body = ScreenBody::Card;
         return m;
     case LicenseState::GracePeriod:
     case LicenseState::Expired:
@@ -207,7 +207,7 @@ ScreenModel screenModel(const View& v, std::int64_t now, const ScreenText& t,
         break;
     }
     m.callout = problemCallout(v, now, t, product, m.offersOtherSerial);
-    m.body = m.offersOtherSerial && enteringSerial ? ScreenBody::tabs : ScreenBody::problem;
+    m.body = m.offersOtherSerial && enteringSerial ? ScreenBody::Tabs : ScreenBody::Problem;
     return m;
 }
 

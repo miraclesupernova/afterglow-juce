@@ -14,7 +14,7 @@
 #error "afterglow_juce needs JUCE 7.0.3 or later."
 #endif
 
-namespace afterglow::juce_adapter::compat {
+namespace afterglow::juce_adapter::detail::compat {
 
 /// A font of a height and style flags (juce::Font::bold ...). JUCE 8 deprecates the Font
 /// constructors that take a height in favour of FontOptions, which JUCE 7 does not have.
@@ -65,4 +65,16 @@ namespace afterglow::juce_adapter::compat {
 #endif
 }
 
-} // namespace afterglow::juce_adapter::compat
+/// Whether font's own typeface has text's characters. JUCE 7 can't say, so there the answer is
+/// no: the caller draws in a font that surely has them.
+[[nodiscard]] inline bool draws(const juce::Font& font, const juce::String& text) {
+#if JUCE_VERSION >= 0x080000
+    return font.findSuitableFontForText(text).getTypefacePtr() == font.getTypefacePtr();
+#else
+    (void)font;
+    (void)text;
+    return false;
+#endif
+}
+
+} // namespace afterglow::juce_adapter::detail::compat

@@ -47,7 +47,7 @@ class FeedbackComponent : public juce::Component,
 
     /// The plugin's look: the licence window's Branding.
     void setBranding(Branding branding);
-    /// The words to show: a translation (ScreenText.h). Null restores English.
+    /// The words to show: a translation (ScreenText.h). Null restores the default language.
     void setText(std::shared_ptr<const ScreenText> text);
     /// How a mailto: or web link is opened; the default asks the system. For a host that opens
     /// links its own way, and for tests, which must open none. Empty restores the default.
@@ -96,8 +96,8 @@ class FeedbackComponent : public juce::Component,
     void styleFields();
 
     // Layout and painting (FeedbackLook.cpp).
-    void layOutForm(const ScreenFrame& f);
-    void layOutThanks(const ScreenFrame& f);
+    void layOutForm(const detail::ScreenFrame& f);
+    void layOutThanks(const detail::ScreenFrame& f);
     void paintThanks(juce::Graphics& g);
 
     bool thanking() const { return outbox_.state() == FeedbackOutbox::State::Sent; }
@@ -105,7 +105,7 @@ class FeedbackComponent : public juce::Component,
     /// "Meridian 1.4.2 · VST3 · REAPER · macOS 15.2": all that is sent besides the fields.
     juce::String details() const;
     juce::String problemWords() const;
-    const ScreenText& text() const { return text_ ? *text_ : ScreenText::english(); }
+    const ScreenText& text() const { return text_ ? *text_ : ScreenText::standard(); }
     const Theme& theme() const { return skin_->theme(); }
 
     FeedbackOutbox& outbox_;
@@ -114,12 +114,12 @@ class FeedbackComponent : public juce::Component,
     Branding branding_;
     detail::LogoTile logo_;
 
-    detail::ScreenLabel eyebrow_{TextRole::eyebrow, true}, headline_{TextRole::headline, true};
+    detail::ScreenLabel eyebrow_{TextRole::Eyebrow, true}, headline_{TextRole::Headline, true};
     detail::SegmentedControl kinds_;
     detail::HintedEditor message_, email_;
-    detail::ScreenLabel count_{TextRole::caption, true}, emailNote_{TextRole::caption};
-    detail::ScreenLabel problem_{TextRole::body}, note_{TextRole::caption};
-    detail::ScreenLabel thanks_{TextRole::title}, thanksNote_{TextRole::body};
+    detail::ScreenLabel count_{TextRole::Caption, true}, emailNote_{TextRole::Caption};
+    detail::ScreenLabel problem_{TextRole::Body}, note_{TextRole::Caption};
+    detail::ScreenLabel thanks_{TextRole::Title}, thanksNote_{TextRole::Body};
     juce::TextButton send_, instead_, done_, another_;
     detail::PoweredByLine poweredBy_;
     juce::Rectangle<int> logoArea_, problemBox_, ring_;

@@ -6,10 +6,14 @@ target_sources(afterglow_juce_tests PRIVATE
     test_main.cpp
     controller_test.cpp
     controller_migration_test.cpp
+    controller_recheck_test.cpp
+    controller_content_test.cpp
+    closing_test.cpp
     diagnostics_test.cpp
     branding_test.cpp
     look_and_size_test.cpp
     screen_text_test.cpp
+    languages_test.cpp
     transport_test.cpp
     feedback_outbox_test.cpp
     feedback_form_test.cpp

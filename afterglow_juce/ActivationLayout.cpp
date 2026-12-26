@@ -53,9 +53,9 @@ void ActivationComponent::layOutFoot(const ScreenFrame& f) {
     footTop_ = getHeight() - f.footer;
     const int small = t.controls.smallButtonHeight;
     const int y = footTop_ + (f.footer - small) / 2;
-    setButtonRole(diagnostics_, ButtonRole::secondary);
+    setButtonRole(diagnostics_, ButtonRole::Secondary);
     setButtonSmall(diagnostics_, true);
-    setButtonIcon(diagnostics_, Icon::copy);
+    setButtonIcon(diagnostics_, Icon::Copy);
     const int dw = diagnostics_.getBestWidthForHeight(small);
     diagnostics_.setBounds(f.pad, y, dw, small);
     // "Powered by Afterglow" at the right, its link 32 pixels tall to hit.
@@ -69,16 +69,16 @@ int ActivationComponent::layOutBody(const ScreenFrame& f) {
     int bottom = layOutNotice(f, body_);
     const auto rest = body_.withTop(bottom);
     switch (model_.body) {
-    case ScreenBody::tabs:
+    case ScreenBody::Tabs:
         bottom = layOutTabs(f, rest);
         break;
-    case ScreenBody::signIn:
+    case ScreenBody::SignIn:
         bottom = layOutSignIn(f, rest);
         break;
-    case ScreenBody::card:
+    case ScreenBody::Card:
         bottom = layOutCard(f, rest);
         break;
-    case ScreenBody::problem:
+    case ScreenBody::Problem:
         bottom = layOutProblem(f, rest);
         break;
     }
@@ -138,11 +138,11 @@ int ActivationComponent::layOutTabs(const ScreenFrame& f, juce::Rectangle<int> a
     const auto rest = area.withTop(tabs_.getBottom() + f.tabsGap);
     section_.setBounds(rest.getX(), rest.getY(), rest.getWidth(), 20);
     switch (tab()) {
-    case Tab::activate:
+    case Tab::Activate:
         return layOutActivate(f, rest.withTrimmedTop(28));
-    case Tab::trial:
+    case Tab::Trial:
         return layOutTrial(f, rest.withTrimmedTop(28));
-    case Tab::offline:
+    case Tab::Offline:
         return layOutOffline(f, rest.withTrimmedTop(30));
     }
     return rest.getY();

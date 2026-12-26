@@ -17,6 +17,10 @@ struct ScreenModel {};
 struct ScreenBadge {};
 struct LogoChoice {};
 struct SkinHolder {};
+struct ScreenFrame {};
+struct UpdateDownload {};
+struct RecordingTransport {};
+struct compat {};
 
 // The name the previews use for their access: here, a plugin's, and no friend of the SDK's.
 class ScreenPreview {

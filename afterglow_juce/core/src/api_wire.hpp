@@ -46,7 +46,7 @@ inline bool licenseIdShaped(std::string_view id) {
     return true;
 }
 
-/// "agdc_" and 32 base32 symbols (licensing.wellFormedCredential).
+/// "agdc_" and 32 base32 symbols.
 inline bool credentialShaped(std::string_view c) {
     if (c.size() != 37 || c.substr(0, 5) != "agdc_") {
         return false;

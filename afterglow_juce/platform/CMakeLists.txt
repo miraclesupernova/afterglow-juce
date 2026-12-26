@@ -37,7 +37,7 @@ set_target_properties(afterglow_platform PROPERTIES
     CXX_VISIBILITY_PRESET hidden
     VISIBILITY_INLINES_HIDDEN ON)
 
-if(AFTERGLOW_BUILD_TESTS)
+if(AFTERGLOW_BUILD_TESTS AND PROJECT_IS_TOP_LEVEL) # never in a project that adds the SDK
     set(platform_tests
         tests/paths_test.cpp
         tests/file_storage_test.cpp

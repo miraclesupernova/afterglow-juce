@@ -72,9 +72,9 @@ FeedbackComponent::FeedbackComponent(FeedbackOutbox& outbox)
     instead_.onClick = [this] { supportEmail_.isNotEmpty() ? writeEmailInstead() : copyMessage(); };
     done_.onClick = [this] { close(); };
     another_.onClick = [this] { outbox_.startOver(); };
-    setButtonRole(send_, ButtonRole::primary);
-    setButtonRole(done_, ButtonRole::primary);
-    setButtonRole(instead_, ButtonRole::link);
+    setButtonRole(send_, ButtonRole::Primary);
+    setButtonRole(done_, ButtonRole::Primary);
+    setButtonRole(instead_, ButtonRole::Link);
     for (auto* b : {&send_, &instead_, &done_, &another_}) {
         b->setMouseCursor(juce::MouseCursor::PointingHandCursor);
     }
@@ -241,7 +241,7 @@ void FeedbackComponent::refresh() {
         c->setVisible(thanks);
     }
     done_.setVisible(thanks && onClose != nullptr);
-    setButtonRole(another_, onClose != nullptr ? ButtonRole::secondary : ButtonRole::primary);
+    setButtonRole(another_, onClose != nullptr ? ButtonRole::Secondary : ButtonRole::Primary);
     if (shown_ != before) {
         turn_ = 0;
         ringDrawn_ = 0;

@@ -41,7 +41,7 @@ struct Scene {
     FeedbackOutbox outbox{server.ports()};
     std::unique_ptr<FeedbackComponent> form;
 
-    void show(const Branding& branding = look(Branding::Appearance::dark), int w = 520,
+    void show(const Branding& branding = look(Branding::Appearance::Dark), int w = 520,
               int h = 500) {
         form = std::make_unique<FeedbackComponent>(outbox);
         form->onClose = [] {};
@@ -117,12 +117,12 @@ TEST_CASE("feedback form: every state fits, in every look and size", "[feedback]
         Branding branding;
         int w, h;
     };
-    Branding plain = look(Branding::Appearance::dark, juce::Colour(0xFF7C5CFFU));
+    Branding plain = look(Branding::Appearance::Dark, juce::Colour(0xFF7C5CFFU));
     plain.poweredBy = false;
     const Look looks[] = {
-        {"dark", look(Branding::Appearance::dark), 520, 500},
-        {"light", look(Branding::Appearance::light, juce::Colour(0xFFC2410CU)), 520, 500},
-        {"small", look(Branding::Appearance::dark, juce::Colour(0xFFFFC062U)),
+        {"dark", look(Branding::Appearance::Dark), 520, 500},
+        {"light", look(Branding::Appearance::Light, juce::Colour(0xFFC2410CU)), 520, 500},
+        {"small", look(Branding::Appearance::Dark, juce::Colour(0xFFFFC062U)),
          FeedbackComponent::kMinWidth, FeedbackComponent::kMinHeight},
         {"large", plain, 960, 800},
     };

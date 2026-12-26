@@ -174,6 +174,33 @@ inline std::vector<juce::String> misfits(juce::Component& c) {
     return out;
 }
 
+/// What is drawn short, ending in "...": a headline, a product line or a tick box's words wider
+/// than their room, or a link's. misfits() doesn't look at these.
+inline std::vector<juce::String> cutOff(juce::Component& c) {
+    using afterglow::juce_adapter::TextRole;
+    std::vector<juce::String> out;
+    for (auto* child : c.getChildren()) {
+        if (!child->isVisible()) {
+            continue;
+        }
+        if (auto* l = dynamic_cast<afterglow::juce_adapter::detail::ScreenLabel*>(child)) {
+            const bool oneLine = l->role() == TextRole::Headline || l->role() == TextRole::Eyebrow;
+            if (oneLine && l->naturalWidth() > l->getWidth()) {
+                out.push_back("label '" + l->getText() + "' is cut off");
+            }
+        } else if (auto* t = dynamic_cast<juce::ToggleButton*>(child)) {
+            juce::ToggleButton whole(t->getButtonText());
+            whole.setLookAndFeel(&t->getLookAndFeel());
+            whole.changeWidthToFitText();
+            if (whole.getWidth() > t->getWidth()) {
+                out.push_back("tick box '" + t->getButtonText() + "' is cut off");
+            }
+            whole.setLookAndFeel(nullptr);
+        }
+    }
+    return out;
+}
+
 /// Checks the screen fits (misfits() is empty), then writes its snapshot: every state a test
 /// draws is laid out right, not only looked at.
 inline void fitsAndSnapshot(juce::Component& c, const char* name) {

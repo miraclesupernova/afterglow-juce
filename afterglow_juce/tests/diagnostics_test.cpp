@@ -10,7 +10,7 @@ using afterglow::LicenseState;
 using afterglow::juce_adapter::ActivationComponent;
 using afterglow::juce_adapter::CallRecord;
 using afterglow::juce_adapter::LicenseController;
-using afterglow::juce_adapter::RecordingTransport;
+using afterglow::juce_adapter::detail::RecordingTransport;
 using namespace afterglow::test;
 
 namespace {

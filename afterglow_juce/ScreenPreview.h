@@ -23,7 +23,7 @@ struct ScreenPreviewOptions {
     std::vector<std::pair<int, int>> sizes;
     /// Pixels per logical pixel: 2 draws what a Retina screen shows.
     float scale = 2.0F;
-    /// The words, a translation (ScreenText.h); English when null.
+    /// The words, a translation (ScreenText.h); the default language when null.
     std::shared_ptr<const ScreenText> text;
     /// Draw Buy and Renew, as a build with PluginConfig::buyUrl shows them.
     bool offersBuy = true;
