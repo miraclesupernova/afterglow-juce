@@ -3,6 +3,7 @@
 #include "machine.hpp"
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 using afterglow::LicenseState;
 using afterglow::Outcome;
@@ -118,6 +119,112 @@ TEST_CASE("a machine ID that fails at the start is asked for again", "[licensing
     }
     CHECK(l.snapshot().state == LicenseState::Licensed);
     CHECK(w.api.calls("/activations") == calls); // from the file: no seat taken again
+}
+
+// A scanner holds the file for a moment, or the host is out of file handles, as the plugin
+// loads: offline there is no server to make up for it.
+TEST_CASE("a licence file that can't be read at the start is read later", "[licensing][file]") {
+    World w;
+    auto& m = w.machine();
+    w.api.addLicense("S");
+    activated(w, m, "S");
+    w.api.down = true;
+    m.file->failReads = true;
+    auto f = m.format();
+    CHECK((*f)->load(w.ms).code == outcome::kUnreadable);
+    const auto still = (*f)->tick(w.ms); // said once
+    CHECK_FALSE(still.transition.changed);
+    CHECK_FALSE(still.transition.showNotice);
+    CHECK(f->state() == LicenseState::Unlicensed);
+    m.file->failReads = false;
+    SECTION("at the next tick") {
+        const auto out = (*f)->tick(w.ms);
+        CHECK(out.transition.changed);
+        CHECK_FALSE(out.transition.showNotice);
+    }
+    SECTION("when the customer checks") {
+        (*f)->check(w.ms);
+    }
+    SECTION("but not over a licence activated meanwhile") {
+        w.api.down = false;
+        w.api.addLicense("T");
+        m.file->failReads = true;
+        REQUIRE((*f)->activate("T", w.ms).kind == Outcome::Kind::Ok);
+        m.file->failReads = false;
+        const auto mine = (*f)->licenseId();
+        (*f)->tick(w.ms);
+        CHECK((*f)->licenseId() == mine);
+    }
+    CHECK(f->state() == LicenseState::Licensed);
+}
+
+// The server lent the seat for days, but the folder refused the file: written later, or as the
+// host closes, or the next launch offline has no seat while the server counts the borrow.
+TEST_CASE("a borrow that can't be saved is written later", "[licensing][file]") {
+    World w;
+    auto& m = w.machine();
+    w.api.addLicense("F", true);
+    auto f = activated(w, m, "F");
+    const bool givenBack = GENERATE(false, true);
+    if (givenBack) { // the file says so, and must not win over the seat taken again
+        REQUIRE((*f)->release(w.ms).kind == Outcome::Kind::Ok);
+    }
+    m.file->failWrites = true;
+    REQUIRE((*f)->borrow(7 * kDay, w.ms).kind == Outcome::Kind::Ok);
+    CHECK((*f)->unsaved());
+    (*f)->tick(w.ms);
+    CHECK(f->state() == LicenseState::FloatingLeased);
+    m.file->failWrites = false;
+    if (GENERATE(false, true)) {
+        (*f)->tick(w.ms);
+    } else {
+        (*f)->releaseOnClose(w.ms);
+    }
+    CHECK_FALSE((*f)->unsaved());
+    CHECK((*f)->borrowed());
+    w.api.down = true;
+    w.pass(kDay);
+    auto g = m.format();
+    (*g)->load(w.ms);
+    CHECK(g->state() == LicenseState::FloatingLeased);
+    CHECK((*g)->borrowed());
+}
+
+TEST_CASE("a seat taken again that can't be saved gives way to another format's file",
+          "[licensing][file]") {
+    World w;
+    auto& m = w.machine();
+    w.api.addLicense("F", true);
+    w.api.addLicense("S");
+    auto f = activated(w, m, "F");
+    REQUIRE((*f)->release(w.ms).kind == Outcome::Kind::Ok);
+    m.file->failWrites = true;
+    REQUIRE((*f)->lease(w.ms).kind == Outcome::Kind::Ok);
+    REQUIRE((*f)->unsaved());
+    m.file->failWrites = false;
+    auto g = m.format();
+    (*g)->load(w.ms);
+    REQUIRE((*g)->activate("S", w.ms).kind == Outcome::Kind::Ok);
+    (*f)->tick(w.ms);
+    CHECK_FALSE((*f)->unsaved());
+    CHECK((*f)->licenseId() == (*g)->licenseId());
+    (*f)->tick(w.ms);
+    CHECK(f->state() == LicenseState::Licensed);
+}
+
+TEST_CASE("a seat given back that can't be saved is written later", "[licensing][file]") {
+    World w;
+    auto& m = w.machine();
+    w.api.addLicense("F", true);
+    auto f = activated(w, m, "F");
+    m.file->failWrites = true;
+    REQUIRE((*f)->release(w.ms).code == outcome::kNotSaved);
+    (*f)->tick(w.ms);
+    CHECK((*f)->seatGivenBack()); // the file's old token doesn't take it up again
+    m.file->failWrites = false;
+    (*f)->tick(w.ms);
+    CHECK_FALSE((*f)->unsaved());
+    CHECK(afterglow::decodeLicenseCache(*m.file->blob)->released);
 }
 
 TEST_CASE("a borrow taken after giving the seat back plays offline", "[licensing][file]") {

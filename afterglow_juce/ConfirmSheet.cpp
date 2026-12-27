@@ -58,18 +58,19 @@ void ConfirmSheet::close() {
 
 void ConfirmSheet::resized() {
     const Theme& t = themeOf(*this);
-    const bool roomy = getWidth() >= 500 && getHeight() >= 460;
-    const int width = std::min(roomy ? 360 : 340, getWidth() - 24);
-    const int pad = 20;
-    const int inner = width - 2 * pad;
+    const bool roomy = !skinOf(*this).compact();
+    body_.setRole(roomy ? TextRole::Body : TextRole::Caption);
+    const int width = std::min(372, getWidth() - 2 * (roomy ? 24 : 20));
+    const int padX = 22, padY = 20;
+    const int inner = width - 2 * padX;
     const int titleH = title_.heightFor(inner);
     const int bodyH = body_.heightFor(inner);
-    const int height = pad + titleH + 8 + bodyH + 16 + t.controls.buttonHeight + pad;
-    const int top = (roomy ? t.roomy.pad : t.compact.pad) + 40;
+    const int height = padY + titleH + 6 + bodyH + 16 + t.controls.buttonHeight + padY;
+    const int top = std::max(8, std::min(roomy ? 62 : 44, getHeight() - height - 8));
     sheet_ = {(getWidth() - width) / 2, top, width, height};
-    auto r = sheet_.reduced(pad);
+    auto r = sheet_.reduced(padX, padY);
     title_.setBounds(r.removeFromTop(titleH));
-    r.removeFromTop(8);
+    r.removeFromTop(6);
     body_.setBounds(r.removeFromTop(bodyH));
     auto row = r.removeFromBottom(t.controls.buttonHeight);
     const auto best = [&row](juce::TextButton& b) {
@@ -88,19 +89,25 @@ void ConfirmSheet::paint(juce::Graphics& g) {
     const auto sheet = sheet_.toFloat();
     juce::Path shape;
     shape.addRoundedRectangle(sheet, t.radii.sheet);
-    juce::DropShadow(t.sheetShadow.colour, t.sheetShadow.radius, t.sheetShadow.offset)
-        .drawForPath(g, shape);
-    g.setColour(t.surface);
-    g.fillPath(shape);
-    g.setColour(t.divider);
-    g.drawRoundedRectangle(sheet.expanded(0.5F), t.radii.sheet + 0.5F, 1.0F);
-    // The buttons' shadows, under them.
-    for (auto* b : {&cancel_, &confirm_}) {
-        juce::Path p;
-        p.addRoundedRectangle(b->getBounds().toFloat(), t.radii.control);
-        juce::DropShadow(t.buttonShadow.colour, t.buttonShadow.radius, t.buttonShadow.offset)
-            .drawForPath(g, p);
+    if (!t.sheetShadow.colour.isTransparent()) {
+        juce::DropShadow(t.sheetShadow.colour, t.sheetShadow.radius, t.sheetShadow.offset)
+            .drawForPath(g, shape);
     }
+    const bool glass = isGlass(t.surface, t.surfaceGlass);
+    g.setColour(t.sheet);
+    g.fillPath(shape);
+    if (glass) {
+        juce::Graphics::ScopedSaveState keep(g);
+        g.reduceClipRegion(shape); // the accent's light, from its own corner
+        paintGlow(g, sheet_, sheet.getTopLeft(), 260.0F,
+                  t.cornerLight.value_or(t.light.withMultipliedAlpha(0.5F)));
+    }
+    if (glass) {
+        strokeRim(g, sheet, t.radii.sheet, t.surfaceGlass.rimTop, t.surfaceGlass.rimBottom);
+    } else {
+        strokeRim(g, sheet, t.radii.sheet, t.divider, t.divider);
+    }
+    paintButtonShadows(g, *this, t);
 }
 
 void ConfirmSheet::paintOverChildren(juce::Graphics& g) {
@@ -111,7 +118,7 @@ void ConfirmSheet::paintOverChildren(juce::Graphics& g) {
     for (auto* b : {&cancel_, &confirm_}) {
         if (b->hasKeyboardFocus(false) || b == previewFocus) {
             skin.drawFocusRing(g, b->getBounds().toFloat(), skin.theme().radii.control,
-                               skin.theme().surface);
+                               juce::Colours::transparentBlack);
         }
     }
 }

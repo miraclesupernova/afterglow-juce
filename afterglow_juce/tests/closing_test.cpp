@@ -155,6 +155,27 @@ TEST_CASE("a machine ID that fails at the start doesn't leave a plugin silent", 
     CHECK_FALSE(c.view().diagnostics.device.deviceId.empty());
 }
 
+TEST_CASE("a licence file read late is no longer said to be unreadable", "[closing]") {
+    FakeClock clock{kNow};
+    FakeApi api{clock};
+    api.addLicense("S");
+    auto file = std::make_shared<SharedFile>();
+    {
+        LicenseController c([&] { return std::make_unique<FakeBackend>(api, clock, api, file); });
+        c.activate("S");
+        REQUIRE(waitFor([&] { return c.view().snapshot.state == LicenseState::Licensed; }));
+    }
+    file->failReads = true;
+    LicenseController c([&] { return std::make_unique<FakeBackend>(api, clock, api, file); });
+    c.start();
+    REQUIRE(waitFor([&] { return c.view().last.code == afterglow::outcome::kUnreadable; }));
+    juce::Thread::sleep(50); // the worker is back at its wait
+    file->failReads = false;
+    c.setBetaUpdates(true); // wakes it: a tick, sooner than the next one planned
+    REQUIRE(waitFor([&] { return c.view().snapshot.state == LicenseState::Licensed; }));
+    CHECK(c.view().last.code.empty());
+}
+
 #if JUCE_LINUX || JUCE_BSD
 TEST_CASE("an answer slower than the connection timeout still arrives", "[closing][transport]") {
     juce::StreamingSocket listener;

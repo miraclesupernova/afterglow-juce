@@ -22,6 +22,7 @@ using afterglow::juce_adapter::ScreenPreviewOptions;
 using afterglow::juce_adapter::SkinLookAndFeel;
 using afterglow::juce_adapter::Theme;
 using afterglow::juce_adapter::themeFor;
+using afterglow::juce_adapter::ThemeGlass;
 using afterglow::juce_adapter::themeIssues;
 using afterglow::test::visible;
 
@@ -59,22 +60,22 @@ struct Token {
     const char *dark, *light, *gold;
 };
 
+// As the design's own formula gives them, computed apart from this SDK's.
 // clang-format off
 const Token kTokens[] = {
-    {"bg", &Theme::bg, "#161618", "#F6F6F7", "#1C2127"},
-    {"surface", &Theme::surface, "#1D1D20", "#FFFFFF", "#232930"},
-    {"raised", &Theme::raised, "#28282C", "#FFFFFF", "#2C333B"},
-    {"field", &Theme::field, "#111113", "#FFFFFF", "#161A1F"},
-    {"sunken", &Theme::sunken, "#111113", "#EDEDEF", "#161A1F"},
-    {"divider", &Theme::divider, "#2e2e33", "#E3E3E6", "#353D46"},
-    {"border", &Theme::border, "#74747C", "#8A8A93", "#7A8592"},
-    {"text", &Theme::text, "#EDEDEF", "#18181B", "#EEF0F2"},
-    {"text2", &Theme::text2, "#A6A6AF", "#5B5B63", "#AAB3BD"},
-    {"placeholder", &Theme::placeholder, "#8E8E97", "#6E6E77", "#929CA7"},
-    {"accent", &Theme::accent, "#EDEDEF", "#18181B", "#C9A96E"},
-    {"on_accent", &Theme::onAccent, "#111113", "#FFFFFF", "#161A1F"},
-    {"accent_text", &Theme::accentText, "#EDEDEF", "#18181B", "#C9A96E"},
-    {"accent_edge", &Theme::accentEdge, "#EDEDEF", "#18181B", "#C9A96E"},
+    {"bg", &Theme::bg, "#161618", "#F4F4F5", "#1C2129"},
+    {"text", &Theme::text, "#EFEEF1", "#1E1C23", "#EFEFF2"},
+    {"field", &Theme::field, "#0F0F10", "#FCFCFC", "#13161C"},
+    {"sunken", &Theme::sunken, "#0F0F11", "#E5E5E6", "#14171D"},
+    {"divider", &Theme::divider, "#343436", "#DADADC", "#3A3E45"},
+    {"sheet", &Theme::sheet, "#2B2B2D", "#FDFDFD", "#30353C"},
+    {"button top", &Theme::accentHover, "#F3F2F4", "#2C2A30", "#D6BD8D"},
+    {"button foot", &Theme::accentPress, "#EFEEF1", "#19181D", "#C9A869"},
+    {"on_accent", &Theme::onAccent, "#100C14", "#FFFFFF", "#100C14"},
+    // These the design works out for each state; one theme takes the one that reads in them all.
+    {"text2", &Theme::text2, "#BEBDC0", "#515055", "#C9CACE"},
+    {"border", &Theme::border, "#9B9B9D", "#87868A", "#A5A7AC"},
+    {"link", &Theme::link, "#EFEEF1", "#1E1C23", "#DAC8A7"},
 };
 // clang-format on
 
@@ -128,23 +129,32 @@ TEST_CASE("contrast: ratios as WCAG 2.2 gives them", "[theme]") {
 TEST_CASE("theme: the design's tokens, neutral and derived", "[theme]") {
     const Theme dark = deriveTheme(Branding::Appearance::Dark);
     const Theme light = deriveTheme(Branding::Appearance::Light);
-    const Theme gold = deriveTheme(Branding::Appearance::Dark, hex("#C9A96E"), hex("#1C2127"));
+    const Theme gold = deriveTheme(Branding::Appearance::Dark, hex("#C9A869"), hex("#1C2129"));
     for (const auto& token : kTokens) {
         INFO(token.name << ": gold " << (gold.*token.slot).toDisplayString(false) << " for "
                         << token.gold);
         CHECK(dark.*token.slot == hex(token.dark));
         CHECK(light.*token.slot == hex(token.light));
-        CHECK(distance(gold.*token.slot, hex(token.gold)) <= 12); // derived, so near
+        CHECK(gold.*token.slot == hex(token.gold));
     }
     CHECK(dark.dark);
     CHECK_FALSE(light.dark);
     CHECK(dark.controls.buttonHeight == 36);
     CHECK(dark.controls.smallButtonHeight == 32);
-    CHECK(dark.controls.logo == 44);
-    CHECK(static_cast<int>(dark.radii.control) == 8);
-    CHECK(static_cast<int>(dark.radii.card) == 10);
+    CHECK(dark.controls.fieldHeight == 38);
+    CHECK(dark.controls.logo == 46);
+    CHECK(static_cast<int>(dark.radii.control) == 11);
+    CHECK(static_cast<int>(dark.radii.card) == 14);
     CHECK(dark.roomy.pad == 24);
-    CHECK(dark.compact.pad == 20);
+    CHECK(dark.compact.pad == 18);
+    // The lights: each state's own behind the logo, the plugin's in the corner.
+    CHECK(dark.light == juce::Colour(0x40FF8E6E));
+    CHECK(light.light == juce::Colour(0x38FF8E6E));
+    CHECK(gold.light == juce::Colour(0x40C9A869));
+    CHECK(dark.ok.light == juce::Colour(0x406EE3A1));
+    CHECK(light.bad.light == juce::Colour(0x38AE1F3E));
+    CHECK_FALSE(dark.cornerLight.has_value());
+    CHECK(gold.cornerLight == juce::Colour(0x21C9A869));
 }
 
 // A Theme made without deriving one draws: it is the neutral dark theme, not transparent black.
@@ -179,9 +189,19 @@ TEST_CASE("theme: Theme{} is the neutral dark theme", "[theme]") {
                                          t.logoFg,
                                          t.buttonShadow.colour,
                                          t.sheetShadow.colour,
-                                         t.segmentShadow.colour};
+                                         t.segmentShadow.colour,
+                                         t.light,
+                                         t.sheet,
+                                         t.dangerWell};
+        const auto glass = [&all](const ThemeGlass& g) {
+            all.insert(all.end(), {g.of, g.top, g.bottom, g.rimTop, g.rimBottom});
+        };
+        for (const auto* g : {&t.surfaceGlass, &t.raisedGlass, &t.accentGlass, &t.dangerGlass}) {
+            glass(*g);
+        }
         for (const auto* tone : {&t.ok, &t.info, &t.warn, &t.bad}) {
-            all.insert(all.end(), {tone->fg, tone->bg, tone->line});
+            all.insert(all.end(), {tone->fg, tone->bg, tone->line, tone->light});
+            glass(tone->glass);
         }
         return all;
     };
@@ -215,22 +235,22 @@ TEST_CASE("theme: the skin keeps the typefaces, not the branding", "[theme]") {
     CHECK(skin->fonts().body.family == "Courier New");
 }
 
-// The Powered by link without an accent: Afterglow's amber on dark, one moved to read on light.
-TEST_CASE("theme: the Powered by link's amber", "[theme]") {
-    CHECK(deriveTheme(Branding::Appearance::Dark).link == hex("#FFC062"));
-    const Theme light = deriveTheme(Branding::Appearance::Light);
-    CHECK(light.link != hex("#FFC062"));
-    CHECK(contrastRatio(light.link, light.bg) >= 4.5);
-    CHECK(contrastRatio(light.link, light.surface) >= 4.5);
-    CHECK(light.link.getRed() > light.link.getBlue()); // still amber, not grey
-    const Theme blue = deriveTheme(Branding::Appearance::Dark, hex("#3E63DD"));
-    CHECK(blue.link == blue.accentText);
+// The Powered by link takes the links' colour: the text's without an accent.
+TEST_CASE("theme: the Powered by link reads as the other links do", "[theme]") {
+    for (const auto a : {Branding::Appearance::Dark, Branding::Appearance::Light}) {
+        CHECK(deriveTheme(a).link == deriveTheme(a).text);
+        const Theme blue = deriveTheme(a, hex("#3E63DD"));
+        CHECK(blue.link == blue.accentText);
+        CHECK(blue.link != blue.text);
+    }
 }
 
 // Any accent on either appearance gives a theme whose pairs all pass: the links and the ring
 // move toward the text until they read.
 TEST_CASE("theme: every accent passes on both appearances", "[theme]") {
-    for (const char* accent : {"#3E63DD", "#30A46C", "#E5484D", "#8E4EC6", "#C9A96E", "#FFE066"}) {
+    for (const char* accent :
+         {"#3E63DD", "#30A46C", "#E5484D", "#8E4EC6", "#C9A96E", "#FFE066", "#FF00FF", "#00FF00",
+          "#0000FF", "#FF0000", "#7A7A7A", "#000000", "#FFFFFF"}) {
         for (const auto a : {Branding::Appearance::Dark, Branding::Appearance::Light}) {
             const Theme t = deriveTheme(a, hex(accent));
             INFO(accent << (a == Branding::Appearance::Dark ? " dark" : " light"));
@@ -245,6 +265,19 @@ TEST_CASE("theme: every accent passes on both appearances", "[theme]") {
     }
     CHECK(themeIssues(deriveTheme(Branding::Appearance::Dark, hex("#C9A96E"), hex("#1C2127")))
               .empty());
+    // A background between dark and light gets less light rather than words that don't read.
+    for (const char* background : {"#5A6470", "#808080", "#3A5F8A", "#9A8F80", "#000000"}) {
+        Branding b;
+        b.background = hex(background);
+        for (const char* accent : {"#3E63DD", "#FFE066"}) {
+            b.accent = hex(accent);
+            INFO(accent << " on " << background);
+            for (const auto& issue : contrastIssues(b)) {
+                UNSCOPED_INFO(issue.what << " " << issue.ratio);
+            }
+            CHECK(contrastIssues(b).empty());
+        }
+    }
 }
 
 // A background decides the words' lightness, whatever the appearance says: a light one gets
@@ -361,7 +394,7 @@ TEST_CASE("theme: one primary, 32-pixel targets, padded fields", "[theme][screen
         for (auto* e : visible<juce::TextEditor>(s)) {
             CHECK(e->getLeftIndent() >= 12);   // the words off the field's edge
             CHECK(e->getTitle().isNotEmpty()); // named for a screen reader
-            CHECK(e->getHeight() == 36);
+            CHECK(e->getHeight() == 38);
         }
     });
     inState("unlicensed", Branding{}, {520, 500}, [](ActivationComponent& s) {

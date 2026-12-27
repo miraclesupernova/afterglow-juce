@@ -171,8 +171,9 @@ class Licensing {
     DeviceIdentity describeDevice() const;
     /// The seat in hand isn't in the licence file yet (its lock was busy, or the write
     /// failed): a later tick() writes it, over a file that still holds what it held then. A
-    /// file another format has written since wins instead.
-    bool unsaved() const noexcept { return unsaved_; }
+    /// file another format has written since wins instead. The same goes for a seat taken
+    /// again, borrowed or given back.
+    bool unsaved() const noexcept { return unsaved_ || saveOwed_; }
     /// The verified token in hand: what the UI shows (trial end, entitlements, coverage).
     const std::optional<Claims>& claims() const noexcept { return claims_; }
     const std::string& licenseId() const noexcept { return licenseId_; }
@@ -262,6 +263,9 @@ class Licensing {
     bool stillStale(const std::string& bytes);
     void sync(std::int64_t nowMs, Outcome& out);
     void adopt(const LicenseCache& file);
+    /// Whether the token just read from the file is an offline licence file's that another
+    /// format imported, and newer than held, what this object knew of that licence before.
+    bool importedElsewhere(const std::optional<Claims>& held) const noexcept;
     /// Takes the sealed content keys the file holds, or its token does (an older SDK's write
     /// keeps only the token).
     void takeContent(const LicenseCache& file);
@@ -297,15 +301,16 @@ class Licensing {
     bool keyWanted_ = false; // wantContentKey()
     bool confirmNow_ = false;
     int lockWaitMs_ = kLockTimeoutMs;
-    bool loadOwed_ = false;      ///< load() found no machine ID: the file is still unread.
+    bool loadOwed_ = false;      ///< load() had no machine ID, or couldn't read the file.
     std::string removeOwed_;     ///< A freed seat's credential whose file could not be removed.
     bool clockBehind_ = false;   ///< The clock guard expired the licence (see clockBehind()).
     std::string pendingRequest_; ///< The last device request's nonce.
     std::optional<PendingGrant> grant_; ///< Activation by account in progress.
     bool unsaved_ = false;       ///< The seat in hand never reached the file (the lock was busy).
+    bool saveOwed_ = false;      ///< The seat is the file's, but not as it is now (unsaved()).
     std::string serviceProblem_; ///< See serviceProblem().
-    /// With unsaved_: the file's bytes when the write failed (empty: no file), and whether
-    /// they could be read then.
+    /// With unsaved_ or saveOwed_: the file's bytes when the write failed (empty: no file), and
+    /// whether they could be read then.
     std::string staleFile_;
     bool staleKnown_ = false;
     std::int64_t highWater_ = 0;

@@ -75,10 +75,11 @@ void SegmentedControl::select(int index, bool notify) {
 
 juce::Rectangle<float> SegmentedControl::segmentBounds(int index) const {
     const Theme& t = themeOf(*this);
-    const auto inner =
-        getLocalBounds().toFloat().reduced(1.0F + static_cast<float>(t.controls.segmentedInset));
+    const auto inner = getLocalBounds().toFloat().reduced(
+        static_cast<float>(std::max(0, t.controls.segmentedInset)));
     const int n = std::max(1, static_cast<int>(segments_.size()));
-    const float gap = 2.0F;
+    // The picked one fills its share right to the edges, unless the theme sets it in.
+    const float gap = t.controls.segmentedInset > 0 ? 2.0F : 0.0F;
     const float w = (inner.getWidth() - gap * static_cast<float>(n - 1)) / static_cast<float>(n);
     return {inner.getX() + static_cast<float>(index) * (w + gap), inner.getY(), w,
             inner.getHeight()};
@@ -101,33 +102,30 @@ void SegmentedControl::resized() {
 
 void SegmentedControl::paint(juce::Graphics& g) {
     const Theme& t = themeOf(*this);
+    const SkinLookAndFeel& s = skinOf(*this);
     const float alpha = isEnabled() ? 1.0F : 0.5F;
     const auto track = getLocalBounds().toFloat();
-    g.setColour(t.sunken.withMultipliedAlpha(alpha));
-    g.fillRoundedRectangle(track, t.radii.track);
-    g.setColour(t.divider.withMultipliedAlpha(alpha));
-    g.drawRoundedRectangle(track.reduced(0.5F), t.radii.track - 0.5F, 1.0F);
-    const SkinLookAndFeel& s = skinOf(*this);
-    for (int i = 0; i < static_cast<int>(segments_.size()); ++i) {
-        const auto r = segmentBounds(i);
-        const bool on = i == selected_;
-        if (on) {
-            juce::Path shape;
-            shape.addRoundedRectangle(r, t.radii.segment);
-            if (isEnabled()) {
-                juce::DropShadow(t.segmentShadow.colour, t.segmentShadow.radius,
-                                 t.segmentShadow.offset)
-                    .drawForPath(g, shape);
-            }
-            g.setColour(t.raised.withMultipliedAlpha(alpha));
-            g.fillPath(shape);
-            g.setColour(t.border.withMultipliedAlpha(alpha));
-            g.drawRoundedRectangle(r.reduced(0.5F), t.radii.segment - 0.5F, 1.0F);
+    {
+        juce::Graphics::ScopedSaveState keep(g);
+        juce::Path clip; // the picked segment takes the track's rounded corners
+        clip.addRoundedRectangle(track, t.radii.track);
+        g.reduceClipRegion(clip);
+        g.setColour(t.sunken.withMultipliedAlpha(alpha));
+        g.fillRect(track);
+        if (!segments_.empty()) {
+            fillGlass(g, segmentBounds(selected_), t.radii.segment, t.accent, t.accentGlass, alpha);
         }
-        const bool lit = on || (i == hover_ && isEnabled());
-        g.setColour((lit ? t.text : t.text2).withMultipliedAlpha(alpha));
-        g.setFont(s.uiFont(t.type.segment, on ? 600 : 500));
-        g.drawText(segments_[static_cast<std::size_t>(i)]->getName(), r,
+    }
+    const bool glass = isGlass(t.surface, t.surfaceGlass);
+    strokeRim(g, track, t.radii.track,
+              (glass ? t.surfaceGlass.rimTop : t.divider).withMultipliedAlpha(alpha),
+              (glass ? t.surfaceGlass.rimBottom : t.divider).withMultipliedAlpha(alpha));
+    g.setFont(s.uiFont(t.type.segment - (s.compact() ? 0.5F : 0.0F), 600));
+    for (int i = 0; i < static_cast<int>(segments_.size()); ++i) {
+        const bool lit = i == hover_ && isEnabled();
+        const juce::Colour words = i == selected_ ? t.onAccent : lit ? t.text : t.text2;
+        g.setColour(words.withMultipliedAlpha(alpha));
+        g.drawText(segments_[static_cast<std::size_t>(i)]->getName(), segmentBounds(i),
                    juce::Justification::centred, true);
     }
 }

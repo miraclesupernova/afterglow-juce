@@ -52,6 +52,7 @@ class ActivationWindow final : public juce::DocumentWindow {
     ActivationComponent* screens_; // owned by the window, as its content
     bool placed_ = false;
     detail::FloatWithHost float_{*this};
+    detail::WindowOpening opening_{*screens_};
 };
 
 } // namespace afterglow::juce_adapter

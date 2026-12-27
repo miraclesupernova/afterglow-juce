@@ -47,7 +47,7 @@ const Row kTable[] = {
     {E::Activated,        T, T, {Fl, Fl, Fl, Fl, Fl, Fl, Fl, Fl, Fl}},
     {E::Activated,        F, F, {Li, Un, Tr, Li, Gr, Ex, Rv, Fl, Lo}},
     {E::Activated,        T, F, {Fl, Un, Tr, Li, Gr, Ex, Rv, Fl, Lo}},
-    {E::Validated,        F, T, {Li, Li, Tr, Li, Li, Li, Li, Fl, Lo}},
+    {E::Validated,        F, T, {Li, Li, Li, Li, Li, Li, Li, Li, Li}},
     {E::Validated,        F, F, {Li, Un, Tr, Li, Gr, Ex, Rv, Fl, Lo}},
     {E::ValidationFailed, F, F, {Ld, Un, Tr, Li, Gr, Ex, Rv, Fl, Lo}},
     {E::RefreshDue,       F, F, {Ld, Un, Tr, Gr, Gr, Ex, Rv, Fl, Lo}},

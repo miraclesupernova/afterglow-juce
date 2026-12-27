@@ -44,6 +44,8 @@ void dashed(juce::Graphics& g, juce::Rectangle<float> r, float radius, float thi
 void ActivationComponent::paint(juce::Graphics& g) {
     const Theme& t = theme();
     g.fillAll(t.bg);
+    paintLight(g, getLocalBounds(), t,
+               model_.light == ScreenBadge::Tone::None ? nullptr : &toneOf(t, model_.light));
     if (branding_.paintBackground) {
         juce::Graphics::ScopedSaveState keep(g);
         branding_.paintBackground(g, getLocalBounds());
@@ -72,7 +74,9 @@ void ActivationComponent::paintHeader(juce::Graphics& g) {
 
 void ActivationComponent::paintCallout(juce::Graphics& g, juce::Rectangle<int> area,
                                        const ScreenBadge::Tone tone, Icon icon) {
-    paintToneBox(g, area, theme(), toneOf(theme(), tone), icon);
+    // The icon beside its words' first line, wherever the layout put them.
+    const auto& words = area == noticeBox_ ? notice_ : calloutText_;
+    paintToneBox(g, area, theme(), toneOf(theme(), tone), icon, words.getY() - area.getY());
 }
 
 void ActivationComponent::paintBody(juce::Graphics& g) {
@@ -81,28 +85,28 @@ void ActivationComponent::paintBody(juce::Graphics& g) {
         paintCallout(g, noticeBox_, ScreenBadge::Tone::Info, Icon::Alert);
     }
     if (!card_.isEmpty()) {
-        paintBox(g, card_, t.surface, t.divider, t.radii.card);
+        paintPanel(g, card_.toFloat(), t.radii.card, t);
     }
     if (!callout_.isEmpty()) {
         paintCallout(g, callout_, model_.callout.tone, model_.callout.icon);
     }
     if (!codeBox_.isEmpty()) {
-        paintBox(g, codeBox_, t.sunken, t.divider, t.radii.card);
+        paintPanel(g, codeBox_.toFloat(), t.radii.card, t);
         const auto cap = codeCaption_.getBounds().toFloat();
-        drawSpinner(g, juce::Rectangle<float>(cap.getX() - 18.0F, cap.getCentreY() - 6.0F, 12, 12),
+        drawSpinner(g, juce::Rectangle<float>(cap.getX() - 21.0F, cap.getCentreY() - 7.0F, 14, 14),
                     t.text2, spinnerAngle());
     }
     if (!orLine_.isEmpty()) { // a hairline each side of "or"
         const auto words = or_.getBounds();
         const int y = orLine_.getCentreY();
         g.setColour(t.divider);
-        g.fillRect(orLine_.getX(), y, words.getX() - 10 - orLine_.getX(), 1);
-        g.fillRect(words.getRight() + 10, y, orLine_.getRight() - words.getRight() - 10, 1);
+        g.fillRect(orLine_.getX(), y, words.getX() - 14 - orLine_.getX(), 1);
+        g.fillRect(words.getRight() + 14, y, orLine_.getRight() - words.getRight() - 14, 1);
     }
     if (!dropZone_.isEmpty()) {
-        dashed(g, dropZone_.toFloat().reduced(0.5F), t.radii.card, 1.0F, t.border);
+        dashed(g, dropZone_.toFloat().reduced(0.5F), t.radii.card, 1.5F, t.border);
         const auto words = dropHint_.getBounds().toFloat();
-        drawIcon(g, Icon::FileUp, {words.getX() - 24.0F, words.getCentreY() - 8.0F, 16, 16},
+        drawIcon(g, Icon::FileUp, {words.getX() - 26.0F, words.getCentreY() - 8.5F, 17, 17},
                  t.text2);
     }
     int number = 1;
@@ -110,33 +114,39 @@ void ActivationComponent::paintBody(juce::Graphics& g) {
         if (step.isEmpty()) {
             continue;
         }
-        const auto circle = step.withSize(20, 20).toFloat();
-        g.setColour(t.sunken);
-        g.fillEllipse(circle);
-        g.setColour(t.divider);
+        const auto circle = step.toFloat();
+        g.setColour(t.border);
         g.drawEllipse(circle.reduced(0.5F), 1.0F);
-        g.setColour(t.text2);
-        g.setFont(skin_->uiFont(11.0F, 600));
+        g.setColour(t.text);
+        g.setFont(skin_->uiFont(13.0F, 600));
         g.drawText(juce::String(number++), circle, juce::Justification::centred, false);
     }
     if (includes_.isVisible()) { // a tick before each line the trial includes
         const auto r = includes_.getBounds();
         for (const int top : tickTops_) {
             const auto tick = juce::Rectangle<float>(
-                static_cast<float>(r.getX() - 22), static_cast<float>(r.getY() + top + 3), 14, 14);
-            drawIcon(g, Icon::Check, tick, t.ok.fg, 2.25F);
+                static_cast<float>(r.getX() - 24),
+                static_cast<float>(r.getY() + top + (kTickPitch - 15) / 2), 15, 15);
+            drawIcon(g, Icon::Check, tick, t.ok.fg, 2.4F);
         }
     }
     if (!messageIcon_.isEmpty()) { // an error's icon before its words
-        drawIcon(g, Icon::Alert, messageIcon_.toFloat(), t.bad.fg);
+        drawIcon(g, Icon::Alert, messageIcon_.toFloat(), t.bad.fg, 1.9F);
     }
 }
 
 void ActivationComponent::paintOverlay(juce::Graphics& g) {
     const Theme& t = theme();
     const auto area = body_.expanded(8).toFloat();
-    g.setColour(t.accentBg);
-    g.fillRoundedRectangle(area, t.radii.dropOverlay);
+    {
+        juce::Graphics::ScopedSaveState keep(g);
+        juce::Path shape;
+        shape.addRoundedRectangle(area, t.radii.dropOverlay);
+        g.reduceClipRegion(shape);
+        g.setColour(t.accentBg);
+        g.fillPath(shape);
+        paintLight(g, getLocalBounds(), t, nullptr);
+    }
     dashed(g, area.reduced(1.0F), t.radii.dropOverlay, 2.0F, t.accentText);
     const auto title = overlayTitle_.getBounds().toFloat();
     drawIcon(g, Icon::FileUp, {title.getCentreX() - 14.0F, title.getY() - 36.0F, 28, 28},
@@ -152,7 +162,7 @@ void ActivationComponent::paintOverChildren(juce::Graphics& g) {
     }
     // The ring outside the control, a gap of the background between: never on a click.
     const auto r = getLocalArea(focused, focused->getLocalBounds()).toFloat();
-    skin_->drawFocusRing(g, r, skin_->focusRadius(*focused), theme().bg);
+    skin_->drawFocusRing(g, r, skin_->focusRadius(*focused), juce::Colours::transparentBlack);
 }
 
 } // namespace afterglow::juce_adapter

@@ -11,14 +11,20 @@ namespace detail {
 /// A window's spacing at its size: the compact frame at 440 by 380, the roomy one from 520
 /// by 500, in between in proportion. The headline's y follows the size, never the state.
 struct ScreenFrame {
-    int pad = 24, headerGap = 20, footer = 52, footerGap = 16, section = 20, row = 12;
-    int tabsGap = 20;    ///< Between the tabs' groups: the section gap, less when compact.
-    int calloutGap = 20; ///< Under a problem's callout, under the sign-in code.
-    bool wide = true;    ///< The body is wide enough for a field and its button on one row.
+    int pad = 24, headerGap = 18, footer = 52, footerGap = 14, section = 16, row = 9;
+    int top = 24;   ///< Above the logo.
+    int logo = 46;  ///< The logo tile's side.
+    int tabs = 36;  ///< The segmented control's height.
+    int cardX = 16; ///< A panel's padding: at its sides, above and below its words.
+    int cardTop = 14, cardBottom = 16;
+    bool tight = false;   ///< tightened(): the body is too tall for the window otherwise.
+    bool compact = false; ///< Nearer the smallest size than the default: smaller text, no "or".
     juce::Rectangle<int> body;
 };
 
 ScreenFrame screenFrame(const Theme& theme, int width, int height, int maxColumn);
+/// f with its body's parts closer together, for a body too tall for it.
+ScreenFrame tightened(ScreenFrame f);
 
 /// The product's name and version: the branding's, else the plugin build's own, else empty.
 juce::String productNameOf(const Branding& branding);
@@ -27,8 +33,8 @@ juce::String productVersionOf(const Branding& branding);
 juce::String eyebrowWords(const Branding& branding, const ScreenText& text);
 
 /// The eyebrow and the headline, beside a logo tile at the frame's top left. Returns the tile.
-juce::Rectangle<int> placeHeader(const ScreenFrame& f, const Theme& theme, int width,
-                                 ScreenLabel& eyebrow, ScreenLabel& headline);
+juce::Rectangle<int> placeHeader(const ScreenFrame& f, int width, ScreenLabel& eyebrow,
+                                 ScreenLabel& headline);
 
 /// The logo tile: the first logo there is (Logo.h), else the name's first letter. It is worked
 /// out once for a tile and its pixels, until the branding changes: painting draws it again
@@ -77,13 +83,13 @@ class PoweredByLine {
     ScreenLabel before_{TextRole::Caption, true}, after_{TextRole::Caption, true};
 };
 
-/// A rounded box with a 1-pixel outline.
-void paintBox(juce::Graphics& g, juce::Rectangle<int> r, juce::Colour fill, juce::Colour edge,
-              float radius);
-/// A box in a status tone with an icon at its top left, for words beside it.
+/// Where a notice's words go beside its icon, from the notice's left edge and to its right one,
+/// and its icon's side.
+inline constexpr int kNoticeWordsX = 46, kNoticePadX = 15, kNoticeIcon = 19;
+/// A notice in a status tone with an icon at its top left, pad down, for words beside it.
 void paintToneBox(juce::Graphics& g, juce::Rectangle<int> area, const Theme& theme,
-                  const Theme::Tone& tone, Icon icon);
-/// The soft shadow under a window's buttons.
+                  const Theme::Tone& tone, Icon icon, int pad = 13);
+/// A shadow under a window's buttons, where the theme gives them one: the design has none.
 void paintButtonShadows(juce::Graphics& g, const juce::Component& window, const Theme& theme);
 
 } // namespace detail

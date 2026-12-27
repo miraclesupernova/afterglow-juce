@@ -151,7 +151,16 @@ void UpdateDownload::start(DownloadLink link) {
         changed_();
     }
     if (folder != juce::File()) {
-        thread_ = std::thread([this, l = std::move(link), folder] { run(l, folder); });
+        try {
+            thread_ = std::thread([this, l = std::move(link), folder] { run(l, folder); });
+        } catch (const std::system_error&) { // no thread to be had now: Download tries again
+            set([](DownloadView& v) {
+                if (v.active()) { // not cancelled meanwhile
+                    v.phase = DownloadView::Phase::Failed;
+                    v.failure = kInterrupted;
+                }
+            });
+        }
     }
 }
 

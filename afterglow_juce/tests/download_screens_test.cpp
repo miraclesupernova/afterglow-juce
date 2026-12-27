@@ -323,6 +323,14 @@ TEST_CASE("download screens: a download under way stays on screen, cancellable, 
     REQUIRE(waitFor(
         [&] { return shop.controller->view().snapshot.state == LicenseState::Unlicensed; }));
     REQUIRE(waitFor([&] { return visibleButtonTexts(*shop.screens).count("Cancel") == 1; }));
+    // Under the tabs' body, not where it was on the licence's screen.
+    for (const auto& size : {std::pair{440, 380}, std::pair{520, 500}, std::pair{960, 800}}) {
+        shop.screens->setSize(size.first, size.second);
+        for (const auto& w : misfits(*shop.screens)) {
+            FAIL_CHECK(size.first << ": " << w);
+        }
+        CHECK(visibleButtonTexts(*shop.screens).count("Cancel") == 1);
+    }
     button(*shop.screens, "Cancel").onClick();
     REQUIRE(waitFor([&] { return shop.phase() == Phase::Idle; }));
     REQUIRE(waitFor([&] { return shop.files().isEmpty(); }));

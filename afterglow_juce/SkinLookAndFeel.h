@@ -13,21 +13,21 @@ namespace afterglow::juce_adapter {
 
 /// What a piece of text is in the window, so the skin, not each screen, picks its type.
 enum class TextRole {
-    Headline, ///< The state, 20/28 semibold.
-    Code,     ///< The sign-in code, 32/40 monospaced semibold.
-    Body,     ///< Paragraphs, list lines, field text: 13/20.
-    Caption,  ///< Captions, hints, errors: 12/16.
-    Section,  ///< A group's title, 13/20 semibold.
-    Title,    ///< The confirm sheet's and the drop overlay's title, 15/22 semibold.
-    Eyebrow,  ///< The product and version over the headline, 12/16 medium.
-    Mono,     ///< Serials, licence IDs and error codes, 13 monospaced.
-    Strong,   ///< A name in a sentence, 13/20 semibold.
+    Headline, ///< The state, 20/26 semibold.
+    Code,     ///< The sign-in code, 33/43 monospaced semibold.
+    Body,     ///< Paragraphs, list lines, field text: 14/20.
+    Caption,  ///< Captions, hints, errors: 13/19.
+    Section,  ///< A group's title, 14/20 semibold.
+    Title,    ///< The confirm sheet's and the drop overlay's title, 17/24 semibold.
+    Eyebrow,  ///< The product and version over the headline, 13/19.
+    Mono,     ///< Serials, licence IDs and error codes, 14 monospaced.
+    Strong,   ///< A name in a sentence, 14/20 semibold.
 };
 
 /// How a button looks. The window gives each of its buttons one, and one primary at most.
 enum class ButtonRole {
     Primary,      ///< The state's main action: filled with the accent.
-    Secondary,    ///< Other actions: a raised fill and an outline.
+    Secondary,    ///< Other actions: a glass fill and an outline.
     Danger,       ///< Secondary, its words in the bad tone (Remove from this computer).
     DangerFilled, ///< Filled with the danger colour: Remove, in the confirm sheet.
     Link,         ///< Words in the link colour, underlined, at least 32 pixels tall to hit.
@@ -40,7 +40,7 @@ ButtonRole buttonRole(const juce::Button& button);
 /// Gives a button an icon before its words.
 void setButtonIcon(juce::Button& button, Icon icon);
 Icon buttonIcon(const juce::Button& button);
-/// Makes a button small: 32 pixels tall, 12-pixel words, a 14-pixel icon.
+/// Makes a button small: 32 pixels tall, with less room at its sides.
 void setButtonSmall(juce::Button& button, bool small);
 bool buttonSmall(const juce::Button& button);
 /// Shows the spinner in place of a button's icon while its action runs.
@@ -82,8 +82,19 @@ class SkinLookAndFeel : public juce::LookAndFeel_V4 {
     [[nodiscard]] juce::Font monoFont(float size, int weight = 400) const;
     /// The font of a button's words, by its role and size.
     [[nodiscard]] juce::Font buttonFont(const juce::Button& button) const;
-    /// The line height a role is laid out at.
+    /// The line height a role is laid out at, at the window's default size.
     [[nodiscard]] static int lineHeight(TextRole role);
+    /// The line height a role is laid out at now: a little less when compact.
+    [[nodiscard]] int linePitch(TextRole role) const;
+
+    /// The window is near its smallest: the text is drawn half a pixel smaller, on tighter
+    /// lines. True if that changed.
+    bool setCompact(bool compact) noexcept {
+        const bool changed = compact != compact_;
+        compact_ = compact;
+        return changed;
+    }
+    bool compact() const noexcept { return compact_; }
 
     /// The words are Japanese (ScreenText::japanese()): text is drawn in the system's Japanese
     /// typeface, unless the plugin's own (Branding::fonts) has kana. On JUCE 7, always.
@@ -93,7 +104,7 @@ class SkinLookAndFeel : public juce::LookAndFeel_V4 {
     void setFocusVisible(bool visible) { focusVisible_ = visible; }
     bool focusVisible() const noexcept { return focusVisible_; }
     /// Draws the keyboard focus ring outside bounds, which have corner radius: a 2-pixel gap
-    /// in gap (the colour under it), then a 2-pixel ring in the focus colour.
+    /// in gap (transparent: what is under it shows), then a 2-pixel ring in the focus colour.
     virtual void drawFocusRing(juce::Graphics& g, juce::Rectangle<float> bounds, float radius,
                                juce::Colour gap) const;
     /// The corner radius of a control's focus ring: its own.
@@ -123,6 +134,7 @@ class SkinLookAndFeel : public juce::LookAndFeel_V4 {
     juce::Font withJapanese(const juce::Font& font, float size, int weight) const;
     bool focusVisible_ = false;
     bool japanese_ = false;
+    bool compact_ = false;
 };
 
 } // namespace afterglow::juce_adapter

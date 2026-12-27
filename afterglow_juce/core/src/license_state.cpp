@@ -33,26 +33,11 @@ Transition onActivated(const Snapshot& current, const Event& event) noexcept {
     return moveTo(current, event.floating ? S::FloatingLeased : S::Licensed);
 }
 
-/// Unlicensed only on a fresh answer: the server confirms a seat another plugin format took
-/// on this device (the shared licence file brought the licence over).
+/// The licence in hand is neither a trial nor floating, or its answer would be TrialStarted or
+/// LeaseAcquired. So a fresh one leaves every state: another plugin format may have brought it
+/// here through the shared licence file, over a trial or a floating licence too.
 Transition onValidated(const Snapshot& current, const Event& event) noexcept {
-    if (!tokenMayMove(current, event)) {
-        return stay(current);
-    }
-    switch (current.state) {
-    case S::Loading:
-    case S::Unlicensed:
-    case S::Licensed:
-    case S::GracePeriod:
-    case S::Expired:
-    case S::Revoked:
-        return moveTo(current, S::Licensed);
-    case S::Trial:
-    case S::FloatingLeased:
-    case S::FloatingLeaseLost:
-        return stay(current);
-    }
-    return stay(current);
+    return tokenMayMove(current, event) ? moveTo(current, S::Licensed) : stay(current);
 }
 
 /// A fresh lease also leaves Revoked: a suspended licence that was reinstated can lease again

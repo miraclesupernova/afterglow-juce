@@ -90,7 +90,7 @@ void ActivationComponent::showTabs(const View& v, bool on) {
     case Tab::Trial:
         section_.setWords(t(Msg::CaptionTrial));
         includes_.setWords(branding_.trialIncludes.joinIntoString("\n"));
-        includes_.setLinePitch(22); // 20 of text and 2 apart, as the ticks are drawn
+        includes_.setLinePitch(kTickPitch);
         want(includes_, !branding_.trialIncludes.isEmpty());
         want(email_);
         // Unticked until the customer ticks it; it counts only with an address to send to.

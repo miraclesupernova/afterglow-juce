@@ -110,7 +110,7 @@ TEST_CASE("layout: the headline sits level with the logo", "[theme][screens]") {
     named.productVersion = "2.1.0";
     for (const auto& [branding, eyebrow] : {std::pair{Branding{}, false}, std::pair{named, true}}) {
         ScreenPreviewOptions o;
-        const int logo = afterglow::juce_adapter::themeFor(branding).controls.logo;
+        const int full = afterglow::juce_adapter::themeFor(branding).controls.logo;
         const bool withProduct = eyebrow; // a structured binding, which C++17 lambdas can't take
         forEachScreenState(branding, o, [&](const juce::String& state, ActivationComponent& s) {
             const ScreenLabel* headline = nullptr;
@@ -129,6 +129,7 @@ TEST_CASE("layout: the headline sits level with the logo", "[theme][screens]") {
             REQUIRE(product != nullptr);
             CHECK(product->isVisible() == withProduct);
             const int logoTop = product->getY();
+            const int logo = s.getWidth() < 500 ? full - 4 : full; // smaller at the smallest
             if (withProduct) {
                 CHECK(headline->getY() == product->getBottom());
                 CHECK(headline->getBottom() == logoTop + logo);

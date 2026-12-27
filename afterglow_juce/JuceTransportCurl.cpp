@@ -6,8 +6,28 @@
 // Included by JuceTransport.cpp.
 
 #include <curl/curl.h>
+#include <dlfcn.h>
 
 namespace afterglow::juce_adapter {
+
+namespace {
+
+/// Whether libcurl stays in memory whatever this plugin does, asked for once. A cancelled
+/// request leaves its name lookup to end by itself, on a thread that runs libcurl's code: the
+/// host may unload the plugin, and with it libcurl, before then. Not when libcurl is part of
+/// this binary, which would have to stay itself.
+bool curlStays() {
+    static const bool stays = [] {
+        Dl_info curl{}, own{};
+        static const char here = 0;
+        return dladdr(reinterpret_cast<const void*>(&curl_easy_init), &curl) != 0 &&
+               dladdr(&here, &own) != 0 && curl.dli_fbase != own.dli_fbase &&
+               dlopen(curl.dli_fname, RTLD_LAZY | RTLD_NOLOAD | RTLD_NODELETE) != nullptr;
+    }();
+    return stays;
+}
+
+} // namespace
 
 class JuceTransport::Connection {
   public:
@@ -79,6 +99,14 @@ JuceTransport::Connection::prepare(const juce::String& url, int timeoutMs, Runni
     curl_easy_setopt(c, CURLOPT_NOPROGRESS, 0L);
     curl_easy_setopt(c, CURLOPT_XFERINFOFUNCTION, &Connection::progress);
     curl_easy_setopt(c, CURLOPT_XFERINFODATA, &running);
+#if LIBCURL_VERSION_NUM >= 0x075700
+    // Else a request cancelled while its name is looked up waits for the lookup: 10 seconds and
+    // more where no name server answers, with the host closing. An older libcurl at run time
+    // refuses the option, and waits.
+    if (curlStays()) {
+        curl_easy_setopt(c, CURLOPT_QUICK_EXIT, 1L);
+    }
+#endif
     return curl;
 }
 

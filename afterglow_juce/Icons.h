@@ -41,7 +41,7 @@ namespace detail {
 /// The spinner in a square box: a ring at a quarter of colour's opacity and a quarter arc in
 /// colour, turned by angle (radians). One turn takes kSpinnerTurnMs.
 void drawSpinner(juce::Graphics& g, juce::Rectangle<float> box, juce::Colour colour, float angle);
-inline constexpr int kSpinnerTurnMs = 900;
+inline constexpr int kSpinnerTurnMs = 1100;
 
 /// Whether the computer asks apps to keep motion down (macOS's Reduce motion, Windows' "Show
 /// animations" turned off): the spinner stands still then. False where it can't be read.

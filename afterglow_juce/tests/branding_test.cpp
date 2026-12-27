@@ -96,11 +96,11 @@ TEST_CASE("branding: without an accent, the neutral theme", "[branding]") {
     Branding b;
     b.appearance = Branding::Appearance::Dark;
     CHECK(brandedPalette(b).bg == 0xFF161618U); // tokens.json neutral dark bg
-    CHECK(brandedPalette(b).primary == 0xFFEDEDEFU);
-    CHECK(brandedPalette(b).onPrimary == 0xFF111113U);
+    CHECK(brandedPalette(b).primary == 0xFFEFEEF1U);
+    CHECK(brandedPalette(b).onPrimary == 0xFF100C14U);
     b.appearance = Branding::Appearance::Light;
     const auto light = brandedPalette(b);
-    CHECK(light.primary == 0xFF18181BU);
+    CHECK(light.primary == 0xFF1E1C23U);
     CHECK(light.bg == themeFor(b).bg.getARGB());
     b.accent = juce::Colour(0xFF3B82F6);
     CHECK(brandedPalette(b).primary == themeFor(b).accent.getARGB());
@@ -126,7 +126,7 @@ TEST_CASE("branding: the screens in the plugin's colours, theme and logo", "[bra
           expected.accent);
     CHECK(s.screens.getLookAndFeel().findColour(juce::ResizableWindow::backgroundColourId) ==
           expected.bg);
-    // The logo: a red 2:1 shape centred in the 44-pixel tile left of the headline (its rounded
+    // The logo: a red 2:1 shape centred in the 46-pixel tile left of the headline (its rounded
     // corners clip a pixel or two), the headline beside it, the tile's left edge on the
     // column's edge (the serial field's).
     const auto image = s.screens.createComponentSnapshot(s.screens.getLocalBounds(), true, 1.0F);
@@ -146,9 +146,9 @@ TEST_CASE("branding: the screens in the plugin's colours, theme and logo", "[bra
             firstRed = firstRed < 0 ? x : firstRed;
         }
     }
-    CHECK(reds >= 40); // 44 wide, 22 high
-    CHECK(reds <= 44);
-    CHECK(head->getX() >= firstRed + 44 + 12); // the tile's 44 pixels and a gap
+    CHECK(reds >= 42); // 46 wide, 23 high
+    CHECK(reds <= 46);
+    CHECK(head->getX() >= firstRed + 46 + 12); // the tile's 46 pixels and a gap
     for (auto* child : s.screens.getChildren()) {
         if (auto* e = dynamic_cast<juce::TextEditor*>(child);
             e && e->getTextToShowWhenEmpty().startsWith("Serial")) {
@@ -362,7 +362,7 @@ TEST_CASE("branding: Powered by Afterglow, linked, on unless switched off", "[br
     CHECK(b.before->getRight() == b.link->getX());
     CHECK(b.before->getX() > copy->getRight());
     CHECK(b.before->getWidth() > 0);
-    // The words in the secondary text; the name in Afterglow's amber, made to read at 4.5:1,
+    // The words in the secondary text; the name in the links' colour, made to read at 4.5:1,
     // brightening toward the text when lit.
     const auto theme = afterglow::juce_adapter::themeFor(Branding{});
     CHECK(b.before->findColour(juce::Label::textColourId) == theme.text2);

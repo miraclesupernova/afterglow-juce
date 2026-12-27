@@ -34,6 +34,9 @@ enum class ScreenBody {
 struct ScreenModel {
     ScreenBody body = ScreenBody::Tabs;
     ScreenBadge badge;
+    /// The tone of the light on the window: the licence's state. A check in progress changes
+    /// the badge, not the light, so the window doesn't flash.
+    ScreenBadge::Tone light = ScreenBadge::Tone::None;
     ScreenCallout callout; ///< For ScreenBody::Problem.
     /// A problem in which the plugin can't play (all but the grace period): "Use a different
     /// serial" goes to the tabs, where a serial, signing in and the licence files are.

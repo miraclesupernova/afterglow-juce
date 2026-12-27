@@ -33,7 +33,14 @@ class LicenseGate {
             }
             return;
         }
-        gain_.applyGain(buffer, buffer.getNumSamples());
+        // Not SmoothedValue::applyGain(), which takes only the float it ramps in: a host may
+        // process in double.
+        for (int i = 0; i < buffer.getNumSamples(); ++i) {
+            const auto gain = static_cast<Sample>(gain_.getNextValue());
+            for (int ch = 0; ch < buffer.getNumChannels(); ++ch) {
+                buffer.getWritePointer(ch)[i] *= gain;
+            }
+        }
     }
 
   private:

@@ -45,6 +45,9 @@ ScreenLabel::ScreenLabel(TextRole role, bool oneLine) : role_(role), oneLine_(on
 }
 
 void ScreenLabel::setRole(TextRole role) {
+    for (auto& s : spans_) { // the words in the label's own role go with it
+        s.role = s.role == role_ ? role : s.role;
+    }
     role_ = role;
     repaint();
 }
@@ -79,7 +82,7 @@ juce::AttributedString ScreenLabel::layoutText(float width) const {
     a.setJustification(centred_ ? juce::Justification::centredTop : juce::Justification::topLeft);
     const juce::Colour colour = findColour(juce::Label::textColourId);
     const juce::Font base = roleFont(*this, role_);
-    const int pitch = pitch_ > 0 ? pitch_ : SkinLookAndFeel::lineHeight(role_);
+    const int pitch = pitch_ > 0 ? pitch_ : skinOf(*this).linePitch(role_);
     a.setLineSpacing(std::max(0.0F, static_cast<float>(pitch) - base.getHeight()));
     // Named, not a temporary in the conditional: that copied spans_ and GCC warned of a
     // dangling reference.
@@ -100,7 +103,7 @@ juce::AttributedString ScreenLabel::layoutText(float width) const {
 }
 
 int ScreenLabel::heightFor(int width) const {
-    const int pitch = pitch_ > 0 ? pitch_ : SkinLookAndFeel::lineHeight(role_);
+    const int pitch = pitch_ > 0 ? pitch_ : skinOf(*this).linePitch(role_);
     if (getText().isEmpty()) {
         return 0;
     }
@@ -113,7 +116,7 @@ int ScreenLabel::heightFor(int width) const {
 }
 
 std::vector<int> ScreenLabel::paragraphTops(int width) const {
-    const int pitch = pitch_ > 0 ? pitch_ : SkinLookAndFeel::lineHeight(role_);
+    const int pitch = pitch_ > 0 ? pitch_ : skinOf(*this).linePitch(role_);
     const juce::String words = getText();
     std::vector<int> tops;
     if (words.isEmpty()) {
@@ -181,7 +184,7 @@ void ScreenLabel::paint(juce::Graphics& g) {
         return;
     }
     const auto area = getLocalBounds().toFloat();
-    const int pitch = pitch_ > 0 ? pitch_ : SkinLookAndFeel::lineHeight(role_);
+    const int pitch = pitch_ > 0 ? pitch_ : skinOf(*this).linePitch(role_);
     if (oneLine_) { // the headline: one line, ellipsised, never wrapped
         const juce::Font f = roleFont(*this, role_);
         g.setFont(f);

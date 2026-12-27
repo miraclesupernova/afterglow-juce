@@ -187,6 +187,11 @@ void Licensing::answer(Op op, const Answer& a, std::int64_t sentAt, std::int64_t
             keepUnsaved();
             out.code = std::string(outcome::kNotSaved);
         }
+    } else if (!saved && !unsaved_ && valid && (op == Op::Lease || op == Op::Borrow)) {
+        // The file still says what came before, given back perhaps, or knows no borrow: the
+        // seat the server has just given is written by a later tick, not dropped for it.
+        saveOwed_ = true;
+        keepUnsaved();
     }
     apply(detail::eventFor(a.claims, newSeat, true, nowMs), out);
 }
@@ -308,6 +313,8 @@ Outcome Licensing::release(std::int64_t nowMs) {
             // or the next launch, would play on it. Say so, so the customer can fix the folder.
             out.kind = Outcome::Kind::Failed;
             out.code = std::string(outcome::kNotSaved);
+            saveOwed_ = !unsaved_; // and a later tick writes it
+            keepUnsaved();
         }
     }
     return out;
@@ -373,8 +380,8 @@ Outcome Licensing::tick(std::int64_t nowMs) {
     if (grant_ && client_ && ports_.clock.nowUnixSeconds() >= grant_->nextPollAt) { // local
         return pollGrant(nowMs); // activation by account: its own tick
     }
-    if (loadOwed_ && !loadAgain(nowMs, out)) {
-        return out;
+    if (loadOwed_) {
+        loadAgain(nowMs, out);
     }
     if (!client_ || (snapshot_.state == LicenseState::Loading && !floating_)) {
         return out; // load() first

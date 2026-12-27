@@ -141,11 +141,11 @@ TEST_CASE("the monogram is the name's first letter or digit, upper case", "[logo
 
 TEST_CASE("the monogram's tile is the accent's edge, else the neutral logo colours", "[logo]") {
     const Theme dark = deriveTheme(Branding::Appearance::Dark);
-    CHECK(dark.logoBg == juce::Colour(0xFF2C2C31));
-    CHECK(dark.logoFg == juce::Colour(0xFFEDEDEF));
+    CHECK(dark.logoBg == juce::Colour(0xFF323234));
+    CHECK(dark.logoFg == juce::Colour(0xFFEFEEF1));
     const Theme light = deriveTheme(Branding::Appearance::Light);
-    CHECK(light.logoBg == juce::Colour(0xFFE8E8EB));
-    CHECK(light.logoFg == juce::Colour(0xFF18181B));
+    CHECK(light.logoBg == juce::Colour(0xFFFFFFFF));
+    CHECK(light.logoFg == juce::Colour(0xFF1E1C23));
     const Theme gold =
         deriveTheme(Branding::Appearance::Dark, juce::Colour(0xFFC9A96E), juce::Colour(0xFF1C2127));
     CHECK(gold.logoBg == juce::Colour(0xFFC9A96E));
@@ -281,10 +281,17 @@ TEST_CASE("the window draws the monogram's tile, or the logo over it", "[logo]")
     gold.accent = juce::Colour(0xFFC9A96E);
     gold.background = juce::Colour(0xFF1C2127);
     gold.productName = "Kestrel";
-    CHECK(at(header(gold)) == juce::Colour(0xFFC9A96E));
+    const auto near = [](juce::Colour a, juce::Colour b) { // the tile's gradient, by its middle
+        return std::abs(a.getRed() - b.getRed()) + std::abs(a.getGreen() - b.getGreen()) +
+                   std::abs(a.getBlue() - b.getBlue()) <
+               60;
+    };
+    CHECK(near(at(header(gold)), juce::Colour(0xFFC9A96E)));
     Branding neutral;
     neutral.productName = "Kestrel";
-    CHECK(at(header(neutral)) == juce::Colour(0xFF2C2C31));
+    const auto plain = at(header(neutral)); // glass, with the warm light through it
+    CHECK(plain.getRed() > plain.getBlue());
+    CHECK(plain.getRed() < 0x90);
     gold.logo = drawable(juce::Colours::red);
     CHECK(at(header(gold)) == juce::Colours::red);
 }

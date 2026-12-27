@@ -27,7 +27,9 @@ target_sources(afterglow_juce_tests PRIVATE
     update_download_test.cpp
     preview_test.cpp
     theme_test.cpp
+    window_drawn_test.cpp
     layout_test.cpp
+    layout_updates_test.cpp
     logo_test.cpp
     window_routes_test.cpp
     window_sheet_test.cpp

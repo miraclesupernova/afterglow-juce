@@ -12,11 +12,12 @@ using afterglow::juce_adapter::Branding;
 using afterglow::juce_adapter::forEachScreenState;
 using afterglow::juce_adapter::LicenseController;
 using afterglow::juce_adapter::ScreenPreviewOptions;
+using afterglow::juce_adapter::detail::kTickPitch;
 using afterglow::juce_adapter::detail::ScreenLabel;
 using namespace afterglow::test;
 
 // A line of what the trial includes that wraps takes the rows it needs, and the ticks stay
-// beside the first row of each line, not every 22 pixels.
+// beside the first row of each line, not every 25 pixels.
 TEST_CASE("screens: a trial line that wraps keeps its rows and its tick", "[screens]") {
     Branding b;
     b.trialIncludes = {"Every preset",
@@ -39,17 +40,18 @@ TEST_CASE("screens: a trial line that wraps keeps its rows and its tick", "[scre
             }
         }
         REQUIRE(lines != nullptr);
-        const int rows = lines->heightFor(lines->getWidth()) / 22;
+        const int rows = lines->heightFor(lines->getWidth()) / kTickPitch;
         REQUIRE(rows > 3); // the long line wraps at this width
-        CHECK(lines->getHeight() >= rows * 22 - 2);
+        CHECK(lines->getHeight() >= (rows * kTickPitch) - 5);
         CHECK(misfits(s).empty());
         // The ticks, by their green: one beside row 0, row 1 and the last row, none beside
         // the long line's second row.
         const auto image = s.createComponentSnapshot(s.getLocalBounds(), true, 1.0F);
         const auto tickAt = [&](int row) {
             const auto r = lines->getBounds();
-            for (int y = r.getY() + row * 22 + 3; y < r.getY() + row * 22 + 17; ++y) {
-                for (int x = r.getX() - 22; x < r.getX() - 8; ++x) {
+            for (int y = r.getY() + row * kTickPitch + 3; y < r.getY() + row * kTickPitch + 20;
+                 ++y) {
+                for (int x = r.getX() - 24; x < r.getX() - 8; ++x) {
                     const auto p = image.getPixelAt(x, y);
                     if (p.getGreen() > 150 && p.getRed() < 140) {
                         return true;

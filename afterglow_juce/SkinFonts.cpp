@@ -186,6 +186,7 @@ juce::Font SkinLookAndFeel::monoFont(float size, int weight) const {
 juce::Font SkinLookAndFeel::font(TextRole role) const {
     const Theme::Type& t = theme_.type;
     const Branding::Fonts& f = fonts_;
+    const float less = compact_ ? 0.5F : 0.0F; // near the window's smallest
     // The headline's typeface, else body's.
     const auto heading = [this, &f](float size) {
         if (f.headline.typeface != nullptr) {
@@ -200,21 +201,20 @@ juce::Font SkinLookAndFeel::font(TextRole role) const {
     case TextRole::Headline:
         return heading(t.headline).withExtraKerningFactor(-0.01F);
     case TextRole::Code:
-        return monoFont(t.code, 600).withExtraKerningFactor(0.08F);
+        return monoFont(compact_ ? t.code - 5.0F : t.code, 600).withExtraKerningFactor(0.03F);
     case TextRole::Body:
-        return uiFont(t.body, 400);
+        return uiFont(t.body - less, 400);
     case TextRole::Caption:
-        return uiFont(t.caption, 400);
+    case TextRole::Eyebrow:
+        return uiFont(t.caption - less, 400);
     case TextRole::Section:
-        return heading(t.section);
+        return heading(t.section - less);
     case TextRole::Title:
         return heading(t.title);
-    case TextRole::Eyebrow:
-        return uiFont(t.caption, 500);
     case TextRole::Mono:
-        return monoFont(t.mono).withExtraKerningFactor(0.02F);
+        return monoFont(t.mono - less);
     case TextRole::Strong:
-        return uiFont(t.body, 600);
+        return uiFont(t.body - less, 600);
     }
     return uiFont(t.body, 400);
 }
@@ -222,14 +222,14 @@ juce::Font SkinLookAndFeel::font(TextRole role) const {
 int SkinLookAndFeel::lineHeight(TextRole role) {
     switch (role) {
     case TextRole::Headline:
-        return 28;
+        return 26;
     case TextRole::Code:
-        return 40;
+        return 43;
     case TextRole::Title:
-        return 22;
+        return 24;
     case TextRole::Caption:
     case TextRole::Eyebrow:
-        return 16;
+        return 19;
     case TextRole::Body:
     case TextRole::Section:
     case TextRole::Mono:
@@ -239,11 +239,33 @@ int SkinLookAndFeel::lineHeight(TextRole role) {
     return 20;
 }
 
+int SkinLookAndFeel::linePitch(TextRole role) const {
+    const int roomy = lineHeight(role);
+    if (!compact_) {
+        return roomy;
+    }
+    switch (role) {
+    case TextRole::Code:
+        return 32;
+    case TextRole::Caption:
+    case TextRole::Eyebrow:
+        return 18;
+    case TextRole::Headline:
+    case TextRole::Title:
+    case TextRole::Body:
+    case TextRole::Section:
+    case TextRole::Mono:
+    case TextRole::Strong:
+        return roomy;
+    }
+    return roomy;
+}
+
 juce::Font SkinLookAndFeel::buttonFont(const juce::Button& button) const {
     const bool small = buttonSmall(button);
-    const float size = small ? theme_.type.smallButton : theme_.type.button;
-    const ButtonRole role = buttonRole(button);
-    const int weight = role == ButtonRole::Primary || role == ButtonRole::DangerFilled ? 600 : 500;
+    const float size =
+        small ? theme_.type.smallButton : theme_.type.button - (compact_ ? 0.5F : 0.0F);
+    constexpr int weight = 600;
     const Branding::FontFace& b = fonts_.buttons;
     if (b.typeface != nullptr) {
         return withJapanese(typefaceFont(b.typeface, size), size, weight);

@@ -146,8 +146,9 @@ ScreenBadge badgeFor(const View& v, std::int64_t now) {
         return {Tone::Ok, Icon::Check, false};
     case LicenseState::Trial:
         return {Tone::Info, Icon::Clock, false};
-    case LicenseState::GracePeriod:
-        return {Tone::Warn, Icon::WifiOff, false};
+    case LicenseState::GracePeriod: // it plays; the warning is for a server that refuses it
+        return {!v.serviceProblem.empty() && v.claims ? Tone::Warn : Tone::Info, Icon::WifiOff,
+                false};
     case LicenseState::Expired:
         return {Tone::Warn, v.trialAwaitsConnection(now) ? Icon::WifiOff : Icon::Clock, false};
     case LicenseState::Revoked:
@@ -180,11 +181,13 @@ ScreenModel screenModel(const View& v, std::int64_t now, const ScreenText& t,
     ScreenModel m;
     m.product = product;
     m.badge = badgeFor(v, now);
+    m.light = v.snapshot.state == LicenseState::Loading ? Tone::None : m.badge.tone;
     if (v.migrating) {
         m.badge = {Tone::Info, Icon::None, true};
     }
     if (v.signIn) {
         m.body = ScreenBody::SignIn;
+        m.light = Tone::Info;
         m.badge = {Tone::Info, Icon::None, true};
         return m;
     }

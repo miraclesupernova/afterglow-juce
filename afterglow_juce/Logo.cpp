@@ -251,7 +251,7 @@ juce::Image iconImageFor(const std::vector<platform::IconImage>& images, int px)
         return {};
     }
     // Halved until under twice the size, then scaled to it: one step from an icon's 512 or
-    // 1024 pixels down to 44 would skip most of them and shimmer.
+    // 1024 pixels down to 46 would skip most of them and shimmer.
     while (image.getWidth() >= 2 * px && px > 0) {
         image = image.rescaled(image.getWidth() / 2, image.getHeight() / 2,
                                juce::Graphics::highResamplingQuality);

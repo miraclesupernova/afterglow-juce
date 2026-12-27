@@ -68,15 +68,23 @@ HttpResponse JuceTransport::send(const HttpRequest& request) {
     if (!secure_) {
         return {}; // never in the clear: see secureApiBase()
     }
-    return connection_->send(base_ + juce::String(request.path), request, timeoutMs_.load(),
-                             deadlineMs_.load());
+    try {
+        return connection_->send(base_ + juce::String(request.path), request, timeoutMs_.load(),
+                                 deadlineMs_.load());
+    } catch (const std::system_error&) { // no thread to be had for its watcher: no answer
+        return {};
+    }
 }
 
 int JuceTransport::fetch(const juce::String& url, const Sink& sink, int idleMs) {
     // idleMs is its per-wait timeout too: NSURLSession's request timeout is an idle limit
     // itself, and the API's 10 seconds would cut a slow download there. WinINet and curl take
     // it as the connection's timeout only; a stall is the Stall watcher's.
-    return connection_->fetch(url, sink, idleMs, idleMs);
+    try {
+        return connection_->fetch(url, sink, idleMs, idleMs);
+    } catch (const std::system_error&) { // as send()
+        return 0;
+    }
 }
 
 void JuceTransport::cancel() {

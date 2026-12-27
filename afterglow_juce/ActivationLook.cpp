@@ -63,6 +63,7 @@ void ActivationComponent::setBranding(Branding branding) {
     auto fresh = std::make_unique<SkinLookAndFeel>(branding_);
     fresh->setFocusVisible(skin_->focusVisible());
     fresh->setJapanese(text().japanese());
+    fresh->setCompact(skin_->compact());
     const bool ours = &getLookAndFeel() == skin_.get();
     if (ours) {
         setLookAndFeel(fresh.get());
@@ -88,10 +89,11 @@ void ActivationComponent::applyColours() {
              &calloutText_, &code_, &signInText_, &notice_, &overlayTitle_, &update_.line()}) {
         l->setColour(juce::Label::textColourId, t.text);
     }
-    for (auto* l : {&eyebrow_, &hint_, &dropHint_, &or_, &cardCaption_, &calloutCaption_,
-                    &linkLead_, &codeCaption_, &overlayText_, &copiedNote_}) {
+    for (auto* l : {&eyebrow_, &hint_, &dropHint_, &or_, &cardCaption_, &linkLead_, &codeCaption_,
+                    &overlayText_, &copiedNote_}) {
         l->setColour(juce::Label::textColourId, t.text2);
     }
+    calloutCaption_.setColour(juce::Label::textColourId, captionColour(t));
     message_.setColour(juce::Label::textColourId, messageIsError_ ? t.bad.fg : t.text2);
     hint_.setColour(juce::Label::textColourId, fieldRefused_ ? t.bad.fg : t.text2);
     for (auto* e : {&serial_, &email_}) {

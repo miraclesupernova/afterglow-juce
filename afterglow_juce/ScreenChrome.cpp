@@ -1,5 +1,5 @@
-// What the SDK's windows share around their bodies: the frame, the header, the Powered by line,
-// boxes and shadows. Included by afterglow_juce.cpp.
+// What the SDK's windows share around their bodies: the frame, the header, the Powered by line
+// and notices. Included by afterglow_juce.cpp.
 
 namespace afterglow::juce_adapter::detail {
 namespace {
@@ -23,13 +23,26 @@ ScreenFrame screenFrame(const Theme& theme, int width, int height, int maxColumn
     f.footerGap = lerp(c.footerGap, r.footerGap, tall);
     f.section = lerp(c.section, r.section, tall);
     f.row = lerp(c.row, r.row, tall);
-    f.tabsGap = lerp(c.section - 4, r.section, tall);
-    f.calloutGap = lerp(16, 20, tall);
-    const int top = f.pad + theme.controls.logo + f.headerGap;
+    f.top = lerp(c.top, r.top, big);
+    f.logo = theme.controls.logo - lerp(4, 0, big);
+    f.tabs = theme.controls.segmentedHeight - lerp(2, 0, tall);
+    f.cardX = lerp(14, 16, big);
+    f.cardTop = lerp(11, 14, tall);
+    f.cardBottom = lerp(13, 16, tall);
+    f.compact = big < 0.5F;
+    const int top = f.top + f.logo + f.headerGap;
     const int bottom = height - f.footer - f.footerGap;
     const int w = std::min(width - 2 * f.pad, maxColumn);
     f.body = {(width - w) / 2, top, w, std::max(0, bottom - top)};
-    f.wide = w >= 440;
+    return f;
+}
+
+ScreenFrame tightened(ScreenFrame f) {
+    f.tight = true;
+    f.section = std::min(f.section, 7);
+    f.row = std::min(f.row, 6);
+    f.cardTop = std::min(f.cardTop, 9);
+    f.cardBottom = std::min(f.cardBottom, 10);
     return f;
 }
 
@@ -66,25 +79,26 @@ juce::String eyebrowWords(const Branding& branding, const ScreenText& t) {
                : t(Msg::EyebrowProductVersion, {{"product", product}, {"version", version}});
 }
 
-juce::Rectangle<int> placeHeader(const ScreenFrame& f, const Theme& theme, int width,
-                                 ScreenLabel& eyebrow, ScreenLabel& headline) {
-    const int logo = theme.controls.logo;
+juce::Rectangle<int> placeHeader(const ScreenFrame& f, int width, ScreenLabel& eyebrow,
+                                 ScreenLabel& headline) {
+    const int logo = f.logo;
     const int x = f.pad + logo + 14;
     const int w = width - f.pad - x;
-    eyebrow.setBounds(x, f.pad, w, 16);
     // The headline at the same y in every state: one line, cut short with an ellipsis. The
     // product line and the headline together are the logo's height; with no product line the
     // headline alone is centred on the logo, not left at its foot.
-    const int headlineH = 28;
-    const int top = eyebrow.isVisible() ? f.pad + 16 : f.pad + (logo - headlineH) / 2;
+    const int headlineH = SkinLookAndFeel::lineHeight(TextRole::Headline);
+    const int eyebrowH = logo - headlineH;
+    eyebrow.setBounds(x, f.top, w, eyebrowH);
+    const int top = eyebrow.isVisible() ? f.top + eyebrowH : f.top + (logo - headlineH) / 2;
     headline.setBounds(x, top, w, headlineH);
-    return {f.pad, f.pad, logo, logo};
+    return {f.pad, f.top, logo, logo};
 }
 
 void LogoTile::paint(juce::Graphics& g, juce::Rectangle<float> tile, const SkinLookAndFeel& skin,
                      const Branding& branding) {
     const Theme& t = skin.theme();
-    // The icon's pixels for the tile's: 44 on a standard display, 88 on a Retina one.
+    // The icon's pixels for the tile's: 46 on a standard display, 92 on a Retina one.
     const int px = juce::roundToInt(
         std::ceil(tile.getWidth() * g.getInternalContext().getPhysicalPixelScaleFactor()));
     if (px_ != px || tile_ != tile) {
@@ -101,8 +115,8 @@ void LogoTile::paint(juce::Graphics& g, juce::Rectangle<float> tile, const SkinL
             g.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
             g.drawImage(logo_.icon, tile, juce::RectanglePlacement::centred);
         } else {
-            g.setColour(t.logoBg);
-            g.fillRect(tile);
+            const bool accented = t.logoBg == t.accentGlass.of;
+            fillGlass(g, tile, t.radii.logo, t.logoBg, accented ? t.accentGlass : t.raisedGlass);
             if (logo_.letter.isEmpty()) { // no name to show: a waveform
                 drawIcon(g, Icon::Wave, tile.withSizeKeepingCentre(22.0F, 22.0F), t.logoFg, 2.0F);
             } else {
@@ -111,8 +125,13 @@ void LogoTile::paint(juce::Graphics& g, juce::Rectangle<float> tile, const SkinL
             }
         }
     }
-    g.setColour(juce::Colour::fromFloatRGBA(0.5F, 0.5F, 0.5F, 0.18F)); // a hairline inside
-    g.drawRoundedRectangle(tile.reduced(0.5F), t.radii.logo - 0.5F, 1.0F);
+    const bool picture = logo_.drawable != nullptr || logo_.icon.isValid();
+    if (!picture && isGlass(t.surface, t.surfaceGlass)) {
+        strokeRim(g, tile, t.radii.logo, t.surfaceGlass.rimTop, t.surfaceGlass.rimBottom);
+    } else { // a hairline inside, on any picture
+        const auto line = juce::Colour::fromFloatRGBA(0.5F, 0.5F, 0.5F, 0.18F);
+        strokeRim(g, tile, t.radii.logo, line, line);
+    }
 }
 
 void LogoTile::layOut(juce::Rectangle<float> tile, int px, const SkinLookAndFeel& skin,
@@ -135,7 +154,7 @@ void LogoTile::layOut(juce::Rectangle<float> tile, int px, const SkinLookAndFeel
     if (letter.isEmpty()) {
         return;
     }
-    // Sized by its capitals' height, 36% of the tile's (a 22-pixel letter in 44), whatever the
+    // Sized by its capitals' height, 36% of the tile's (a 22-pixel letter in 46), whatever the
     // typeface's proportions, and centred on that height rather than the line box, so the letter
     // sits in the middle.
     const juce::Font base = skin.font(TextRole::Headline).withHeight(tile.getHeight() / 2.0F);
@@ -159,17 +178,19 @@ void LogoTile::layOut(juce::Rectangle<float> tile, int px, const SkinLookAndFeel
 void paintBadge(juce::Graphics& g, juce::Rectangle<float> tile, const Theme& theme,
                 juce::Colour tone, Icon icon, std::optional<float> spinner) {
     const float size = static_cast<float>(theme.controls.badge);
-    const auto badge = juce::Rectangle<float>(tile.getRight() - size + 5.0F,
-                                              tile.getBottom() - size + 5.0F, size, size);
+    const auto badge = juce::Rectangle<float>(tile.getRight() - size + 6.0F,
+                                              tile.getBottom() - size + 6.0F, size, size);
     g.setColour(theme.bg);
     g.fillEllipse(badge.expanded(2.0F));
     g.setColour(tone);
     g.fillEllipse(badge);
-    const auto inner = badge.withSizeKeepingCentre(12.0F, 12.0F);
+    const auto inner = badge.withSizeKeepingCentre(13.0F, 13.0F);
+    // White on a light window's deep tones, near black on a dark one's bright ones.
+    const auto ink = theme.dark ? juce::Colour(0xFF100C14U) : juce::Colours::white;
     if (spinner) {
-        drawSpinner(g, inner, theme.bg, *spinner);
+        drawSpinner(g, inner, ink, *spinner);
     } else {
-        drawIcon(g, icon, inner, theme.bg, 3.0F);
+        drawIcon(g, icon, inner, ink, 2.5F);
     }
 }
 
@@ -199,7 +220,7 @@ void PoweredByLine::applyColours(const SkinLookAndFeel& skin) {
     const Theme& t = skin.theme();
     before_.setColour(juce::Label::textColourId, t.text2);
     after_.setColour(juce::Label::textColourId, t.text2);
-    link.setBaseFont(skin.uiFont(t.type.caption, 400));
+    link.setBaseFont(skin.uiFont(t.type.caption - (skin.compact() ? 0.5F : 0.0F), 600));
     // The skin's theme, derived once per branding: deriving it again here would run the
     // plugin's adjustTheme, and read the system's appearance, on every refresh.
     link.setColours(t.link, t.link.interpolatedWith(t.text, 0.5F));
@@ -208,34 +229,33 @@ void PoweredByLine::applyColours(const SkinLookAndFeel& skin) {
 int PoweredByLine::place(int right, int y, int linkHeight) {
     const auto width = [](ScreenLabel& l) { return l.getText().isEmpty() ? 0 : l.naturalWidth(); };
     const int after = width(after_);
-    after_.setBounds(right - after, y + 8, after, 16);
+    const int line = SkinLookAndFeel::lineHeight(TextRole::Caption);
+    const int top = y + (linkHeight - line) / 2;
+    after_.setBounds(right - after, top, after, line);
     right -= after;
     const int name = link.textWidth() + 4;
     link.setBounds(right - name, y, name, linkHeight);
     right -= name;
     const int before = width(before_);
-    before_.setBounds(right - before, y + 8, before, 16);
+    before_.setBounds(right - before, top, before, line);
     return right - before;
 }
 
-void paintBox(juce::Graphics& g, juce::Rectangle<int> r, juce::Colour fill, juce::Colour edge,
-              float radius) {
-    const auto f = r.toFloat();
-    g.setColour(fill);
-    g.fillRoundedRectangle(f, radius);
-    g.setColour(edge);
-    g.drawRoundedRectangle(f.reduced(0.5F), radius - 0.5F, 1.0F);
-}
-
 void paintToneBox(juce::Graphics& g, juce::Rectangle<int> area, const Theme& theme,
-                  const Theme::Tone& tone, Icon icon) {
-    paintBox(g, area, tone.bg, tone.line, theme.radii.card);
-    const auto iconBox = juce::Rectangle<float>(static_cast<float>(area.getX() + 15),
-                                                static_cast<float>(area.getY() + 13 + 2), 16, 16);
-    drawIcon(g, icon, iconBox, tone.fg, 2.0F);
+                  const Theme::Tone& tone, Icon icon, int pad) {
+    const auto box = area.toFloat();
+    fillGlass(g, box, theme.radii.card, tone.bg, tone.glass);
+    strokeRim(g, box, theme.radii.card, tone.line, tone.line);
+    const auto iconBox = juce::Rectangle<int>(area.getX() + kNoticePadX, area.getY() + pad + 1,
+                                              kNoticeIcon, kNoticeIcon)
+                             .toFloat();
+    drawIcon(g, icon, iconBox, tone.fg, 1.8F);
 }
 
 void paintButtonShadows(juce::Graphics& g, const juce::Component& window, const Theme& t) {
+    if (t.buttonShadow.colour.isTransparent()) {
+        return;
+    }
     for (auto* c : window.getChildren()) {
         auto* b = dynamic_cast<juce::TextButton*>(c);
         if (b == nullptr || !b->isVisible() || !b->isEnabled() ||

@@ -30,9 +30,42 @@ bool fromSellerOnly(const View& v, const UpdateOffer& offer) {
     return refused || (!offer.installer && v.claims && v.claims->trial);
 }
 
+namespace detail {
+
+Meter::Meter() {
+    setInterceptsMouseClicks(false, false);
+    setAccessible(false);
+}
+
+void Meter::setPercent(int percent) {
+    percent = std::clamp(percent, 0, 100);
+    if (percent != percent_) {
+        percent_ = percent;
+        repaint();
+    }
+}
+
+void Meter::paint(juce::Graphics& g) {
+    const Theme& t = themeOf(*this);
+    const auto track = getLocalBounds().toFloat();
+    juce::Path clip;
+    clip.addRoundedRectangle(track, t.radii.meter);
+    g.reduceClipRegion(clip);
+    g.setColour(t.sunken);
+    g.fillRect(track);
+    const auto done = track.withWidth(track.getWidth() * static_cast<float>(percent_) / 100.0F);
+    g.setGradientFill(
+        juce::ColourGradient::horizontal(t.accentPress, track.getX(), t.accentHover,
+                                         std::max(track.getX() + 1.0F, done.getRight())));
+    g.fillRoundedRectangle(done, t.radii.meter);
+}
+
+} // namespace detail
+
 UpdateRow::UpdateRow(juce::Component& parent, LicenseController& controller)
     : controller_(controller) {
     parent.addChildComponent(line_);
+    parent.addChildComponent(meter_);
     parent.addChildComponent(primary_);
     parent.addChildComponent(secondary_);
     primary_.onClick = [this] { clicked(primaryDoes_); };
@@ -99,9 +132,8 @@ void UpdateRow::show(const View& v, const ScreenText& t, bool inUse, bool primar
         page_ = v.update->downloadUrl;
         showOffer(v, *offer, t);
     }
-    line_.setVisible(primaryDoes_ != Do::Nothing);
-    primary_.setVisible(primaryDoes_ != Do::Nothing);
-    secondary_.setVisible(secondaryDoes_ != Do::Nothing);
+    setShown(true);
+    meter_.setPercent(d.phase == DownloadView::Phase::Asking ? 0 : d.percent());
     primary_.setEnabled(primaryDoes_ == Do::Cancel || !v.busy);
     // Download (or its retry) is the primary when nothing else is; the rest stay secondary.
     const bool lead = primary && (primaryDoes_ == Do::Download || primaryDoes_ == Do::OpenPage);
@@ -111,6 +143,13 @@ void UpdateRow::show(const View& v, const ScreenText& t, bool inUse, bool primar
                             : primaryDoes_ == Do::OpenBuy  ? Icon::Bag
                                                            : Icon::None);
     secondary_.setEnabled(!v.busy);
+}
+
+void UpdateRow::setShown(bool shown) {
+    line_.setVisible(shown && primaryDoes_ != Do::Nothing);
+    meter_.setVisible(shown && downloading());
+    primary_.setVisible(shown && primaryDoes_ != Do::Nothing);
+    secondary_.setVisible(shown && secondaryDoes_ != Do::Nothing);
 }
 
 void UpdateRow::showOffer(const View& v, const UpdateOffer& offer, const ScreenText& t) {
@@ -163,6 +202,20 @@ int UpdateRow::layOutFrom(juce::Rectangle<int> area, int rowHeight, int gap, int
     if (!isVisible()) {
         return area.getY();
     }
+    if (meter_.isVisible()) { // the words over the bar, Cancel beside them
+        constexpr int bar = 8, apart = 18;
+        const int width = primary_.getBestWidthForHeight(rowHeight);
+        auto left = area.withTrimmedRight(width + apart);
+        const int words = line_.heightFor(left.getWidth());
+        const int height = std::max(rowHeight, words + bar + bar);
+        primary_.setBounds(area.getRight() - width, area.getY() + (height - rowHeight) / 2, width,
+                           rowHeight);
+        left = left.withHeight(height).withSizeKeepingCentre(left.getWidth(), words + bar + bar);
+        line_.setBounds(left.removeFromTop(words));
+        meter_.setBounds(left.removeFromBottom(bar));
+        return area.getY() + height;
+    }
+    area.setHeight(1 << 20); // all it needs, so its caller can tell when that is too much
     line_.setBounds(area.removeFromTop(line_.heightFor(area.getWidth())));
     area.removeFromTop(gap);
     auto r = area.removeFromTop(rowHeight);

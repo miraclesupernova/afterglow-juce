@@ -47,6 +47,7 @@ class FeedbackWindow final : public juce::DocumentWindow {
     FeedbackComponent* form_; // owned by the window, as its content
     bool placed_ = false;
     detail::FloatWithHost float_{*this};
+    detail::WindowOpening opening_{*form_};
 };
 
 /// Feedback for one plugin instance: the outbox, and the window once it is first opened. Make

@@ -32,6 +32,7 @@ ActivationWindow::ActivationWindow(LicenseController& controller, const juce::St
 }
 
 ActivationWindow::~ActivationWindow() {
+    opening_.finish();
     clearContentComponent();
 }
 
@@ -41,6 +42,9 @@ void ActivationWindow::open() {
         placed_ = true;
     }
     float_.opening();
+    if (!isVisible()) { // already open: only brought to the front
+        opening_.play();
+    }
     setVisible(true);
     applyLimits(); // a frame some systems report only once the window is shown
     toFront(true);
@@ -48,6 +52,7 @@ void ActivationWindow::open() {
 
 void ActivationWindow::closeButtonPressed() {
     setVisible(false);
+    opening_.finish();
 }
 
 void ActivationWindow::applyLimits() {

@@ -137,6 +137,10 @@ class ActivationComponent : public juce::Component,
     int layOutSignIn(const detail::ScreenFrame& f, juce::Rectangle<int> area);
     int layOutCard(const detail::ScreenFrame& f, juce::Rectangle<int> area);
     int layOutProblem(const detail::ScreenFrame& f, juce::Rectangle<int> area);
+    int layOutDownload(const detail::ScreenFrame& f, int bottom);
+    void fitBody(const detail::ScreenFrame& f);
+    int messageRoom(const detail::ScreenFrame& f);
+    int layOutLink(juce::Rectangle<int> area, int x, int y, int h);
     int layOutUpdates(const detail::ScreenFrame& f, juce::Rectangle<int> area);
     int layOutBody(const detail::ScreenFrame& f);
     int layOutNotice(const detail::ScreenFrame& f, juce::Rectangle<int> area);
@@ -196,6 +200,7 @@ class ActivationComponent : public juce::Component,
     bool orOffered_ = false;      ///< The Activate tab offers the "or" line, room allowing.
     bool dropOffered_ = false;    ///< The Offline tab offers its drop zone, room allowing.
     bool updateShown_ = false;    ///< A state showed the update row this refresh.
+    bool updatesHeading_ = false; ///< ...with "Updates" and the beta box, room allowing.
     bool startedHere_ = false;    ///< This window asked for the code: it opens the browser.
     std::string openedCode_;      ///< The code whose page this window opened.
     bool enteringSerial_ = false; ///< Another serial, from a problem or a trial: the tabs.

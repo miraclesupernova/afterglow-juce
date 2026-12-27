@@ -149,9 +149,11 @@ void LicenseController::cancelAccountSignIn() {
 
 void LicenseController::publish(Licensing& l, const Outcome* commandOutcome, Action action) {
     device_ = l.describeDevice(); // read again until it answers: the first read may fail
-    if (lastAction_ == Action::None && lastOutcome_.code == outcome::kNoDeviceId &&
-        !device_.deviceId.empty()) {
-        lastOutcome_ = Outcome{}; // the start's failure is over: Licensing reads the file now
+    const bool startOver =
+        (lastOutcome_.code == outcome::kNoDeviceId && !device_.deviceId.empty()) ||
+        (lastOutcome_.code == outcome::kUnreadable && !l.licenseId().empty());
+    if (lastAction_ == Action::None && startOver) {
+        lastOutcome_ = Outcome{}; // the start's failure is over: Licensing has read the file
     }
     const Snapshot s = vouchedFor(l, device_.deviceId);
     const std::int64_t now = backend_->clock().nowUnixSeconds();

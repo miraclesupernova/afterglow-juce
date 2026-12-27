@@ -44,6 +44,22 @@ TEST_CASE("gate: open from the first block, ramping down and up without a click"
     CHECK(biggestStep(up) < 0.01F);
 }
 
+TEST_CASE("gate: a host that processes in double", "[gate]") {
+    LicenseGate g;
+    g.prepare(48'000.0);
+    juce::AudioBuffer<double> b(2, 1'024); // longer than the ramp's 720 samples
+    for (int ch = 0; ch < 2; ++ch) {
+        juce::FloatVectorOperations::fill(b.getWritePointer(ch), 1.0, b.getNumSamples());
+    }
+    g.process(b, false);
+    for (int ch = 0; ch < 2; ++ch) {
+        CHECK(b.getSample(ch, 0) > 0.99);
+        CHECK(b.getSample(ch, 360) > 0.4);
+        CHECK(b.getSample(ch, 360) < 0.6);
+        CHECK_FALSE(b.getSample(ch, 1'023) > 0.0);
+    }
+}
+
 TEST_CASE("words: every state has a headline, every outcome code a sentence", "[words]") {
     using afterglow::LicenseState;
     using afterglow::Outcome;

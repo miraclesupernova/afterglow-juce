@@ -200,3 +200,35 @@ TEST_CASE("formats: an unsaved seat whose file couldn't be read then is kept", "
     CHECK((*t.vst3)->licenseId() == newer);
     CHECK(decodeLicenseCache(*t.m.file->blob)->licenseId == newer);
 }
+
+// A trial, or a floating licence with no seat free, open in one format while the customer
+// activates the licence they bought in another: the first one follows, without a reload.
+TEST_CASE("formats: a licence activated in another format replaces a trial or a lost seat",
+          "[formats]") {
+    World w;
+    auto& m = w.machine();
+    w.api.trialSeconds = 7 * kDay;
+    w.api.addLicense("FLOAT-1", true);
+    w.api.addLicense("BOUGHT-1");
+    auto f = m.format();
+    (*f)->load(w.ms);
+    SECTION("a trial") {
+        REQUIRE((*f)->startTrial("me@example.com", w.ms).kind == Outcome::Kind::Ok);
+        REQUIRE(f->state() == S::Trial);
+    }
+    SECTION("a seat") {
+        REQUIRE((*f)->activate("FLOAT-1", w.ms).kind == Outcome::Kind::Ok);
+        REQUIRE(f->state() == S::FloatingLeased);
+    }
+    SECTION("no seat") {
+        REQUIRE((*f)->activate("FLOAT-1", w.ms).kind == Outcome::Kind::Ok);
+        REQUIRE((*f)->release(w.ms).kind == Outcome::Kind::Ok);
+        REQUIRE(f->state() == S::FloatingLeaseLost);
+    }
+    auto g = m.format();
+    (*g)->load(w.ms);
+    REQUIRE((*g)->activate("BOUGHT-1", w.ms).kind == Outcome::Kind::Ok);
+    (*f)->tick(w.ms);
+    CHECK((*f)->licenseId() == (*g)->licenseId());
+    CHECK(f->state() == S::Licensed);
+}

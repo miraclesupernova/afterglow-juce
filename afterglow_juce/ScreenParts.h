@@ -19,6 +19,9 @@ const SkinLookAndFeel& skinOf(const juce::Component& c);
 /// The theme of skinOf(c).
 const Theme& themeOf(const juce::Component& c);
 
+/// The lines of what a trial includes: 20 of text and 5 apart, a tick before each.
+inline constexpr int kTickPitch = 25;
+
 /// A label in one of the window's text roles, at the role's line height, wrapped or on one
 /// ellipsised line. Spans may set a part in another role (a name in bold, an ID monospaced);
 /// getText() is the words as read.

@@ -32,8 +32,10 @@ Outcome Licensing::load(std::int64_t nowMs) {
         apply(EventKind::LoadFailed, nowMs, out);
         return out;
     }
-    loadOwed_ = false;
     const StoredBlob blob = ports_.storage.read();
+    // There, but not to be read now (a scanner holds it, the host is out of file handles): a
+    // tick reads it later. A file that was read and makes no sense stays as decided.
+    loadOwed_ = blob.status == StoredBlob::Status::Failed;
     if (blob.status == StoredBlob::Status::Missing) {
         out.kind = Outcome::Kind::Ok;
         apply(EventKind::CacheEmpty, nowMs, out);
@@ -88,6 +90,9 @@ Outcome Licensing::load(std::int64_t nowMs) {
 bool Licensing::loadAgain(std::int64_t nowMs, Outcome& out) {
     if (!ensureClient()) {
         return false; // asked again at the next tick: an ID can fail while a computer starts
+    }
+    if (ports_.storage.read().status == StoredBlob::Status::Failed) {
+        return false; // still not to be read: said once, at load()
     }
     snapshot_ = Snapshot{}; // nothing was read, so nothing was decided: Loading once more
     const Outcome loaded = load(nowMs);
@@ -153,6 +158,7 @@ bool Licensing::loadIssuedAhead(std::int64_t nowMs, Outcome& out) {
 
 void Licensing::adopt(const LicenseCache& file) {
     unsaved_ = false; // another format's file is on disk: it wins
+    saveOwed_ = false;
     licenseId_ = file.licenseId;
     credential_ = file.credential;
     token_ = file.token;
@@ -225,6 +231,16 @@ void Licensing::sync(std::int64_t nowMs, Outcome& out) {
         return;
     }
     const auto file = decodeLicenseCache(blob.blob);
+    if (saveOwed_) {
+        // The same seat, as it was before it was taken again, borrowed or given back: written
+        // now. A file another format has written since says what became of the seat instead.
+        if (stillStale(blob.blob) && usable(file) && file->licenseId == licenseId_ &&
+            file->credential == credential_) {
+            persist(false);
+            return;
+        }
+        saveOwed_ = false;
+    }
     if (!usable(file)) {
         return;
     }
@@ -238,6 +254,7 @@ void Licensing::sync(std::int64_t nowMs, Outcome& out) {
         removeOwed_.clear(); // another format has activated since
     }
     const bool sameSeat = file->licenseId == licenseId_ && file->credential == credential_;
+    const auto held = claims_;
     if (sameSeat && file->released != released_) {
         adopt(*file); // another format gave the seat back, or took one again
         if (released_) {
@@ -273,12 +290,15 @@ void Licensing::sync(std::int64_t nowMs, Outcome& out) {
         adopt(*file); // another format activated: a new licence or a new credential
     }
     if (claims_) {
-        apply(detail::eventFor(*claims_, false, false, nowMs),
-              out); // resolves Loading, or brings a newer denial
+        // Resolves Loading, or brings a newer denial. An offline file another format imported
+        // counts as an answer: this computer may never reach the server to ask for one.
+        const bool imported = importedElsewhere(held);
+        apply(detail::eventFor(*claims_, false, imported, nowMs), out);
+        clockBehind_ = clockBehind_ && !imported;
     }
-    // A file's valid token cannot lift a denial or a grace period, nor confirm a seat this
-    // object has not asked about: ask the server now, and its fresh answer decides. A newer
-    // denial is the server's latest word already.
+    // Any other valid token in a file cannot lift a denial or a grace period, nor confirm a
+    // seat this object has not asked about: ask the server now, and its fresh answer decides.
+    // A newer denial is the server's latest word already.
     const bool grants = claims_ && detail::isValid(*claims_);
     confirmNow_ =
         !sameSeat ||
@@ -319,6 +339,7 @@ bool Licensing::persist(bool newSeat) {
     }
     ports_.lock.release();
     if (ok) {
+        saveOwed_ = false;
         savedHighWater_ = highWater_; // what the file now holds
         foldStamp();                  // the system stamped this write with its own clock
     }
@@ -337,7 +358,8 @@ void Licensing::forget() {
     borrowedUntil_ = 0;
     confirmNow_ = false;
     clockBehind_ = false;
-    unsaved_ = false;
+    unsaved_ = saveOwed_ = false;
+    loadOwed_ = false; // nothing is held: a file that comes is another format's
     failures_ = 0;
     lastFailureAt_ = 0;
 }

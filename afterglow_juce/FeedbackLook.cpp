@@ -65,6 +65,7 @@ void FeedbackComponent::setBranding(Branding branding) {
     auto fresh = std::make_unique<SkinLookAndFeel>(branding_);
     fresh->setFocusVisible(skin_->focusVisible());
     fresh->setJapanese(text().japanese());
+    fresh->setCompact(skin_->compact());
     if (&getLookAndFeel() == skin_.get()) { // not one the plugin set
         setLookAndFeel(fresh.get());
     }
@@ -116,7 +117,11 @@ void FeedbackComponent::styleFields() {
 void FeedbackComponent::resized() {
     ScreenFrame f =
         screenFrame(theme(), getWidth(), getHeight(), ActivationComponent::kMaxColumnWidth);
-    logoArea_ = placeHeader(f, theme(), getWidth(), eyebrow_, headline_);
+    if (skin_->setCompact(f.compact)) { // the type follows the size
+        styleFields();
+        applyColours();
+    }
+    logoArea_ = placeHeader(f, getWidth(), eyebrow_, headline_);
     footTop_ = getHeight() - f.footer;
     if (branding_.poweredBy) {
         const int link = theme().controls.smallButtonHeight;
@@ -157,13 +162,13 @@ void FeedbackComponent::layOutForm(const ScreenFrame& f) {
     bottom -= rowH + f.row;
 
     if (problem_.isVisible()) {
-        const int inner = w - 41 - 15;
+        const int inner = w - kNoticeWordsX - kNoticePadX;
         const int h = problem_.heightFor(inner);
         const int link = instead_.isVisible() ? c.smallButtonHeight : 0;
         problemBox_ = {x, bottom - (13 + h + (link > 0 ? link + 5 : 13)), w,
                        13 + h + (link > 0 ? link + 5 : 13)};
-        problem_.setBounds(x + 41, problemBox_.getY() + 13, inner, h);
-        instead_.setBounds(x + 41, problem_.getBottom(),
+        problem_.setBounds(x + kNoticeWordsX, problemBox_.getY() + 13, inner, h);
+        instead_.setBounds(x + kNoticeWordsX, problem_.getBottom(),
                            std::min(inner, instead_.getBestWidthForHeight(link)), link);
         bottom = problemBox_.getY() - f.row;
     }
@@ -176,10 +181,11 @@ void FeedbackComponent::layOutForm(const ScreenFrame& f) {
     emailNote_.setBounds(x + emailW + 12, bottom - emailH + (emailH - whyH) / 2, whyW, whyH);
     bottom -= emailH + f.row;
 
-    kinds_.setBounds(x, f.body.getY(), w, c.segmentedHeight);
+    kinds_.setBounds(x, f.body.getY(), w, f.tabs);
     if (count_.isVisible()) {
-        count_.setBounds(x, bottom - 16, w, 16);
-        bottom -= 16 + 4;
+        const int line = skin_->linePitch(TextRole::Caption);
+        count_.setBounds(x, bottom - line, w, line);
+        bottom -= line + 4;
     }
     const int top = kinds_.getBottom() + f.row;
     message_.setBounds(x, top, w, std::max(c.fieldHeight, bottom - top));
@@ -212,6 +218,10 @@ void FeedbackComponent::paint(juce::Graphics& g) {
     using Problem = FeedbackOutbox::Problem;
     const Theme& t = theme();
     g.fillAll(t.bg);
+    const Theme::Tone* light = thanking()                           ? &t.ok
+                               : outbox_.problem() != Problem::None ? &t.warn
+                                                                    : nullptr;
+    paintLight(g, getLocalBounds(), t, light);
     if (branding_.paintBackground) {
         juce::Graphics::ScopedSaveState keep(g);
         branding_.paintBackground(g, getLocalBounds());
@@ -252,7 +262,7 @@ void FeedbackComponent::paintThanks(juce::Graphics& g) {
     };
     const float round = eased(ringDrawn_ / 0.7F);
     const float tick = eased((ringDrawn_ - 0.5F) / 0.5F);
-    g.setColour(t.ok.bg);
+    g.setColour(t.ok.glass.top);
     g.fillEllipse(area);
     juce::Path ring;
     ring.addCentredArc(area.getCentreX(), area.getCentreY(), area.getWidth() / 2.0F - 1.25F,
@@ -273,7 +283,7 @@ void FeedbackComponent::paintOverChildren(juce::Graphics& g) {
         return;
     }
     const auto r = getLocalArea(focused, focused->getLocalBounds()).toFloat();
-    skin_->drawFocusRing(g, r, skin_->focusRadius(*focused), theme().bg);
+    skin_->drawFocusRing(g, r, skin_->focusRadius(*focused), juce::Colours::transparentBlack);
 }
 
 } // namespace afterglow::juce_adapter

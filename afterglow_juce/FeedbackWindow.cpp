@@ -17,6 +17,7 @@ FeedbackWindow::FeedbackWindow(FeedbackOutbox& outbox, const juce::String& title
 }
 
 FeedbackWindow::~FeedbackWindow() {
+    opening_.finish();
     clearContentComponent();
 }
 
@@ -26,6 +27,9 @@ void FeedbackWindow::open() {
         placed_ = true;
     }
     float_.opening();
+    if (!isVisible()) { // already open: only brought to the front
+        opening_.play();
+    }
     setVisible(true);
     applyLimits(); // a frame some systems report only once the window is shown
     toFront(true);
@@ -34,6 +38,7 @@ void FeedbackWindow::open() {
 
 void FeedbackWindow::closeButtonPressed() {
     setVisible(false);
+    opening_.finish();
 }
 
 void FeedbackWindow::applyLimits() {

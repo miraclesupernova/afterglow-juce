@@ -75,7 +75,8 @@ struct Event {
     bool floating = false;                 ///< True when the licence is floating.
     /// True when the token answers a request this process just made (its nonce matched).
     /// A token read back from the licence file is not fresh. Only a fresh token can lift a
-    /// revocation, so a stale cached VALID token cannot undo one.
+    /// revocation, so a stale cached VALID token cannot undo one. An offline licence file that
+    /// another format has just imported counts as fresh (Licensing::sync()).
     bool fresh = false;
     std::int64_t nowMs = 0; ///< When it happened, on the caller's monotonic clock.
 };

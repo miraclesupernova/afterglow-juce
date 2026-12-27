@@ -1,9 +1,11 @@
 /// @file licensing_offline.cpp
 /// Offline activation: the device request an air-gapped machine writes, and the licence file
 /// that answers it.
+#include "afterglow/clock_guard.hpp"
 #include "afterglow/licensing.hpp"
 #include "afterglow/offline_file.hpp"
 #include "afterglow/version.hpp"
+#include "licensing_events.hpp"
 
 namespace afterglow {
 
@@ -106,6 +108,16 @@ Outcome Licensing::importLicenseFile(std::string_view text, std::int64_t nowMs) 
     }
     out.code = std::string(outcome::kFileInvalid);
     return out;
+}
+
+bool Licensing::importedElsewhere(const std::optional<Claims>& held) const noexcept {
+    if (!claims_ || !claims_->offline || !detail::isValid(*claims_)) {
+        return false;
+    }
+    if (held && held->sub == claims_->sub && held->validatedAt >= claims_->validatedAt) {
+        return false; // an old file put back: what the server has said since stands
+    }
+    return checkClock(serverNow(), highWater_, detail::guardedIat(claims_)) == ClockCheck::Ok;
 }
 
 } // namespace afterglow

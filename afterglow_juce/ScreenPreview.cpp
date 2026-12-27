@@ -62,6 +62,10 @@ class ScreenPreview {
     }
 };
 
+void showMadeUpView(LicenseController& controller, const View& view) {
+    ScreenPreview::show(controller, view);
+}
+
 } // namespace detail
 namespace {
 

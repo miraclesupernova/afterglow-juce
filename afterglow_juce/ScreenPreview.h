@@ -53,4 +53,10 @@ void forEachScreenState(
 juce::Array<juce::File> previewScreens(const Branding& branding, const juce::File& folder,
                                        const ScreenPreviewOptions& options = {});
 
+namespace detail {
+/// Shows the screens of controller, which must not have started, a made-up View: for the
+/// module's own tests.
+void showMadeUpView(LicenseController& controller, const View& view);
+} // namespace detail
+
 } // namespace afterglow::juce_adapter

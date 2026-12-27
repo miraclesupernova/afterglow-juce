@@ -210,3 +210,77 @@ TEST_CASE("offline: an imported file's end is judged on this machine's own clock
     t.w.run(*t.f, 20 * kHour, kHour);
     CHECK(t.f->state() == S::Expired);
 }
+
+TEST_CASE("offline: a file imported in one format unlocks the others that are open", "[offline]") {
+    AirGapped t;
+    auto other = t.m.format(); // the AU, open beside it and never reaching the server either
+    (*other)->load(t.w.ms);
+    REQUIRE(other->state() == S::Unlicensed);
+    const auto first = t.w.api.offlineLicenseFile("SERIAL-1", t.request(), kThirtyDays);
+    REQUIRE((*t.f)->importLicenseFile(first, t.w.ms).kind == Outcome::Kind::Ok);
+    CHECK((*other)->tick(t.w.ms).transition.changed);
+    CHECK(other->state() == S::Licensed);
+
+    t.w.run(*other, kThirtyDays + kHour, kHour);
+    (*t.f)->tick(t.w.ms);
+    REQUIRE(other->state() == S::Expired); // and the next file does the same after an end
+    REQUIRE(t.f->state() == S::Expired);
+    const auto next = t.w.api.offlineLicenseFile("SERIAL-1", t.request(), kThirtyDays);
+    REQUIRE((*t.f)->importLicenseFile(next, t.w.ms).kind == Outcome::Kind::Ok);
+    (*other)->tick(t.w.ms);
+    CHECK(other->state() == S::Licensed);
+}
+
+TEST_CASE("offline: an old file put back lifts no denial the server sent since", "[offline]") {
+    AirGapped t;
+    const auto file = t.w.api.offlineLicenseFile("SERIAL-1", t.request(), 365 * kDay);
+    REQUIRE((*t.f)->importLicenseFile(file, t.w.ms).kind == Outcome::Kind::Ok);
+    const std::string kept = *t.m.file->blob;
+    t.w.pass(kHour);
+    t.w.api.license((*t.f)->licenseId()).code = "REVOKED";
+    t.w.api.down = false;
+    (*t.f)->check(t.w.ms);
+    REQUIRE(t.f->state() == S::Revoked);
+    t.w.api.down = true;
+    t.m.file->blob = kept;
+    (*t.f)->tick(t.w.ms);
+    CHECK(t.f->state() == S::Revoked);
+    // Nor as another seat's: the licence is what was denied.
+    auto parsed = decodeLicenseCache(kept);
+    parsed->credential.back() = parsed->credential.back() == 'a' ? 'b' : 'a';
+    t.m.file->blob = afterglow::encodeLicenseCache(*parsed);
+    (*t.f)->tick(t.w.ms);
+    CHECK(t.f->state() == S::Revoked);
+}
+
+TEST_CASE("offline: an online format's token still lifts nothing by itself", "[offline]") {
+    World w;
+    w.api.addLicense("SERIAL-1");
+    auto& m = w.machine();
+    auto f = m.format();
+    auto other = m.format();
+    (*f)->load(w.ms);
+    (*other)->load(w.ms);
+    REQUIRE((*f)->activate("SERIAL-1", w.ms).kind == Outcome::Kind::Ok);
+    w.api.down = true;
+    (*other)->tick(w.ms);
+    CHECK(other->state() == S::Unlicensed);
+}
+
+TEST_CASE("offline: with the clock set back, an imported file unlocks no other format",
+          "[offline]") {
+    AirGapped t;
+    auto other = t.m.format();
+    (*other)->load(t.w.ms);
+    const auto first = t.w.api.offlineLicenseFile("SERIAL-1", t.request(), kThirtyDays);
+    REQUIRE((*t.f)->importLicenseFile(first, t.w.ms).kind == Outcome::Kind::Ok);
+    t.w.run(*other, kThirtyDays + kHour, kHour);
+    REQUIRE(other->state() == S::Expired);
+    t.m.clock.advance(10 * kDay);
+    (*other)->tick(t.w.ms); // the AU has seen a day ten days from now
+    t.m.clock.advance(-10 * kDay);
+    const auto next = t.w.api.offlineLicenseFile("SERIAL-1", t.request(), kThirtyDays);
+    REQUIRE((*t.f)->importLicenseFile(next, t.w.ms).kind == Outcome::Kind::Ok);
+    (*other)->check(t.w.ms); // reads the file; the clock guard's own turn is the next tick
+    CHECK(other->state() == S::Expired);
+}

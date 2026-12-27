@@ -17,6 +17,22 @@ namespace afterglow::juce_adapter {
 
 class LicenseController;
 
+namespace detail {
+
+/// How much of a download is here: a bar, for the eye only (the line beside it says the
+/// percentage).
+class Meter : public juce::Component {
+  public:
+    Meter();
+    void setPercent(int percent);
+    void paint(juce::Graphics& g) override;
+
+  private:
+    int percent_ = 0;
+};
+
+} // namespace detail
+
 /// The offer's line and buttons.
 class UpdateRow {
   public:
@@ -34,14 +50,19 @@ class UpdateRow {
     /// offers, in text's words; hides everything when there is neither. primary: its first
     /// button may be the window's primary (the state has no other).
     void show(const View& view, const ScreenText& text, bool inUse, bool primary = false);
+    /// Hides what show() showed, for a window with no room for it, or brings it back.
+    void setShown(bool shown);
+    /// Whether show() showed a download under way.
+    bool downloading() const { return primaryDoes_ == Do::Cancel; }
     bool isVisible() const { return line_.isVisible(); }
     /// Lays the parts out from the top of area, taking the rows they need (and a gap under
     /// them) from it: the line, then the buttons. Leaves area alone when hidden.
     void layOut(juce::Rectangle<int>& area);
     /// Lays the parts out from the top of area: the line, then gap, then the buttons,
     /// rowHeight tall and across apart; a button that doesn't fit beside the first goes on a
-    /// row of its own, gap under it. Returns the bottom of what it placed (area's top when
-    /// hidden).
+    /// row of its own, gap under it. A download under way has its bar under the line and Cancel
+    /// beside both. Returns the bottom of what it placed (area's top when
+    /// hidden), past area's own where it needs more.
     int layOutFrom(juce::Rectangle<int> area, int rowHeight = 36, int gap = 8, int across = 8);
     /// The line, for the screen's colours.
     juce::Label& line() noexcept { return line_; }
@@ -58,6 +79,7 @@ class UpdateRow {
 
     LicenseController& controller_;
     detail::ScreenLabel line_{TextRole::Body};
+    detail::Meter meter_; ///< Under the line while a download runs.
     juce::TextButton primary_, secondary_;
     Do primaryDoes_ = Do::Nothing, secondaryDoes_ = Do::Nothing;
     std::string page_; ///< The download page of the offer shown.

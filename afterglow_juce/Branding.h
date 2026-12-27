@@ -74,7 +74,7 @@ struct Branding {
     Appearance appearance = Appearance::Dark;
     /// The plugin's own colours, over the theme's.
     Colours colours;
-    /// The plugin's logo: square, drawn 44 by 44 with rounded corners at the window's top left.
+    /// The plugin's logo: square, drawn 46 by 46 with rounded corners at the window's top left.
     /// The window draws a copy, at any scale: an SVG (juce::Drawable::createFromImageData)
     /// stays sharp on every display. Without one: the logo the build embedded with CMake's
     /// afterglow_juce_licence_logo(), else the plugin's own icon (JUCE's ICON_BIG or
