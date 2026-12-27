@@ -240,7 +240,7 @@ TEST_CASE("drawn: a download has a bar, Cancel beside it", "[screens][update]") 
             if (bars.empty()) {
                 return;
             }
-            const auto& cancel = afterglow::test::button(s, "Cancel");
+            const auto cancel = afterglow::test::button(s, "Cancel").getBounds();
             CHECK(bars.front()->getRight() < cancel.getX());
             CHECK(bars.front()->getBottom() <= cancel.getBottom());
             const auto image =
