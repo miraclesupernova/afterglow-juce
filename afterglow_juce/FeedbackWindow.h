@@ -36,6 +36,8 @@ class FeedbackWindow final : public juce::DocumentWindow {
     void open();
     /// The close button hides the window, as Esc and Done do; a message on its way goes on.
     void closeButtonPressed() override;
+    /// Hands the keyboard on to the form.
+    void focusGained(FocusChangeType cause) override;
     /// The plugin's look, on the window around the form too.
     void setBranding(Branding branding);
     /// The form inside, to set its words, link opener or clipboard.

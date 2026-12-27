@@ -508,6 +508,20 @@ TEST_CASE("theme: system fonts, or the plugin's", "[theme]") {
     CHECK(own.monoFont(13.0F).getTypefaceName() == plain.monoFont(13.0F).getTypefaceName());
 }
 
+#if JUCE_LINUX
+// Text is as large as the design says on every JUCE: 7 takes a face's ascent for its em there,
+// and drew everything a tenth too large. An em dash is one em wide.
+TEST_CASE("theme: a size is the em, on JUCE 7 too", "[theme]") {
+    const SkinLookAndFeel plain(Branding{});
+    const auto dash = juce::String::charToString(0x2014);
+    for (const int weight : {400, 600}) {
+        CHECK(std::abs(afterglow::juce_adapter::detail::compat::textWidth(
+                           plain.uiFont(20.0F, weight), dash) -
+                       20.0F) < 0.5F);
+    }
+}
+#endif
+
 // A family the system lacks still gives a font that measures: JUCE 8.0.0 and 8.0.1 on Windows
 // make no typeface for one, and measuring that crashed.
 TEST_CASE("theme: a plugin's family the system lacks still measures", "[theme]") {

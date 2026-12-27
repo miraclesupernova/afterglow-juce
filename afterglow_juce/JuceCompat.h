@@ -65,6 +65,26 @@ namespace afterglow::juce_adapter::detail::compat {
 #endif
 }
 
+/// The em of a font's typeface, as a part of the height JUCE gives it (ascent plus descent).
+/// JUCE 7 on Linux answers with the ascent instead, about a tenth too much, so there it is
+/// measured: an em dash is one em wide. A face without one keeps JUCE's answer.
+[[nodiscard]] inline float emOfHeight(const juce::Font& font) {
+#if (JUCE_LINUX || JUCE_BSD) && JUCE_VERSION < 0x080000
+    constexpr float kMeasuredAt = 100.0F;
+    const float em =
+        textWidth(font.withHeight(kMeasuredAt), juce::String::charToString(0x2014)) / kMeasuredAt;
+    if (em > 0.6F && em <= 1.0F) {
+        return em;
+    }
+#endif
+    return font.getHeightInPoints() / font.getHeight();
+}
+
+/// font with its em at a size, as CSS gives sizes. Font::withPointHeight(), where that is right.
+[[nodiscard]] inline juce::Font sized(const juce::Font& font, float em) {
+    return font.withHeight(em / emOfHeight(font));
+}
+
 /// Whether font's own typeface has text's characters. JUCE 7 can't say, so there the answer is
 /// no: the caller draws in a font that surely has them.
 [[nodiscard]] inline bool draws(const juce::Font& font, const juce::String& text) {

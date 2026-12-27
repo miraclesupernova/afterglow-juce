@@ -85,7 +85,7 @@ juce::Font familyFont(const juce::String& family, float size, int weight) {
         // Held by its typeface, not its names: a TextLayout looks a family up again by name,
         // and the system font's hidden name finds only its regular face that way.
         const auto named = compat::font(family, style, size);
-        return compat::font(named.getTypefacePtr(), size).withPointHeight(size);
+        return compat::sized(compat::font(named.getTypefacePtr(), size), size);
     }
     // A family that lists no styles (the system font on some systems): bold for semibold.
     const auto listed =
@@ -97,11 +97,11 @@ juce::Font familyFont(const juce::String& family, float size, int weight) {
     if (listed.getTypefacePtr() == nullptr && family != systemUiFamily()) {
         return familyFont(systemUiFamily(), size, weight);
     }
-    return listed.withPointHeight(size);
+    return compat::sized(listed, size);
 }
 
 juce::Font typefaceFont(const juce::Typeface::Ptr& typeface, float size) {
-    return compat::font(typeface, size).withPointHeight(size);
+    return compat::sized(compat::font(typeface, size), size);
 }
 
 #if JUCE_MAC && JUCE_MAJOR_VERSION >= 9
@@ -173,7 +173,7 @@ juce::Font SkinLookAndFeel::uiFont(float size, int weight) const {
     }
 #if JUCE_MAC && JUCE_MAJOR_VERSION >= 9
     if (auto sf = systemFont(size, weight); sf != nullptr) {
-        return compat::font(sf, size).withPointHeight(size);
+        return compat::sized(compat::font(sf, size), size);
     }
 #endif
     return familyFont(systemUiFamily(), size, weight);

@@ -14,6 +14,8 @@ struct Font {
     Font(const String&, const String&, float) {}
     explicit Font(const Typeface::Ptr&) {}
     Font withHeight(float) const { return *this; }
+    float getHeight() const { return 1.0F; }
+    float getHeightInPoints() const { return 1.0F; }
     float getStringWidthFloat(const String&) const { return 0.0F; }
 };
 } // namespace juce

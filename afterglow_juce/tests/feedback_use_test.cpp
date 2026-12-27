@@ -186,19 +186,17 @@ TEST_CASE("feedback form: still while nothing moves", "[feedback][screens]") {
     field(s.form, true).setText("Hello");
     REQUIRE(waitFor([&] { return outbox.canSend(); }));
     juce::Component::unfocusAllComponents(); // a caret blinks, and is JUCE's
-    run(50);
     int repaints = 0;
     s.form.setCachedComponentImage(new Repaints(repaints));
-    repaints = 0;
-    run(200);
-    CHECK(repaints == 0);
-    findButton(s.form, "Send")->triggerClick();
-    REQUIRE(waitFor([&] { return outbox.state() == State::Sent; }));
-    CHECK(waitFor([&] { // once the ring and the tick are drawn
+    const auto still = [&] {
         repaints = 0;
         run(200);
         return repaints == 0;
-    }));
+    };
+    CHECK(waitFor(still)); // once what opening it started is drawn
+    findButton(s.form, "Send")->triggerClick();
+    REQUIRE(waitFor([&] { return outbox.state() == State::Sent; }));
+    CHECK(waitFor(still)); // once the ring and the tick are drawn
 }
 
 // A host plays on space: no key typed in the form may reach it, wherever the focus is.
@@ -277,6 +275,8 @@ TEST_CASE("feedback form: the keyboard starts in the message", "[feedback][scree
     if (peer == nullptr || !peer->isFocused()) {
         afterglow::test::needsDesktop("the session gives the window no keyboard focus");
     }
+    CHECK(field(form, true).hasKeyboardFocus(true));
+    feedback.window().grabKeyboardFocus(); // as JUCE does when the system's word comes late
     CHECK(field(form, true).hasKeyboardFocus(true));
     feedback.outbox().setDraft({Kind::Bug, "Hello", "mira@example.com"});
     CHECK(field(form, true).hasKeyboardFocus(true));

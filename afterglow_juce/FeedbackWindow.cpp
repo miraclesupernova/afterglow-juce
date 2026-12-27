@@ -18,6 +18,7 @@ FeedbackWindow::FeedbackWindow(FeedbackOutbox& outbox, const juce::String& title
 
 FeedbackWindow::~FeedbackWindow() {
     opening_.finish();
+    form_ = nullptr; // a form that goes with the focus gives it to the window: focusGained()
     clearContentComponent();
 }
 
@@ -39,6 +40,15 @@ void FeedbackWindow::open() {
 void FeedbackWindow::closeButtonPressed() {
     setVisible(false);
     opening_.finish();
+}
+
+/// On Linux the system says late that the window has the focus, and JUCE before 9.0.6 answers by
+/// focusing the window itself: off the message the user is about to type in. A click on the
+/// window's bare parts leaves the keyboard where it goes.
+void FeedbackWindow::focusGained(FocusChangeType cause) {
+    if (form_ != nullptr && cause != focusChangedByMouseClick) {
+        form_->focusFirst();
+    }
 }
 
 void FeedbackWindow::applyLimits() {
