@@ -137,6 +137,13 @@ void ActivationComponent::showSignIn(const View& v) {
     }
 }
 
+/// words without the full stop that ends them, for where a dot and more words follow.
+static juce::String withoutStop(const juce::String& words) {
+    const juce::juce_wchar last = words.getLastCharacter();
+    const bool stop = last == 0x3002 || (last == '.' && !words.endsWith("..")); // 0x3002: Japanese
+    return stop ? words.dropLastCharacters(1) : words;
+}
+
 void ActivationComponent::showCard(const View& v) {
     const ScreenText& t = text();
     const std::int64_t now = v.nowUnix;
@@ -168,6 +175,7 @@ void ActivationComponent::showCard(const View& v) {
     }
     if (!licence.empty()) {
         if (!caption.empty() && caption.front().text.isNotEmpty()) {
+            caption.front().text = withoutStop(caption.front().text);
             caption.push_back(
                 {t(Msg::FormatJoined, {{"first", ""}, {"second", ""}}), TextRole::Caption});
         } else {

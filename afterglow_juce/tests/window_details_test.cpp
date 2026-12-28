@@ -86,6 +86,49 @@ TEST_CASE("details: the window has a title for screen readers", "[screens][detai
     });
 }
 
+TEST_CASE("details: a window given no title is named in the screens' language", "[screens]") {
+    using namespace afterglow::juce_adapter;
+    LicenseController controller([] { return std::unique_ptr<Backend>(); });
+    ActivationWindow window(controller);
+    Branding b;
+    b.productName = "Meridian";
+    window.setBranding(b);
+    window.screens().setText(ScreenText::in(ScreenLanguage::German));
+    window.open();
+    CHECK(window.getName() == "Meridian: Lizenz");
+    CHECK(window.getTitle() == "Meridian: Lizenz"); // a screen reader's
+    ActivationWindow named(controller, "My own title");
+    named.open();
+    CHECK(named.getName() == "My own title");
+}
+
+TEST_CASE("details: no full stop before the dot and the licence's ID", "[screens][details]") {
+    using namespace afterglow::juce_adapter;
+    for (const auto language :
+         {ScreenLanguage::English, ScreenLanguage::German, ScreenLanguage::Japanese}) {
+        ScreenPreviewOptions o;
+        o.sizes = {{520, 500}};
+        o.text = ScreenText::in(language);
+        int captions = 0;
+        forEachScreenState(Branding{}, o, [&](const juce::String& state, ActivationComponent& s) {
+            if (state != "licensed") {
+                return;
+            }
+            for (auto* label : visible<detail::ScreenLabel>(s)) {
+                const juce::String words = label->getText();
+                const int dot = words.indexOfChar(0xB7);
+                if (dot > 1 && words.contains("lic_")) {
+                    ++captions;
+                    INFO(words);
+                    CHECK(words[dot - 2] != '.');
+                    CHECK(words[dot - 2] != 0x3002); // the Japanese full stop
+                }
+            }
+        });
+        CHECK(captions == 1);
+    }
+}
+
 // The press set the button as the one at work; with an empty field Activate does nothing, so
 // another action's work must not spin on it.
 TEST_CASE("details: an Activate that did nothing leaves no spinner", "[screens][details]") {

@@ -57,7 +57,8 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux") # see x11_atoms.cpp
     target_sources(afterglow_juce_tests PRIVATE x11_atoms.cpp)
     target_link_libraries(afterglow_juce_tests PRIVATE X11::X11)
 endif()
-catch_discover_tests(afterglow_juce_tests PROPERTIES TIMEOUT 60)
+# Long enough for the slowest, the icon fuzz test: over two minutes on a slow Windows laptop.
+catch_discover_tests(afterglow_juce_tests PROPERTIES TIMEOUT 300)
 get_target_property(afterglow_juce_test_sources afterglow_juce_tests SOURCES)
 list(TRANSFORM afterglow_juce_test_sources PREPEND ${CMAKE_CURRENT_SOURCE_DIR}/)
 afterglow_werror(afterglow_juce_tests ${afterglow_juce_test_sources})

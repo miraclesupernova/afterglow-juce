@@ -51,8 +51,8 @@ juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() {
 
 void DemoProcessor::showLicenceWindow() {
     if (licenceWindow_ == nullptr) {
-        licenceWindow_ = std::make_unique<afterglow::juce_adapter::ActivationWindow>(
-            license(), "Afterglow Demo licence");
+        // No title given: the plugin's name and "licence", in the customer's language.
+        licenceWindow_ = std::make_unique<afterglow::juce_adapter::ActivationWindow>(license());
         // A plugin with a look of its own: its full colour scheme, each colour as given, on the
         // screens and the window around them. Any left out would come from the theme.
         afterglow::juce_adapter::Branding branding;

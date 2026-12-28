@@ -22,7 +22,8 @@ ActivationWindow::ActivationWindow(LicenseController& controller, const juce::St
     : juce::DocumentWindow(title, themeFor(Branding{}).bg,
                            juce::DocumentWindow::closeButton |
                                juce::DocumentWindow::minimiseButton),
-      screens_(new ActivationComponent(controller)) {
+      titled_(title.isNotEmpty()), screens_(new ActivationComponent(controller)) {
+    nameItself();
     setUsingNativeTitleBar(true);
     screens_->setSize(kWidth, kHeight);
     setContentOwned(screens_, true);
@@ -36,7 +37,15 @@ ActivationWindow::~ActivationWindow() {
     clearContentComponent();
 }
 
+void ActivationWindow::nameItself() {
+    if (!titled_) {
+        setName(screens_->getTitle());  // the title bar
+        setTitle(screens_->getTitle()); // what a screen reader says: JUCE keeps its own copy
+    }
+}
+
 void ActivationWindow::open() {
+    nameItself(); // the language or the product's name may have been set since
     if (!placed_) {
         centreWithSize(getWidth(), getHeight());
         placed_ = true;

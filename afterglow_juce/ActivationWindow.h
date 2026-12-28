@@ -22,8 +22,9 @@ class ActivationWindow final : public juce::DocumentWindow {
     static constexpr int kMaxWidth = 960;
     static constexpr int kMaxHeight = 800;
 
-    /// Made hidden: open() shows it. controller must outlive the window.
-    explicit ActivationWindow(LicenseController& controller, const juce::String& title = "Licence");
+    /// Made hidden: open() shows it. controller must outlive the window. Without a title, it has
+    /// the plugin's name and "licence", in the screens' language when it opens.
+    explicit ActivationWindow(LicenseController& controller, const juce::String& title = {});
     ~ActivationWindow() override;
 
     ActivationWindow(const ActivationWindow&) = delete;
@@ -49,6 +50,10 @@ class ActivationWindow final : public juce::DocumentWindow {
     /// which Windows reports even while hidden and macOS once shown, so the frame is added.
     void applyLimits();
 
+    /// Without a title from the plugin: the screens' own, translated.
+    void nameItself();
+
+    const bool titled_;
     ActivationComponent* screens_; // owned by the window, as its content
     bool placed_ = false;
     detail::FloatWithHost float_{*this};
