@@ -106,7 +106,8 @@ TEST_CASE("closable thread: a busy one is let go at the limit, and finishes", "[
         }));
         CHECK_FALSE(t.close(100));
     }
-    CHECK(Clock::now() - t0 >= std::chrono::milliseconds(100));
+    // Not the full 100: a wait on Windows may end up to one clock tick (16 ms) early.
+    CHECK(Clock::now() - t0 >= std::chrono::milliseconds(80));
     CHECK(done->load() == 0); // not waited for, and not killed:
     go->store(true);
     CHECK(waitFor(*done, 1));

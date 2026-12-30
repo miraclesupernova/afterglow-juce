@@ -125,17 +125,20 @@ add_test(NAME afterglow_juce_module_licence
     COMMAND ${CMAKE_COMMAND} -E compare_files ${CMAKE_CURRENT_SOURCE_DIR}/../LICENSE
             ${CMAKE_CURRENT_SOURCE_DIR}/../../LICENSE)
 
-# An SDK answer asked for and not used warns, whichever it is (0 uses them all).
-if(MSVC)
-    set(unused_is_error /we4834)
-else()
-    set(unused_is_error -Werror=unused-result)
-endif()
+# An SDK answer asked for and not used warns, whichever it is (0 uses them all). The build system
+# compiles these when the test runs: the file includes standard headers, which MSVC run directly
+# finds only in a developer prompt. One at a time, as they share the build folder.
 foreach(ignored RANGE 0 7)
-    add_test(NAME afterglow_juce_ignored_answer_${ignored}
-        COMMAND ${CMAKE_CXX_COMPILER} ${syntax_only} ${unused_is_error} -DIGNORED=${ignored}
-                -I${CMAKE_CURRENT_SOURCE_DIR}/../core/include
-                ${CMAKE_CURRENT_SOURCE_DIR}/ignored_answer/ignored_answer.cpp)
+    set(name afterglow_juce_ignored_answer_${ignored})
+    add_library(${name} OBJECT EXCLUDE_FROM_ALL ignored_answer/ignored_answer.cpp)
+    target_include_directories(${name} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../core/include)
+    target_compile_features(${name} PRIVATE cxx_std_17)
+    target_compile_definitions(${name} PRIVATE IGNORED=${ignored})
+    target_compile_options(${name} PRIVATE
+        $<IF:$<CXX_COMPILER_ID:MSVC>,/we4834,-Werror=unused-result>)
+    add_test(NAME ${name}
+        COMMAND ${CMAKE_COMMAND} --build ${CMAKE_BINARY_DIR} --target ${name} --config $<CONFIG>)
+    set_tests_properties(${name} PROPERTIES RESOURCE_LOCK afterglow_build_folder)
 endforeach()
 set_tests_properties(afterglow_juce_ignored_answer_1 afterglow_juce_ignored_answer_2
     afterglow_juce_ignored_answer_3 afterglow_juce_ignored_answer_4 afterglow_juce_ignored_answer_5
