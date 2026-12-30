@@ -182,7 +182,7 @@ class WindowsStranded final : public StrandedSteps {
             return std::nullopt;
         }
         StoredBlob blob = readChecked(names_[i], h.get());
-        if (blob.status != StoredBlob::Status::Found) {
+        if (blob.status != StoredBlob::Result::Found) {
             return std::nullopt;
         }
         return std::move(blob.blob);

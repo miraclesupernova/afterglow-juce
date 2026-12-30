@@ -1,23 +1,30 @@
 // Per-instance session latches. Audio-thread code: no allocation, no locks, no throws.
 #include "afterglow/license_state.hpp"
 
+#include <algorithm>
+
 namespace afterglow {
 namespace {
 
 using S = LicenseState;
 
 /// A session on a floating lease tracks when it lost the lease (whatever the state became:
-/// lease lost, revoked, expired), and forgets it when a lease is held again.
+/// lease lost, revoked, expired). It forgets it when a lease is held again, and is no longer on
+/// one at all once a licence without seats plays: a later denial of that never mutes it.
 Session trackLease(Session session, const Snapshot& snapshot, std::int64_t nowMs) noexcept {
     if (!session.onLease) {
         return session;
     }
-    if (snapshot.state == S::FloatingLeased) {
+    if (allowsNewSession(snapshot)) {
+        session.onLease = snapshot.state == S::FloatingLeased;
         session.leaseLost = false;
     } else if (!session.leaseLost) {
         session.leaseLost = true;
         session.leaseLostAtMs =
             snapshot.state == S::FloatingLeaseLost ? snapshot.leaseLostAtMs : nowMs;
+    } else if (snapshot.state == S::FloatingLeaseLost) {
+        // Held again and lost again while no block ran: the time counts from the last loss.
+        session.leaseLostAtMs = std::max(session.leaseLostAtMs, snapshot.leaseLostAtMs);
     }
     return session;
 }

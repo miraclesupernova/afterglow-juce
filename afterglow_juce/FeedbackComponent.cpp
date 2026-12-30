@@ -107,8 +107,7 @@ FeedbackComponent::~FeedbackComponent() {
 }
 
 void FeedbackComponent::setLinkOpener(std::function<void(const juce::String&)> open) {
-    opener_ = open ? std::move(open)
-                   : [](const juce::String& url) { juce::URL(url).launchInDefaultBrowser(); };
+    opener_ = open ? std::move(open) : [](const juce::String& url) { openPage(url); };
 }
 
 void FeedbackComponent::setClipboard(std::function<void(const juce::String&)> copy) {
@@ -136,7 +135,7 @@ void FeedbackComponent::showingChanged() {
     }
     outbox_.offerHolderEmail();
     ringDrawn_ = 0;
-    shownProblem_ = FeedbackOutbox::Problem::None; // one from while it was hidden is news
+    shownProblem_ = FeedbackOutbox::Problem::NoProblem; // one from while it was hidden is news
     refresh();
     // Once the window around it is in front: a focus given before that doesn't last.
     juce::MessageManager::callAsync([self = juce::Component::SafePointer<FeedbackComponent>(this)] {
@@ -224,9 +223,9 @@ void FeedbackComponent::refresh() {
 
     eyebrow_.setWords(eyebrowWords(branding_, t));
     eyebrow_.setVisible(eyebrow_.getText().isNotEmpty());
-    headline_.setWords(t(thanks                     ? Msg::FeedbackSentTitle
-                         : problem != Problem::None ? Msg::FeedbackNotSentTitle
-                                                    : Msg::FeedbackTitle));
+    headline_.setWords(t(thanks                          ? Msg::FeedbackSentTitle
+                         : problem != Problem::NoProblem ? Msg::FeedbackNotSentTitle
+                                                         : Msg::FeedbackTitle));
     headline_.setVisible(true);
     if (thanks) { // before the fields go, so that the focus has somewhere to be
         const FeedbackOutbox::Draft& sent = outbox_.sent();
@@ -254,7 +253,7 @@ void FeedbackComponent::refresh() {
         focusFirst(hadFocus); // off the fields before they hide
     }
     refreshFields();
-    if (shown_ != before || (problem != Problem::None && problem != problemBefore)) {
+    if (shown_ != before || (problem != Problem::NoProblem && problem != problemBefore)) {
         sayWhatChanged(hadFocus);
     }
     animate();
@@ -299,7 +298,7 @@ void FeedbackComponent::refreshProblem() {
     const ScreenText& t = text();
     const Problem p = outbox_.problem();
     const bool sending = outbox_.state() == State::Sending;
-    const bool inBox = p != Problem::None && p != Problem::BadEmail; // that one by its field
+    const bool inBox = p != Problem::NoProblem && p != Problem::BadEmail; // that one by its field
     const bool other =
         p == Problem::Unreachable || p == Problem::TooMany || p == Problem::Unavailable;
     supportEmail_ = !other                    ? juce::String()
@@ -336,7 +335,7 @@ void FeedbackComponent::sayWhatChanged(bool hadFocus) {
     }
     if (thanking()) {
         announce(headline_.getText() + ". " + thanks_.getText() + ".", false);
-    } else if (problem != Problem::None) {
+    } else if (problem != Problem::NoProblem) {
         announce(headline_.getText() + ". " + problemWords(), true);
     }
     if (hadFocus && problem == Problem::BadEmail) {

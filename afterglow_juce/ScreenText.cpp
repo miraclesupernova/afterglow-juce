@@ -111,8 +111,8 @@ ScreenText::ScreenText() {
     }
 }
 
-ScreenText::ScreenText(const Overrides& overrides)
-    : ScreenText(ScreenLanguage::English, overrides) {}
+ScreenText::ScreenText(std::initializer_list<Overrides::value_type> overrides)
+    : ScreenText(ScreenLanguage::English, Overrides(overrides)) {}
 
 ScreenText::ScreenText(ScreenLanguage language, const Overrides& overrides) : ScreenText() {
     apply(translation(language));

@@ -12,6 +12,8 @@ using afterglow::juce_adapter::ActivationComponent;
 using afterglow::juce_adapter::ActivationWindow;
 using afterglow::juce_adapter::Branding;
 using afterglow::juce_adapter::LicenseController;
+using afterglow::juce_adapter::Theme;
+using afterglow::juce_adapter::themeFor;
 using namespace afterglow::test;
 
 namespace {
@@ -40,25 +42,13 @@ Branding schemed() {
 
 /// Every colour the scheme lets the screens draw: its own, and those derived from them.
 std::set<juce::uint32> allowed(const Branding& b) {
-    const auto p = afterglow::juce_adapter::brandedPalette(b);
-    const auto link = afterglow::juce_adapter::linkColours(b, p);
-    std::set<juce::uint32> out{p.bg,
-                               p.raised,
-                               p.sunken,
-                               p.text,
-                               p.muted,
-                               p.subtle,
-                               p.primary,
-                               p.accent,
-                               p.focus,
-                               p.onPrimary,
-                               p.line,
-                               p.badFg,
-                               p.warnFg,
-                               link.rest.getARGB(),
-                               link.hover.getARGB(),
-                               juce::Colour(p.accent).withAlpha(0.35F).getARGB()};
-    out.insert(0); // transparent: a label's background
+    const Theme t = themeFor(b);
+    std::set<juce::uint32> out{0}; // transparent: a label's background
+    for (const juce::Colour c :
+         {t.bg, t.raised, t.field, t.text, t.text2, t.placeholder, t.accent, t.focus, t.onAccent,
+          t.border, t.bad.fg, t.warn.fg, t.link, t.accent.withAlpha(0.35F)}) {
+        out.insert(c.getARGB());
+    }
     return out;
 }
 
@@ -137,6 +127,28 @@ struct Rig {
     }
 };
 
+/// The colour the window's Powered by link is drawn in under the pointer: its underline's.
+juce::Colour litLink(const Branding& b) {
+    Rig r(ActivationWindow::kWidth, ActivationWindow::kHeight);
+    r.screens.setBranding(b);
+    for (auto* child : r.screens.getChildren()) {
+        if (auto* link = dynamic_cast<afterglow::juce_adapter::PoweredByLink*>(child)) {
+            juce::Image image(juce::Image::ARGB, link->getWidth(), link->getHeight(), true,
+                              juce::SoftwareImageType());
+            {
+                juce::Graphics g(image);
+                link->paintButton(g, true, false);
+            }
+            for (int y = image.getHeight() - 1; y >= 0; --y) {
+                if (const auto c = image.getPixelAt(image.getWidth() / 2, y); c.isOpaque()) {
+                    return c;
+                }
+            }
+        }
+    }
+    return {};
+}
+
 juce::TextEditor* field(juce::Component& c, const juce::String& hintStart) {
     for (auto* child : c.getChildren()) {
         if (auto* e = dynamic_cast<juce::TextEditor*>(child);
@@ -151,39 +163,35 @@ juce::TextEditor* field(juce::Component& c, const juce::String& hintStart) {
 
 TEST_CASE("look: a full scheme takes every slot", "[branding]") {
     const Branding b = schemed();
-    const auto p = afterglow::juce_adapter::brandedPalette(b);
+    const Theme t = themeFor(b);
     const auto& c = b.colours;
-    CHECK(juce::Colour(p.bg) == *c.background);
-    CHECK(juce::Colour(p.raised) == *c.surface);
-    CHECK(juce::Colour(p.sunken) == *c.field);
-    CHECK(juce::Colour(p.text) == *c.text);
-    CHECK(juce::Colour(p.muted) == *c.mutedText);
-    CHECK(juce::Colour(p.primary) == *c.accent); // as given, not derived from b.accent
-    CHECK(juce::Colour(p.focus) == *c.accent);   // the ring in the accent as given
-    CHECK(juce::Colour(p.onPrimary) == *c.accentText);
-    CHECK(juce::Colour(p.line) == *c.border);
-    CHECK(juce::Colour(p.badFg) == *c.error);
-    CHECK(juce::Colour(p.warnFg) == *c.warning);
-    const auto link = afterglow::juce_adapter::linkColours(b, p);
-    CHECK(link.rest == *c.link);
-    CHECK(link.hover == c.link->interpolatedWith(*c.text, 0.5F));
+    CHECK(t.bg == *c.background);
+    CHECK(t.raised == *c.surface);
+    CHECK(t.field == *c.field);
+    CHECK(t.text == *c.text);
+    CHECK(t.text2 == *c.mutedText);
+    CHECK(t.accent == *c.accent); // as given, not derived from b.accent
+    CHECK(t.focus == *c.accent);  // the ring in the accent as given
+    CHECK(t.onAccent == *c.accentText);
+    CHECK(t.border == *c.border);
+    CHECK(t.bad.fg == *c.error);
+    CHECK(t.warn.fg == *c.warning);
+    CHECK(t.link == *c.link);
+    CHECK(litLink(b) == c.link->interpolatedWith(*c.text, 0.5F));
 }
 
 TEST_CASE("look: an accent without its text gets black or white", "[branding]") {
     Branding b;
     b.colours.accent = juce::Colour(0xFFFFE066); // light: black reads on it
-    CHECK(juce::Colour(afterglow::juce_adapter::brandedPalette(b).onPrimary) ==
-          b.colours.accent->contrasting(1.0F));
+    CHECK(themeFor(b).onAccent == b.colours.accent->contrasting(1.0F));
     b.colours.accent = juce::Colour(0xFF101060); // dark: white
-    CHECK(juce::Colour(afterglow::juce_adapter::brandedPalette(b).onPrimary) ==
-          b.colours.accent->contrasting(1.0F));
-    // Without a scheme the theme's link: Afterglow's amber, brightening toward the text.
-    const Branding plain;
-    const auto p = afterglow::juce_adapter::brandedPalette(plain);
-    const juce::Colour amber = afterglow::juce_adapter::themeFor(plain).link;
-    CHECK(afterglow::juce_adapter::linkColours(plain, p).rest == amber);
-    CHECK(afterglow::juce_adapter::linkColours(plain, p).hover ==
-          amber.interpolatedWith(juce::Colour(p.text), 0.5F));
+    CHECK(themeFor(b).onAccent == b.colours.accent->contrasting(1.0F));
+    // Without a scheme of its own the link is the accent's, moving toward the text when lit.
+    Branding tinted;
+    tinted.accent = juce::Colour(0xFFFFB955);
+    const Theme t = themeFor(tinted);
+    REQUIRE(t.link != t.text);
+    CHECK(litLink(tinted) == t.link.interpolatedWith(t.text, 0.5F));
 }
 
 // Nothing to recolour after the fact: each part of each screen draws in the scheme's colours,
@@ -206,10 +214,12 @@ TEST_CASE("look: every colour on the screens comes from the scheme", "[branding]
         // the whole image back from the GPU, and a screen's worth of them outlasts the test.
         const juce::Image::BitmapData pixels(image, juce::Image::BitmapData::readOnly);
         std::set<juce::uint32> stale;
-        for (const auto* theme :
-             {&afterglow::juce_adapter::skin::kDark, &afterglow::juce_adapter::skin::kLight}) {
-            stale.insert({theme->bg, theme->raised, theme->sunken, theme->text, theme->muted,
-                          theme->subtle, theme->line, theme->warnFg});
+        for (const auto lightness : {Branding::Appearance::Dark, Branding::Appearance::Light}) {
+            const Theme t = afterglow::juce_adapter::deriveTheme(lightness, b.accent);
+            for (const juce::Colour c : {t.bg, t.raised, t.field, t.text, t.text2, t.placeholder,
+                                         t.border, t.accent, t.link, t.warn.fg, t.bad.fg}) {
+                stale.insert(c.getARGB());
+            }
         }
         int strays = 0;
         for (int y = 0; y < image.getHeight(); ++y) {

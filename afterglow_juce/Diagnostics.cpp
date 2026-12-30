@@ -5,7 +5,7 @@ namespace {
 
 const char* actionName(Action a) {
     switch (a) {
-    case Action::None:
+    case Action::Nothing:
         return "none";
     case Action::Activate:
         return "activate";
@@ -83,7 +83,7 @@ const char* kindName(Outcome::Kind k) {
 
 const char* problemText(DeviceIdentity::Problem p) {
     switch (p) {
-    case DeviceIdentity::Problem::None:
+    case DeviceIdentity::Problem::NoProblem:
         return "";
     case DeviceIdentity::Problem::NoMachineId:
         return "the system gave no machine ID";
@@ -140,8 +140,8 @@ void device(juce::String& out, const DeviceIdentity& d) {
     const bool sellerRefused =
         d.basis == DeviceIdentity::Basis::Seller && d.problem == DeviceIdentity::Problem::Unusable;
     line(out, "Device ID",
-         !d.deviceId.empty()                          ? juce::String(d.deviceId)
-         : d.problem == DeviceIdentity::Problem::None ? juce::String("not read yet")
+         !d.deviceId.empty()                               ? juce::String(d.deviceId)
+         : d.problem == DeviceIdentity::Problem::NoProblem ? juce::String("not read yet")
          : sellerRefused
              ? juce::String("none, the plugin's own machine ID was refused (its resolver threw, "
                             "or the ID isn't 16 to 256 printable ASCII characters, not all one)")
@@ -182,7 +182,7 @@ void licence(juce::String& out, const View& v) {
     }
     line(out, "Clock behind", v.clockBehind ? juce::String("yes") : juce::String());
     line(out, "Server refuses this build", juce::String(v.serviceProblem));
-    if (v.lastAction != Action::None || v.last.kind != Outcome::Kind::Idle) {
+    if (v.lastAction != Action::Nothing || v.last.kind != Outcome::Kind::Idle) {
         line(out, "Last action",
              juce::String(actionName(v.lastAction)) + " at " + isoTime(v.lastAtUnix) + ": " +
                  kindName(v.last.kind) + (v.last.code.empty() ? "" : " " + v.last.code));

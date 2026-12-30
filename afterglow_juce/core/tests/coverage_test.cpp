@@ -46,7 +46,8 @@ TEST_CASE("hasEntitlement: only an exact code of a valid licence", "[coverage]")
         INFO("ent [" << c.ent << "], valid " << c.valid << ", code [" << c.code << "]");
         Claims claims = valid(c.ent);
         claims.valid = c.valid;
-        CHECK(hasEntitlement(claims, c.code) == c.want);
+        CHECK(hasEntitlement(claims, c.code, 0) == c.want);
+        CHECK(afterglow::detail::listsEntitlement(claims, c.code) == c.want);
     }
 }
 
@@ -157,7 +158,7 @@ TEST_CASE("hasEntitlement: a code with its own end stops at it", "[coverage]") {
     at = claims;
     CHECK(afterglow::settleEntitlements(at, 2000) == 3000);
     CHECK(at.ent == "midi surround");
-    CHECK_FALSE(hasEntitlement(at, "stems"));
+    CHECK_FALSE(afterglow::detail::listsEntitlement(at, "stems"));
     at = claims;
     CHECK(afterglow::settleEntitlements(at, 3000) == afterglow::kNever);
     CHECK(at.ent == "midi");

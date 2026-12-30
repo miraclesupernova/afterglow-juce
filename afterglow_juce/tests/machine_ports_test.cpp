@@ -122,7 +122,8 @@ TEST_CASE("makeBackend keeps the migration marker and guards the seller's hook")
         throw std::runtime_error("the old licence's folder is gone");
     };
     auto throwing = afterglow::juce_adapter::makeBackend(config, noFolder());
-    CHECK(throwing->legacyLicense().kind() == afterglow::juce_adapter::LegacyLicense::Kind::None);
+    CHECK(throwing->legacyLicense().kind() ==
+          afterglow::juce_adapter::LegacyLicense::Kind::Nothing);
     CHECK(throwing->migrationSettled()); // no licence folder: nothing to migrate into
 }
 
@@ -134,8 +135,8 @@ TEST_CASE("LegacyLicense keeps a file byte for byte, and empty is nothing") {
     const auto file = LegacyLicense::file(juce::MemoryBlock(raw.data(), raw.size()));
     CHECK(file.kind() == LegacyLicense::Kind::File);
     CHECK(file.data() == raw);
-    CHECK(LegacyLicense::file(juce::MemoryBlock()).kind() == LegacyLicense::Kind::None);
-    CHECK(LegacyLicense::key("  ").kind() == LegacyLicense::Kind::None);
+    CHECK(LegacyLicense::file(juce::MemoryBlock()).kind() == LegacyLicense::Kind::Nothing);
+    CHECK(LegacyLicense::key("  ").kind() == LegacyLicense::Kind::Nothing);
     CHECK(LegacyLicense::key(" OLD-1 ").data() == "OLD-1");
 }
 

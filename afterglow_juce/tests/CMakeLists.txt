@@ -5,16 +5,20 @@ juce_add_console_app(afterglow_juce_tests PRODUCT_NAME "afterglow_juce_tests" NE
 target_sources(afterglow_juce_tests PRIVATE
     test_main.cpp
     controller_test.cpp
+    controller_words_test.cpp
     controller_migration_test.cpp
     controller_recheck_test.cpp
     controller_content_test.cpp
     closing_test.cpp
+    closing_threads_test.cpp
     diagnostics_test.cpp
     branding_test.cpp
     look_and_size_test.cpp
     screen_text_test.cpp
     languages_test.cpp
     transport_test.cpp
+    transport_linux_test.cpp
+    open_page_test.cpp
     feedback_outbox_test.cpp
     feedback_form_test.cpp
     feedback_use_test.cpp
@@ -22,6 +26,9 @@ target_sources(afterglow_juce_tests PRIVATE
     real_api_test.cpp
     machine_ports_test.cpp
     screens_test.cpp
+    screens_showing_test.cpp
+    screens_fields_test.cpp
+    test_mode_test.cpp
     buy_and_trial_screens_test.cpp
     download_screens_test.cpp
     update_download_test.cpp
@@ -35,6 +42,7 @@ target_sources(afterglow_juce_tests PRIVATE
     window_sheet_test.cpp
     icon_fuzz_test.cpp
     public_names_test.cpp
+    macro_names_test.cpp
     update_row_test.cpp
     window_focus_test.cpp
     float_with_host_test.cpp
@@ -58,7 +66,12 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux") # see x11_atoms.cpp
     target_link_libraries(afterglow_juce_tests PRIVATE X11::X11)
 endif()
 # Long enough for the slowest, the icon fuzz test: over two minutes on a slow Windows laptop.
-catch_discover_tests(afterglow_juce_tests PROPERTIES TIMEOUT 300)
+# The sanitizers slow the previews, hundreds of pictures, several times over.
+set(test_seconds 300)
+if(AFTERGLOW_SANITIZE)
+    set(test_seconds 1200)
+endif()
+catch_discover_tests(afterglow_juce_tests PROPERTIES TIMEOUT ${test_seconds})
 get_target_property(afterglow_juce_test_sources afterglow_juce_tests SOURCES)
 list(TRANSFORM afterglow_juce_test_sources PREPEND ${CMAKE_CURRENT_SOURCE_DIR}/)
 afterglow_werror(afterglow_juce_tests ${afterglow_juce_test_sources})
@@ -106,3 +119,39 @@ foreach(floor_case below_floor at_floor)
 endforeach()
 set_tests_properties(afterglow_juce_juce_floor_below_floor PROPERTIES
     PASS_REGULAR_EXPRESSION "afterglow_juce needs JUCE 7.0.3 or later")
+
+# Whoever copies the module's folder alone gets its licence with it: the same as the SDK's.
+add_test(NAME afterglow_juce_module_licence
+    COMMAND ${CMAKE_COMMAND} -E compare_files ${CMAKE_CURRENT_SOURCE_DIR}/../LICENSE
+            ${CMAKE_CURRENT_SOURCE_DIR}/../../LICENSE)
+
+# An SDK answer asked for and not used warns, whichever it is (0 uses them all).
+if(MSVC)
+    set(unused_is_error /we4834)
+else()
+    set(unused_is_error -Werror=unused-result)
+endif()
+foreach(ignored RANGE 0 7)
+    add_test(NAME afterglow_juce_ignored_answer_${ignored}
+        COMMAND ${CMAKE_CXX_COMPILER} ${syntax_only} ${unused_is_error} -DIGNORED=${ignored}
+                -I${CMAKE_CURRENT_SOURCE_DIR}/../core/include
+                ${CMAKE_CURRENT_SOURCE_DIR}/ignored_answer/ignored_answer.cpp)
+endforeach()
+set_tests_properties(afterglow_juce_ignored_answer_1 afterglow_juce_ignored_answer_2
+    afterglow_juce_ignored_answer_3 afterglow_juce_ignored_answer_4 afterglow_juce_ignored_answer_5
+    afterglow_juce_ignored_answer_6 afterglow_juce_ignored_answer_7 PROPERTIES
+    PASS_REGULAR_EXPRESSION "nodiscard|C4834")
+
+# HiddenSymbols.cmake reads what nm says, C names too: echo stands in for nm, and says the
+# "binary" it is given.
+find_program(AFTERGLOW_ECHO echo)
+if(AFTERGLOW_ECHO)
+    foreach(symbol _afterglow_crypto_wipe __ZN9afterglow8Licensing4tickEx _GetPluginFactory)
+        add_test(NAME afterglow_juce_exported${symbol}
+            COMMAND ${CMAKE_COMMAND} "-DBINARY=0000000000001000 T ${symbol}" -DNM=${AFTERGLOW_ECHO}
+                    -P ${CMAKE_CURRENT_SOURCE_DIR}/../../cmake/HiddenSymbols.cmake)
+    endforeach()
+    set_tests_properties(afterglow_juce_exported_afterglow_crypto_wipe
+        afterglow_juce_exported__ZN9afterglow8Licensing4tickEx PROPERTIES
+        PASS_REGULAR_EXPRESSION "1 of the SDK's are exported")
+endif()

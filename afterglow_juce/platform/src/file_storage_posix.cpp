@@ -5,8 +5,11 @@
 #include "afterglow/platform/paths.hpp"
 #include "io.hpp"
 
+#include <atomic>
 #include <cerrno>
+#include <dirent.h>
 #include <fcntl.h>
+#include <string_view>
 #include <sys/stat.h>
 #include <unistd.h>
 #include <utility>
@@ -41,6 +44,46 @@ bool flush(int fd) {
     return ::fsync(fd) == 0;
 }
 
+/// Between a temporary file's name and the licence file's: "license.agl.4242-7.tmp".
+constexpr std::string_view kTemporaryEnd = ".tmp";
+
+/// Makes a new temporary file beside file, for the user alone, and gives its name. O_EXCL:
+/// another format in this process counts its own files, and may have taken the name. O_CLOEXEC:
+/// a program the host starts meanwhile doesn't get the licence with it.
+int createTemporary(const std::string& file, std::string& name) {
+    static std::atomic<unsigned> counter{0};
+    for (int attempt = 0; attempt < 100; ++attempt) {
+        name = file + "." + std::to_string(::getpid()) + "-" + std::to_string(counter++);
+        name += kTemporaryEnd;
+        const int fd =
+            ::open(name.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600);
+        if (fd >= 0 || errno != EEXIST) {
+            return fd;
+        }
+    }
+    return -1;
+}
+
+/// Deletes the temporary files writes left when their process was killed: each holds a licence
+/// and its credential. Under the licence's lock, as every write and removal is, so none is a
+/// write under way.
+void discardLeftovers(const std::string& directory, const std::string& file) {
+    const std::string start = file.substr(directory.size() + 1) + ".";
+    DIR* const folder = ::opendir(directory.c_str());
+    if (folder == nullptr) {
+        return;
+    }
+    while (const dirent* entry = ::readdir(folder)) {
+        const std::string_view name = entry->d_name;
+        if (name.size() > start.size() + kTemporaryEnd.size() &&
+            name.substr(0, start.size()) == start &&
+            name.substr(name.size() - kTemporaryEnd.size()) == kTemporaryEnd) {
+            ::unlink((directory + "/" + std::string(name)).c_str());
+        }
+    }
+    ::closedir(folder);
+}
+
 } // namespace
 
 FileStorage::FileStorage(std::string directory)
@@ -52,11 +95,11 @@ StoredBlob FileStorage::read() {
     // something writes to it, and the plugin's read would never return.
     const int fd = ::open(file_.c_str(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
     if (fd < 0) {
-        out.status = errno == ENOENT ? StoredBlob::Status::Missing : StoredBlob::Status::Failed;
+        out.status = errno == ENOENT ? StoredBlob::Result::Missing : StoredBlob::Result::Failed;
         return out;
     }
     struct stat st{};
-    out.status = StoredBlob::Status::Failed;
+    out.status = StoredBlob::Result::Failed;
     if (::fstat(fd, &st) == 0 && S_ISREG(st.st_mode)) { // the loop below caps the size
         std::string data;
         char buf[8192];
@@ -70,7 +113,7 @@ StoredBlob FileStorage::read() {
                 break;
             }
             if (n == 0) {
-                out.status = StoredBlob::Status::Found;
+                out.status = StoredBlob::Result::Found;
                 break;
             }
             data.append(buf, static_cast<std::size_t>(n));
@@ -78,7 +121,7 @@ StoredBlob FileStorage::read() {
         out.blob = std::move(data);
     }
     ::close(fd);
-    if (out.status != StoredBlob::Status::Found) {
+    if (out.status != StoredBlob::Result::Found) {
         out.blob.clear();
     }
     return out;
@@ -88,8 +131,9 @@ bool FileStorage::write(const std::string& blob) {
     if (blob.size() > kMaxLicenseCacheBytes || !detail::makeDirectories(directory_)) {
         return false;
     }
-    std::string temp = file_ + ".XXXXXX";
-    const int fd = ::mkstemp(temp.data());
+    discardLeftovers(directory_, file_);
+    std::string temp;
+    const int fd = createTemporary(file_, temp);
     if (fd < 0) {
         return false;
     }
@@ -109,6 +153,7 @@ bool FileStorage::write(const std::string& blob) {
 }
 
 bool FileStorage::remove() {
+    discardLeftovers(directory_, file_);
     return ::unlink(file_.c_str()) == 0 || errno == ENOENT;
 }
 

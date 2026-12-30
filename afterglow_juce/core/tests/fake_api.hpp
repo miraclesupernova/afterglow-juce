@@ -18,6 +18,7 @@
 #include <deque>
 #include <functional>
 #include <map>
+#include <mutex>
 #include <optional>
 #include <string>
 #include <vector>
@@ -67,7 +68,8 @@ struct FakeLicense {
     bool owned = false;
 };
 
-/// The fake client API.
+/// The fake client API. Requests may come from several threads; what a test sets is set while
+/// none is on its way, unless it says "Any thread".
 class FakeApi : public Transport {
   public:
     explicit FakeApi(const FakeClock& serverClock);
@@ -110,11 +112,19 @@ class FakeApi : public Transport {
     /// Called with every answer's body before it is sent, to forge or garble it.
     std::function<void(std::string& body)> tamper;
 
+    /// The next request is served, and its answer lost on the way back (status 0).
+    bool loseAnswer = false;
+
     HttpResponse send(const HttpRequest& request) override;
 
     /// The seller removes a device's activation (the console's "deactivate").
     void removeSeat(const std::string& licenseId, const std::string& deviceId) {
         seats_[licenseId].erase(deviceId);
+    }
+
+    /// Whether the device holds a seat of the licence.
+    bool holdsSeat(const std::string& licenseId, const std::string& deviceId) {
+        return seats_[licenseId].count(deviceId) != 0;
     }
 
     /// The customer's connected machine answers a device request with the serial
@@ -150,8 +160,13 @@ class FakeApi : public Transport {
 
     /// Requests whose path ends with suffix.
     int calls(const std::string& suffix) const;
-    /// Every request received.
+    /// Every request received. For a test on one thread, or once every worker has ended.
     const std::vector<HttpRequest>& requests() const { return requests_; }
+    /// The same, copied: for a test whose worker may be sending.
+    std::vector<HttpRequest> received() const {
+        const std::lock_guard<std::recursive_mutex> lock(m_);
+        return requests_;
+    }
 
     /// Signs payload (a claims object) as the server would.
     std::string sign(const std::string& payload) const;
@@ -202,6 +217,9 @@ class FakeApi : public Transport {
     int leasesHeldByOthers(const std::string& licenseId, const std::string& device) const;
     std::string newCredential();
 
+    /// Held for a whole request: two controllers' workers may send at once. Recursive, as a
+    /// test's tamper() may ask the server something.
+    mutable std::recursive_mutex m_;
     const FakeClock& clock_;
     std::uint8_t secret_[64]{};
     std::uint8_t public_[32]{};

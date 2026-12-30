@@ -41,7 +41,7 @@ ButtonRole buttonRole(const juce::Button& button);
 void setButtonIcon(juce::Button& button, Icon icon);
 Icon buttonIcon(const juce::Button& button);
 /// Makes a button small: 32 pixels tall, with less room at its sides.
-void setButtonSmall(juce::Button& button, bool small);
+void setButtonSmall(juce::Button& button, bool isSmall);
 bool buttonSmall(const juce::Button& button);
 /// Shows the spinner in place of a button's icon while its action runs.
 void setButtonBusy(juce::Button& button, bool busy);
@@ -63,14 +63,9 @@ class SkinLookAndFeel : public juce::LookAndFeel_V4 {
     explicit SkinLookAndFeel(const Branding& branding);
     /// A theme of the plugin's own, with the branding's typefaces.
     SkinLookAndFeel(const Theme& theme, const Branding& branding);
-    /// SDK 0.9.1's palette: the neutral theme of its lightness, with its colours in their
-    /// slots.
-    explicit SkinLookAndFeel(const skin::Palette& palette);
 
     /// The theme in use, for components that paint themselves.
     const Theme& theme() const noexcept { return theme_; }
-    /// The theme in SDK 0.9.1's palette slots.
-    const skin::Palette& palette() const noexcept { return palette_; }
     /// The typefaces in use.
     const Branding::Fonts& fonts() const noexcept { return fonts_; }
 
@@ -130,7 +125,6 @@ class SkinLookAndFeel : public juce::LookAndFeel_V4 {
 
     Theme theme_;
     Branding::Fonts fonts_;
-    skin::Palette palette_;
     juce::Font withJapanese(const juce::Font& font, float size, int weight) const;
     bool focusVisible_ = false;
     bool japanese_ = false;

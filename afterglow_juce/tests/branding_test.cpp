@@ -75,7 +75,7 @@ TEST_CASE("branding: an accent's colours match the server's", "[branding]") {
         std::getline(f, on, '\t');
         std::getline(f, adjusted, '\t');
         INFO(line);
-        const auto got = afterglow::juce_adapter::deriveAccent(
+        const auto got = afterglow::juce_adapter::detail::deriveAccent(
             juce::Colour(hexColour(accent)),
             theme == "light" ? Branding::Appearance::Light : Branding::Appearance::Dark);
         CHECK(got.primary == hexColour(primary));
@@ -88,25 +88,22 @@ TEST_CASE("branding: an accent's colours match the server's", "[branding]") {
     CHECK(cases >= 100);
 }
 
-// The palette (0.9.1's slots) is the theme's: neutral graphite without an accent, the derived
-// accent with one, on the same neutral background.
+// Neutral graphite without an accent, the derived accent with one, on the same background.
 TEST_CASE("branding: without an accent, the neutral theme", "[branding]") {
-    using afterglow::juce_adapter::brandedPalette;
     using afterglow::juce_adapter::themeFor;
     Branding b;
     b.appearance = Branding::Appearance::Dark;
-    CHECK(brandedPalette(b).bg == 0xFF161618U); // tokens.json neutral dark bg
-    CHECK(brandedPalette(b).primary == 0xFFEFEEF1U);
-    CHECK(brandedPalette(b).onPrimary == 0xFF100C14U);
+    CHECK(themeFor(b).bg == juce::Colour(0xFF161618U));
+    CHECK(themeFor(b).accent == juce::Colour(0xFFEFEEF1U));
+    CHECK(themeFor(b).onAccent == juce::Colour(0xFF100C14U));
     b.appearance = Branding::Appearance::Light;
-    const auto light = brandedPalette(b);
-    CHECK(light.primary == 0xFF1E1C23U);
-    CHECK(light.bg == themeFor(b).bg.getARGB());
+    const auto light = themeFor(b);
+    CHECK(light.accent == juce::Colour(0xFF1E1C23U));
+    CHECK_FALSE(light.dark);
     b.accent = juce::Colour(0xFF3B82F6);
-    CHECK(brandedPalette(b).primary == themeFor(b).accent.getARGB());
-    CHECK(brandedPalette(b).focus == themeFor(b).focus.getARGB());
-    CHECK(brandedPalette(b).primary != light.primary);
-    CHECK(brandedPalette(b).bg == light.bg);
+    CHECK(themeFor(b).accent != light.accent);
+    CHECK(themeFor(b).focus != light.focus);
+    CHECK(themeFor(b).bg == light.bg);
 }
 
 TEST_CASE("branding: the screens in the plugin's colours, theme and logo", "[branding][screens]") {

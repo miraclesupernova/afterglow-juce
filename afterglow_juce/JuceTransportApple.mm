@@ -71,6 +71,7 @@ class JuceTransport::Connection {
     bool done_ = false;                // ... has completed
     bool failed_ = false;              // ... with an error, or too large a body
     int status_ = 0;
+    std::string retryAfter_;
     juce::int64 expected_ = -1; // its Content-Length, -1 if none
     std::string body_;
     const Sink* sink_ = nullptr; // a fetch's: the body goes here, not to body_
@@ -145,6 +146,7 @@ HttpResponse JuceTransport::Connection::send(const juce::String& url, const Http
         done_ = false;
         failed_ = false;
         status_ = 0;
+        retryAfter_.clear();
         expected_ = -1;
         body_.clear();
         [task_ resume];
@@ -159,7 +161,7 @@ HttpResponse JuceTransport::Connection::send(const juce::String& url, const Http
         if (!inTime || failed_ || cancelled_ || !wholeBody(expected_, body_.size())) {
             return {};
         }
-        return HttpResponse{status_, std::move(body_)};
+        return HttpResponse{status_, std::move(body_), std::move(retryAfter_)};
     }
 }
 
@@ -222,7 +224,12 @@ void JuceTransport::Connection::responded(NSURLSessionTask* task, NSURLResponse*
         return;
     }
     if ([response isKindOfClass:[NSHTTPURLResponse class]]) {
-        status_ = static_cast<int>(static_cast<NSHTTPURLResponse*>(response).statusCode);
+        auto* http = static_cast<NSHTTPURLResponse*>(response);
+        status_ = static_cast<int>(http.statusCode);
+        const id wait = [http.allHeaderFields objectForKey:@"Retry-After"]; // any case of it
+        const char* said =
+            [wait isKindOfClass:[NSString class]] ? static_cast<NSString*>(wait).UTF8String : nil;
+        retryAfter_ = said != nullptr ? said : "";
     }
     expected_ = response.expectedContentLength; // NSURLResponseUnknownLength is -1
 }

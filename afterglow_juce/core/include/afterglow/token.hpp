@@ -137,6 +137,12 @@ std::optional<Claims> verifyToken(std::string_view token, const std::vector<Publ
 std::optional<Claims> verifyFor(std::string_view token, const std::vector<PublicKey>& keys,
                                 std::int64_t nowUnixSeconds, const Expect& want) noexcept;
 
+/// The claims of a stored token that is genuine and about want, whatever the time: not proof that
+/// anything may play, only of what the server last said and when (validatedAt), which orders two
+/// answers. Nothing without a licence ID to check it against.
+std::optional<Claims> verifySigned(std::string_view token, const std::vector<PublicKey>& keys,
+                                   const Expect& want) noexcept;
+
 /// The claims of a stored token that verifyFor() refuses only because it was issued more than
 /// the allowed skew ahead of nowUnixSeconds: genuine, about want, not yet expired, but from the
 /// future as this machine's clock sees it, so this computer's clock is behind the server's.

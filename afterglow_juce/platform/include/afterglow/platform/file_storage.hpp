@@ -4,8 +4,9 @@
 /// write() creates the folder (0700) if needed, writes a temporary file (0600) beside the
 /// licence file, flushes it, renames it over the licence file and, on POSIX, flushes the folder. A
 /// reader therefore sees the old file or the new one, never part of either, and a crash or
-/// power cut leaves one of the two. Callers serialise writers with FileLock; readers never
-/// take the lock.
+/// power cut leaves one of the two. Callers serialise writers and remove() with FileLock; readers
+/// never take the lock. Under it, write() and remove() delete the temporary files a killed
+/// process left.
 ///
 /// On Windows the folder and file take the per-user ACL of the local app data folder they
 /// are made in. The rename has POSIX semantics (Windows 10 1607 and later, on NTFS), so it

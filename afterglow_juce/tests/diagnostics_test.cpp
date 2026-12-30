@@ -133,7 +133,7 @@ TEST_CASE("diagnostics: what identified the computer, and why", "[diagnostics]")
                           "(linux, fingerprint spec v1)"));
     v.diagnostics.device.basis = DeviceIdentity::Basis::Seller;
     v.diagnostics.device.source = "the plugin's own machine ID";
-    v.diagnostics.device.platformProblem = DeviceIdentity::Problem::None;
+    v.diagnostics.device.platformProblem = DeviceIdentity::Problem::NoProblem;
     v.diagnostics.device.problem = DeviceIdentity::Problem::Unusable;
     v.diagnostics.device.deviceId.clear();
     report = afterglow::juce_adapter::diagnosticsReport(v, kNow);

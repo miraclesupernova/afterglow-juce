@@ -9,7 +9,7 @@
 using afterglow::ContentKey;
 using afterglow::LicenseState;
 using afterglow::juce_adapter::LicenseController;
-using Status = afterglow::OpenedContent::Status;
+using Result = afterglow::OpenedContent::Result;
 using namespace afterglow::test;
 
 namespace {
@@ -39,7 +39,7 @@ struct Rig {
             return std::make_unique<FakeBackend>(api, machine, api, file);
         });
     }
-    Status open(const LicenseController& c) const {
+    Result open(const LicenseController& c) const {
         return c.openContent(sealed.data(), sealed.size()).status;
     }
     void activate(LicenseController& c) const {
@@ -57,7 +57,7 @@ struct Rig {
 TEST_CASE("content: locked until a licence, then open through a refusal", "[controller]") {
     Rig r;
     auto c = r.plugin();
-    CHECK(r.open(*c) == Status::Locked); // before start(): at once, with no licence read
+    CHECK(r.open(*c) == Result::Locked); // before start(): at once, with no licence read
     r.activate(*c);
     const auto got = c->openContent(r.sealed.data(), r.sealed.size());
     REQUIRE(got);
@@ -67,11 +67,11 @@ TEST_CASE("content: locked until a licence, then open through a refusal", "[cont
     r.api.license(c->view().licenseId).code = "REVOKED";
     c->checkNow();
     REQUIRE(waitFor([&] { return c->published().state == LicenseState::Revoked; }));
-    CHECK(r.open(*c) == Status::Opened);
+    CHECK(r.open(*c) == Result::Opened);
     c.reset();
     c = r.plugin();
     c->start();
-    CHECK(r.open(*c) == Status::Locked);
+    CHECK(r.open(*c) == Result::Locked);
 }
 
 TEST_CASE("content: a new key joins those a session has", "[controller]") {
@@ -82,8 +82,8 @@ TEST_CASE("content: a new key joins those a session has", "[controller]") {
     const auto fresh = sealedContent(filled(0xB2), "x");
     c->checkNow();
     REQUIRE(waitFor(
-        [&] { return c->openContent(fresh.data(), fresh.size()).status == Status::Opened; }));
-    CHECK(r.open(*c) == Status::Opened);
+        [&] { return c->openContent(fresh.data(), fresh.size()).status == Result::Opened; }));
+    CHECK(r.open(*c) == Result::Opened);
 }
 
 // The seller made a key and shipped the build that needs it just after this plugin's daily check:
@@ -97,8 +97,8 @@ TEST_CASE("content: a key the licence hasn't brought is asked for", "[controller
     const auto tries = [&] { return c->openContent(fresh.data(), fresh.size()).status; };
     r.server.advance(3'700); // since its last check; the next is due in most of a day
     r.machine.advance(3'700);
-    CHECK(tries() == Status::NoKey);
-    REQUIRE(waitFor([&] { return tries() == Status::Opened; }));
+    CHECK(tries() == Result::NoKey);
+    REQUIRE(waitFor([&] { return tries() == Result::Opened; }));
 }
 
 // A host renders right after it loads: the first call waits for the licence file, on whichever
@@ -113,7 +113,7 @@ TEST_CASE("content: the first call waits for the licence file", "[controller]") 
     auto c = r.plugin([] { std::this_thread::sleep_for(std::chrono::milliseconds(100)); });
     c->start();
     auto status = std::async(std::launch::async, [&] { return r.open(*c); });
-    CHECK(status.get() == Status::Opened);
+    CHECK(status.get() == Result::Opened);
 }
 
 TEST_CASE("content: a licence file that never answers holds nobody for long", "[controller]") {
@@ -122,7 +122,7 @@ TEST_CASE("content: a licence file that never answers holds nobody for long", "[
     auto c = r.plugin([&go] { go.wait(20'000); });
     c->start();
     const auto from = juce::Time::getMillisecondCounter();
-    CHECK(r.open(*c) == Status::Locked);
+    CHECK(r.open(*c) == Result::Locked);
     const auto waited = juce::Time::getMillisecondCounter() - from;
     CHECK(waited >= 900);
     CHECK(waited < 5'000);

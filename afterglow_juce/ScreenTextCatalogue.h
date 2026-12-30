@@ -45,9 +45,11 @@
     X(OutcomeUnreachable, "outcome.unreachable", "Couldn't reach the licence server. Check your connection and try again.") \
     X(OutcomeNotSaved, "outcome.not_saved", "Activated, but the licence file couldn't be saved yet. It will be retried.") \
     X(OutcomeReleaseNotSaved, "outcome.release_not_saved", "The seat is free, but the licence file couldn't be updated. Check that the plugin can write to its licence folder.") \
+    X(OutcomeStopped, "outcome.stopped", "Something went wrong and licensing has stopped. Quit your DAW and open it again.") \
+    X(OutcomeSeatStillHeld, "outcome.seat_still_held", "Removed here, but this computer may still be using a seat. To free it, activate here again, then remove it again.") \
     X(OutcomeRequestSaved, "outcome.request_saved", "Request saved. On a computer that's online, open the seller's activation page with your serial and this file, then load the licence file you get here.") \
     X(OutcomeAccessDenied, "outcome.access_denied", "The request was denied in the browser. Nothing changed.") \
-    X(OutcomeNotTrusted, "outcome.not_trusted", "The licence server's answer couldn't be verified. Check this computer's date and time, then sign in with your account again.") \
+    X(OutcomeNotTrusted, "outcome.not_trusted", "The licence server's answer couldn't be verified. Install the latest version of the plugin and try again, or contact the seller.") \
     X(OutcomeGrantExpired, "outcome.grant_expired", "The code expired before it was approved. Choose Sign in with your account to get a new one.") \
     X(OutcomeFileInvalid, "outcome.file_invalid", "That licence file doesn't answer this computer's latest request. Make a new request file and try again.") \
     X(OutcomeNoRequest, "outcome.no_request", "Save a request file first: the licence file must answer it.") \
@@ -58,6 +60,7 @@
     X(OutcomeTooManyActivations, "outcome.too_many_activations", "This licence is active on its maximum number of computers. Deactivate one, then try again.") \
     X(OutcomeNoSeats, "outcome.no_seats", "Every seat of this licence is in use. Try again when one is free.") \
     X(OutcomeTrialUsed, "outcome.trial_used", "The trial on this computer has already been used.") \
+    X(OutcomeLicenseHeld, "outcome.license_held", "This computer already has a licence for this plugin, and a trial would replace it. If the licence has ended, renew it and check again.") \
     X(OutcomeExpired, "outcome.expired", "This licence has expired.") \
     X(OutcomeRevoked, "outcome.revoked", "This licence is suspended or revoked. Please contact the seller.") \
     X(OutcomeNotActivated, "outcome.not_activated", "This computer is no longer activated. Enter your serial again.") \
@@ -75,6 +78,7 @@
     X(OutcomeOfflineNotAllowed, "outcome.offline_not_allowed", "This licence doesn't allow activating a computer that is offline.") \
     X(OutcomeRequestRefused, "outcome.request_refused", "The licence server didn't accept the request ({code}). Install the latest version of the plugin, or contact the seller.") \
     X(OutcomeBuildRefused, "outcome.build_refused", "The licence server doesn't accept this copy of the plugin ({code}). Install the latest version, or contact the seller.") \
+    X(OutcomeUpgradeRequired, "outcome.upgrade_required", "This version of the plugin is too old for the licence server. Install the latest version, then try again.") \
     X(OutcomeServerTrouble, "outcome.server_trouble", "The licence server can't answer right now. Try again in a few minutes.") \
     X(OutcomeOther, "outcome.other", "Something went wrong ({code}). Please try again, or contact the seller.") \
     X(OutcomeNoCode, "outcome.no_code", "no code") \
@@ -89,6 +93,7 @@
     X(ResultReleased, "result.released", "Others can use the seat now.") \
     X(ResultBorrowedUntil, "result.borrowed_until", "Borrowed until {date_time}: the seat stays on this computer, even offline.") \
     X(ResultBorrowed, "result.borrowed", "Borrowed.") \
+    X(ResultBorrowNotSaved, "result.borrow_not_saved", "Borrowed, but not saved on this computer yet. Stay online and keep the plugin open: it tries again.") \
     X(ResultRemoved, "result.removed", "Removed from this computer. To use it here again, enter your serial or sign in with your account.") \
     X(ResultMigrated, "result.migrated", "Your licence from the earlier version was carried over.") \
     X(ResultBetaOn, "result.beta_on", "You'll be offered beta versions too.") \
@@ -109,6 +114,8 @@
     X(DetailsTrialEnds, "details.trial_ends", "Your trial ends on {date}.") \
     X(DetailsLicence, "details.licence", "Licence {id}") \
     X(DetailsBuildRefused, "details.build_refused", "Your licence can't be checked: the licence server doesn't accept this copy of the plugin ({code}). Install the latest version, or contact the seller.") \
+    X(DetailsUpgradeRequired, "details.upgrade_required", "Your licence can't be checked: this version of the plugin is too old. Install the latest version.") \
+    X(DetailsNotTrusted, "details.not_trusted", "Your licence can't be checked: the licence server's answer couldn't be verified. Install the latest version, or contact the seller.") \
     X(UpdateAvailable, "update.available", "Version {version} is available.") \
     X(UpdateDownload, "update.download", "Download {version}") \
     X(UpdateFromSeller, "update.from_seller", "Version {version} is available from the seller.") \
@@ -118,6 +125,7 @@
     X(UpdateAsking, "update.asking", "Getting version {version}...") \
     X(UpdateDownloading, "update.downloading", "Downloading version {version}: {percent}%") \
     X(UpdateSaved, "update.saved", "Version {version} is in {folder} as \"{file}\". Quit your DAW, then open it to install.") \
+    X(UpdateGone, "update.gone", "Version {version} was downloaded, but it's no longer in {folder}. Download it again?") \
     X(UpdateFailed, "update.failed", "Version {version} didn't download. Try again, or get it from the download page.") \
     X(UpdateNotSaved, "update.not_saved", "Version {version} couldn't be saved in {folder}. Get it from the download page.") \
     X(UpdateDownloadPage, "update.download_page", "Open download page") \
@@ -129,8 +137,7 @@
     X(ButtonRenew, "button.renew", "Renew") \
     X(ButtonCheck, "button.check", "Check now") \
     X(ButtonRemove, "button.remove", "Remove from this computer") \
-    X(ButtonConfirmRemove, "button.confirm_remove", "Click again to remove") \
-    X(ButtonRelease, "button.release", "Give seat back") \
+    X(ButtonGiveBack, "button.release", "Give seat back") \
     X(ButtonLease, "button.lease", "Take a seat") \
     X(ButtonBorrow, "button.borrow", "Borrow for 7 days") \
     X(ButtonSaveRequest, "button.save_request", "Save request file...") \
@@ -146,12 +153,11 @@
     X(ButtonNews, "button.news", "Also email me news and offers") \
     X(ChooserSaveRequest, "chooser.save_request", "Save the device request") \
     X(ChooserLoadFile, "chooser.load_file", "Load the licence file") \
-    X(MessageWorking, "message.working", "Working...") \
-    X(MessageConfirmRemove, "message.confirm_remove", "This forgets the licence on this computer: to use it here again, you'll need your serial or to sign in with your account.") \
     X(MessageLinkCopied, "message.link_copied", "Link copied. Open it in a browser, on this computer or another.") \
     X(MessageDiagnosticsCopied, "message.diagnostics_copied", "Copied. Paste it into your message to support.") \
     X(MessageDropFile, "message.drop_file", "Drop to load the licence file") \
     X(MessageSignInHint, "message.sign_in_hint", "Approve this computer in your browser, signed in with the email you bought with. Check that the page shows this code.") \
+    X(BadgeTestMode, "badge.test_mode", "Test mode") \
     X(BadgePoweredBy, "badge.powered_by", "Powered by {afterglow}") \
     X(NoticeChanged, "notice.changed", "Your licence changed: {headline}. Plugins already open keep working until they are reloaded.") \
     X(CaptionActivate, "caption.activate", "Activate this computer") \
@@ -170,6 +176,7 @@
     X(TabOffline, "tab.offline", "Offline") \
     X(TabsTitle, "tabs.title", "Ways to activate") \
     X(HintSerial, "hint.serial", "Your serial is in your order email.") \
+    X(HintCut, "hint.cut", "That is too long: only the first {count} characters are here.") \
     X(HintActivating, "hint.activating", "Checking with the licence server.") \
     X(ButtonActivating, "button.activating", "Activating...") \
     X(DividerOr, "divider.or", "or") \
@@ -182,6 +189,7 @@
     X(LinkAlreadyBought, "link.already_bought", "Already bought?") \
     X(LinkActivateSerial, "link.activate_serial", "Activate with your serial") \
     X(LinkHaveAnother, "link.have_another", "Have another serial?") \
+    X(ButtonBack, "button.back", "Back") \
     X(ButtonOtherSerial, "button.other_serial", "Use a different serial") \
     X(ButtonRemoveConfirm, "button.remove_confirm", "Remove") \
     X(SheetRemoveTitle, "sheet.remove_title", "Remove from this computer?") \
@@ -200,6 +208,10 @@
     X(CalloutErrorCode, "callout.error_code", "Error {code}") \
     X(CalloutBuildRefusedUntil, "callout.build_refused_until", "{product} can't check your licence: the licence server doesn't accept this copy of the plugin ({code}). It works until {date}. Install the latest version, or contact the seller.") \
     X(CalloutBuildRefused, "callout.build_refused", "{product} couldn't check your licence: the licence server doesn't accept this copy of the plugin ({code}). Install the latest version, or contact the seller.") \
+    X(CalloutUpgradeRequiredUntil, "callout.upgrade_required_until", "{product} can't check your licence: this version is too old. It works until {date}. Install the latest version.") \
+    X(CalloutUpgradeRequired, "callout.upgrade_required", "{product} couldn't check your licence: this version is too old. Install the latest version.") \
+    X(CalloutNotTrustedUntil, "callout.not_trusted_until", "{product} can't check your licence: the licence server's answer couldn't be verified. It works until {date}. Install the latest version, or contact the seller.") \
+    X(CalloutNotTrusted, "callout.not_trusted", "{product} couldn't check your licence: the licence server's answer couldn't be verified. Install the latest version, or contact the seller.") \
     X(FeedbackWindowTitle, "feedback.window_title", "{product} feedback") \
     X(FeedbackTitle, "feedback.title", "Send feedback") \
     X(FeedbackNotSentTitle, "feedback.not_sent_title", "Not sent yet") \

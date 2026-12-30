@@ -157,3 +157,24 @@ TEST_CASE("renewal: instances loading within ten minutes of an answer share it",
     (*later)->tick(w.ms);
     CHECK(w.api.calls("/validate") == before + 2);
 }
+
+// Reinstated while others hold every seat: the licence is good, so the plugin waits for a seat
+// on the lease's short retry and says so, not "suspended" until the next hourly check.
+TEST_CASE("renewal: a denied floating licence that is good again waits for a seat", "[licensing]") {
+    World w;
+    auto& lic = w.api.addLicense("SERIAL-1", true);
+    lic.seats = 1;
+    auto f = activated(w, w.machine());
+    lic.code = "SUSPENDED";
+    (*f)->check(w.ms);
+    REQUIRE(f->state() == S::Revoked);
+    w.pass(kHour);
+    lic.code = "VALID";
+    auto other = activated(w, w.machine(kMachineB));
+    const Outcome out = (*f)->check(w.ms);
+    CHECK(out.code == "NO_SEATS_AVAILABLE");
+    CHECK(f->state() == S::FloatingLeaseLost);
+    REQUIRE((*other)->release(w.ms).kind == Outcome::Kind::Ok);
+    w.run(*f, 5 * kMinute);
+    CHECK(f->state() == S::FloatingLeased);
+}

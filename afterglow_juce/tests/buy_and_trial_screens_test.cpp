@@ -407,7 +407,7 @@ TEST_CASE("screens: the trial's news box comes with an email, unticked, sent onl
     button(screens, "Start trial").triggerClick();
     REQUIRE(waitFor([&] { return controller.view().snapshot.state == LicenseState::Trial; }));
     std::string body;
-    for (const auto& r : api.requests()) {
+    for (const auto& r : api.received()) {
         if (r.path == "/v1/client/trials") {
             body = r.body; // the last one: the trial started
         }

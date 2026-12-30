@@ -25,31 +25,36 @@ OfflineRequest Licensing::offlineRequest(std::int64_t nowMs) {
         return r;
     }
     pendingRequest_ = *nonce;
-    bool saved = false;
+    requestOwed_ = true;
     if (ports_.lock.acquire(lockWaitMs_)) {
         // Added to whatever the file holds: another format's seat stays as it is.
         const StoredBlob blob = ports_.storage.read();
         auto file =
-            blob.status == StoredBlob::Status::Found ? decodeLicenseCache(blob.blob) : std::nullopt;
+            blob.status == StoredBlob::Result::Found ? decodeLicenseCache(blob.blob) : std::nullopt;
         // A newer SDK's file holds a licence this one can't read: never written over for a request.
         const bool newer =
-            blob.status == StoredBlob::Status::Found && !file && newerLicenseCache(blob.blob);
+            blob.status == StoredBlob::Result::Found && !file && newerLicenseCache(blob.blob);
         if (file && !removeOwed_.empty() && file->credential == removeOwed_) {
             file.reset(); // a seat given back, whose file is still to be removed
         }
-        if (blob.status != StoredBlob::Status::Failed && !newer) {
+        if (blob.status != StoredBlob::Result::Failed && !newer) {
+            // Over a spoilt file goes what is in hand: with the request alone, every format
+            // would take this computer for deactivated.
             LicenseCache c = file ? *file : LicenseCache{};
+            if (blob.status == StoredBlob::Result::Found && !file && removeOwed_.empty()) {
+                c = inHand();
+            }
             c.offlineRequest = pendingRequest_;
             const auto bytes = encodeLicenseCache(c);
-            saved = bytes && ports_.storage.write(*bytes);
-            if (saved) {
+            if (bytes && ports_.storage.write(*bytes)) {
+                requestOwed_ = false;
                 removeOwed_.clear();
             }
         }
         ports_.lock.release();
     }
     r.outcome.kind = Outcome::Kind::Ok;
-    if (!saved) {
+    if (requestOwed_) {
         r.outcome.code = std::string(outcome::kNotSaved); // this run can still import it
     }
     r.text =
@@ -71,15 +76,16 @@ Outcome Licensing::importLicenseFile(std::string_view text, std::int64_t nowMs) 
         out.code = std::string(outcome::kFileInvalid);
         return out;
     }
-    // The request may have come from another format: the file's nonce is the latest.
+    // The latest request counts, whichever format made it: the file's, or this object's that
+    // the file never got (whether another format made one after it can't be told).
     std::vector<std::string> nonces;
     const StoredBlob blob = ports_.storage.read();
-    if (const auto stored =
-            blob.status == StoredBlob::Status::Found ? decodeLicenseCache(blob.blob) : std::nullopt;
-        stored && !stored->offlineRequest.empty()) {
+    const auto stored =
+        blob.status == StoredBlob::Result::Found ? decodeLicenseCache(blob.blob) : std::nullopt;
+    if (stored && !stored->offlineRequest.empty()) {
         nonces.push_back(stored->offlineRequest);
     }
-    if (!pendingRequest_.empty()) {
+    if (!pendingRequest_.empty() && (requestOwed_ || !stored)) {
         nonces.push_back(pendingRequest_);
     }
     if (nonces.empty()) {
@@ -101,8 +107,8 @@ Outcome Licensing::importLicenseFile(std::string_view text, std::int64_t nowMs) 
             a.token = file->token;
             a.claims = *claims;
             a.credential = file->credential;
-            pendingRequest_.clear();                  // answered: a file is used once
-            answer(Op::Activate, a, now, nowMs, out); // offline: no skew is measured
+            // A file is used once: taking the seat drops the request. Offline, no skew is measured.
+            answer(Op::Activate, a, now, nowMs, out);
             return out;
         }
     }

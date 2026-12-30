@@ -2,6 +2,7 @@
 /// The licence window, bound to a LicenseController: a header (the logo with a status badge,
 /// the product and version, and a one-line headline at the same place in every state), a body
 /// for the licence's state, and a foot (Copy diagnostics, Powered by Afterglow).
+/// - A build with a test publishable key says "Test mode" beside the product, in every state.
 /// - Not activated: a segmented control between Activate (a serial, Sign in with your account,
 ///   Buy), Free trial (what it includes, an optional email, the news box, Start trial; unless
 ///   the product has none: PluginConfig::offersTrial, or the server said so) and Offline (save
@@ -27,8 +28,12 @@
 ///   passes the last one shown, so ChangeBroadcaster's coalescing cannot drop one.
 ///
 /// Each state has one primary action at most, which Enter triggers; Esc cancels signing in,
-/// closes the sheet and goes back from another serial. Tab follows reading order and stays in
+/// closes the sheet and goes back from another serial, as its Back link and closing the window
+/// do. Tab follows reading order and stays in
 /// the window; the focus ring shows when the keyboard moves the focus, not after a click.
+///
+/// Once it is first on screen it starts the controller, if nothing has yet: a host may open the
+/// editor before prepareToPlay(), or without ever calling it.
 ///
 /// Message thread only. It draws with SkinLookAndFeel in the plugin's theme (Branding, Theme)
 /// unless given another LookAndFeel. The words are in Messages.h and ScreenTextCatalogue.h, in
@@ -72,7 +77,7 @@ class ActivationComponent : public juce::Component,
 
     /// How the approval page is opened; the default launches the system browser. For a host
     /// that opens links its own way, and for tests, which must open none. Empty restores
-    /// the default.
+    /// the default. It may close the window.
     void setPageOpener(std::function<void(const juce::String& url)> open);
     /// How "Show file" shows a downloaded update; the default reveals it in Finder or
     /// Explorer. For tests, which must open nothing. Empty restores the default.
@@ -90,11 +95,18 @@ class ActivationComponent : public juce::Component,
 
   private:
     friend class detail::ScreenPreview; // does what a person would, for previewScreens()
+    class ShowingWatcher;
+    /// Opens url with the opener, last thing in a click: the opener may destroy this window.
+    void openPageNow(const juce::String& url);
+    /// The same once the refresh or the message under way is over.
+    void openPageSoon(const juce::String& url);
     enum class Tab { Activate, Trial, Offline };
 
     void changeListenerCallback(juce::ChangeBroadcaster*) override;
     void timerCallback() override;
     void globalFocusChanged(juce::Component* focused) override;
+    /// The screens came on screen or left it.
+    void showingChanged();
     void refresh();
     void showTabs(const View& v, bool on);
     void showSignIn(const View& v);
@@ -108,9 +120,15 @@ class ActivationComponent : public juce::Component,
     void setBehindSheetReachable(bool reachable);
     /// Esc: closes the sheet, cancels signing in, or leaves another serial. False if none.
     bool goBack();
+    /// Back from another serial, to what the licence's state shows.
+    void leaveOtherSerial();
     void copyDiagnostics();
     void clicked(juce::Button& b);
+    void setUpFields();
     void serialChanged();
+    /// A paste into field was longer than it takes, and what stayed is still all there.
+    bool isCut(const juce::TextEditor& field) const;
+    juce::String cutWords(const juce::TextEditor& field) const;
     /// The tab shown, by the segmented control's pick.
     Tab tab() const;
     /// The product's name for the eyebrow and sentences.
@@ -175,13 +193,14 @@ class ActivationComponent : public juce::Component,
     detail::ScreenLabel overlayTitle_{TextRole::Title}, overlayText_{TextRole::Caption};
     detail::ScreenLabel notice_{TextRole::Body}, copiedNote_{TextRole::Caption, true};
 
+    detail::TestModeMark testMode_; ///< Shown in every state of a test build.
     detail::SegmentedControl tabs_;
     std::vector<Tab> tabKinds_;
     juce::ToggleButton beta_, news_;
     juce::TextEditor serial_, email_;
     juce::TextButton activate_, trial_, check_, deactivate_, release_, lease_, borrow_,
         saveRequest_, loadFile_, signIn_, openPage_, copyLink_, cancelSignIn_, diagnostics_, buy_,
-        otherSerial_, serialLink_;
+        otherSerial_, serialLink_, back_;
     detail::PoweredByLine poweredBy_;
     UpdateRow update_{*this, controller_}; ///< The update offer and its download.
     detail::ConfirmSheet sheet_;
@@ -215,12 +234,15 @@ class ActivationComponent : public juce::Component,
     juce::Component::SafePointer<juce::Button> pending_; ///< The action clicked, while busy.
     juce::Component* previewFocus_ = nullptr; ///< A focus the preview draws (no peer there).
     std::function<void(const juce::String&)> opener_ = [](const juce::String& url) {
-        juce::URL(url).launchInDefaultBrowser();
+        detail::openPage(url);
     };
     std::function<void(const juce::String&)> copier_ = [](const juce::String& text) {
         juce::SystemClipboard::copyTextToClipboard(text);
     };
     std::unique_ptr<juce::FileChooser> chooser_;
+    std::unique_ptr<ShowingWatcher> watcher_;
+    bool showing_ = false;
+    bool testBuild_ = false; ///< isTestBuild(), asked when first shown: no View has come yet.
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ActivationComponent)
 };

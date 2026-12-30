@@ -82,12 +82,33 @@ TEST_CASE("updates: not covered names the newest; up to date and refusals offer 
     CHECK(u.downloadUrl.empty()); // nothing to open when nothing is offered
 }
 
+TEST_CASE("updates: every address the API's pages have is taken", "[updates]") {
+    Client w;
+    for (const std::string url :
+         {"https://northfold.portal.afterglow.audio/downloads?license=lic_01HZX3",
+          "https://northfold.test.portal.example.com/downloads?license=lic_01HZX3",
+          "http://northfold.portal.localhost:8080/downloads?license=lic_01HZX3",
+          "https://shop.example/a%20b/~me/?q=x+y&u=a@b.c&t=(1),*!'[2];z:3#end"}) {
+        INFO(url);
+        const UpdateCheck u =
+            w.check(R"({"code":"UPDATE_AVAILABLE","update":{"version":"1.4.0"},"download_url":")" +
+                    url + R"("})");
+        CHECK(u.downloadUrl == url);
+    }
+}
+
 TEST_CASE("updates: an answer that is not one offers nothing", "[updates]") {
     Client w;
     const char* const bodies[] = {
         R"j({"code":"UPDATE_AVAILABLE","update":null,"download_url":"https://p.example/d"})j",
         R"j({"code":"UPDATE_AVAILABLE","update":{"version":"1.4.0"},"download_url":"javascript:alert(1)"})j",
         R"j({"code":"UPDATE_AVAILABLE","update":{"version":"1.4.0"},"download_url":"file:///etc/passwd"})j",
+        R"j({"code":"UPDATE_AVAILABLE","update":{"version":"1.4.0"},"download_url":"https://p.example/$(touch${IFS}x)"})j",
+        R"j({"code":"UPDATE_AVAILABLE","update":{"version":"1.4.0"},"download_url":"https://p.example/`id`"})j",
+        R"j({"code":"UPDATE_AVAILABLE","update":{"version":"1.4.0"},"download_url":"https://p.example/\";id;\""})j",
+        R"j({"code":"UPDATE_AVAILABLE","update":{"version":"1.4.0"},"download_url":"https://p.example/a\\b"})j",
+        R"j({"code":"UPDATE_AVAILABLE","update":{"version":"1.4.0"},"download_url":"https://p.example/50%"})j",
+        R"j({"code":"UPDATE_AVAILABLE","update":{"version":"1.4.0"},"download_url":"https:///d"})j",
         R"j({"code":"UPDATE_AVAILABLE","update":{"version":"1.4.0 <x>"},"download_url":"https://p.example/d"})j",
         R"j({"code":"update available"})j",
         "not json",

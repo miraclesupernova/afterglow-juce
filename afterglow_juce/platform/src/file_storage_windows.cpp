@@ -37,7 +37,7 @@ bool blockedByFile(const std::wstring& directory) {
 /// Reads the whole open file within the size cap.
 StoredBlob readOpen(HANDLE h) {
     StoredBlob out;
-    out.status = StoredBlob::Status::Failed;
+    out.status = StoredBlob::Result::Failed;
     std::string data;
     char buf[8192];
     for (;;) {
@@ -47,7 +47,7 @@ StoredBlob readOpen(HANDLE h) {
             return out;
         }
         if (n == 0) {
-            out.status = StoredBlob::Status::Found;
+            out.status = StoredBlob::Result::Found;
             out.blob = std::move(data);
             return out;
         }
@@ -172,7 +172,7 @@ bool sameFile(HANDLE a, HANDLE b) {
 /// that is not a plain file of ours.
 StoredBlob readChecked(const std::wstring& file, HANDLE h) {
     StoredBlob failed;
-    failed.status = StoredBlob::Status::Failed;
+    failed.status = StoredBlob::Result::Failed;
     FILE_ATTRIBUTE_TAG_INFO tag{};
     // FILE_TYPE_DISK: not a device or pipe. A folder is not ours to read either.
     if (::GetFileType(h) != FILE_TYPE_DISK ||
@@ -209,7 +209,7 @@ FileStorage::FileStorage(std::string directory)
 
 StoredBlob FileStorage::read() {
     StoredBlob out;
-    out.status = StoredBlob::Status::Failed;
+    out.status = StoredBlob::Result::Failed;
     const auto file = detail::widen(file_);
     if (!file) {
         return out;
@@ -269,7 +269,7 @@ StoredBlob FileStorage::read() {
         const auto dir = detail::widen(directory_);
         if (err == ERROR_FILE_NOT_FOUND ||
             (err == ERROR_PATH_NOT_FOUND && dir && !blockedByFile(*dir))) {
-            out.status = StoredBlob::Status::Missing;
+            out.status = StoredBlob::Result::Missing;
         }
         return out;
     }

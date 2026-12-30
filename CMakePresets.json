@@ -35,6 +35,28 @@
         "AFTERGLOW_BUILD_JUCE": "OFF",
         "AFTERGLOW_SANITIZE": "ON"
       }
+    },
+    {
+      "name": "asan-juce",
+      "displayName": "Every test, the module's too, under AddressSanitizer and UndefinedBehaviorSanitizer",
+      "binaryDir": "${sourceDir}/build/asan-juce",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "AFTERGLOW_BUILD_TESTS": "ON",
+        "AFTERGLOW_BUILD_JUCE": "ON",
+        "AFTERGLOW_SANITIZE": "ON"
+      }
+    },
+    {
+      "name": "tsan",
+      "displayName": "Every test, the module's too, under ThreadSanitizer",
+      "binaryDir": "${sourceDir}/build/tsan",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "AFTERGLOW_BUILD_TESTS": "ON",
+        "AFTERGLOW_BUILD_JUCE": "ON",
+        "AFTERGLOW_SANITIZE": "THREAD"
+      }
     }
   ],
   "buildPresets": [
@@ -51,6 +73,16 @@
     {
       "name": "asan",
       "configurePreset": "asan",
+      "configuration": "Debug"
+    },
+    {
+      "name": "asan-juce",
+      "configurePreset": "asan-juce",
+      "configuration": "Debug"
+    },
+    {
+      "name": "tsan",
+      "configurePreset": "tsan",
       "configuration": "Debug"
     }
   ],
@@ -69,6 +101,28 @@
     {
       "name": "asan",
       "configurePreset": "asan",
+      "configuration": "Debug",
+      "output": {
+        "outputOnFailure": true
+      },
+      "execution": {
+        "noTestsAction": "error"
+      }
+    },
+    {
+      "name": "asan-juce",
+      "configurePreset": "asan-juce",
+      "configuration": "Debug",
+      "output": {
+        "outputOnFailure": true
+      },
+      "execution": {
+        "noTestsAction": "error"
+      }
+    },
+    {
+      "name": "tsan",
+      "configurePreset": "tsan",
       "configuration": "Debug",
       "output": {
         "outputOnFailure": true

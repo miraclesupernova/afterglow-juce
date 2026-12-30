@@ -154,9 +154,9 @@ TEST_CASE("recheck: a floating seat no token vouches for is a lost lease", "[rec
     CHECK(f->state() == S::FloatingLeaseLost); // its two hours for a playing session follow
 }
 
-// The state machine keeps a trial the server says isn't activated until the next launch; the
-// recheck doesn't decide otherwise.
-TEST_CASE("recheck: a trial's denial stays the state machine's to judge", "[recheck]") {
+// A trial the server says isn't activated here plays on (licensing_trial_test.cpp), and the
+// recheck, which verifies both of its tokens, agrees.
+TEST_CASE("recheck: a trial denied its seat goes on", "[recheck]") {
     World w;
     auto& m = w.machine();
     auto f = m.format();

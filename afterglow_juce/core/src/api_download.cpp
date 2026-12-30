@@ -22,7 +22,7 @@ bool fetchShaped(std::string_view u) {
 DownloadLink ApiClient::downloadLink(std::string_view licenseId, std::string_view credential,
                                      std::string_view artifactId) {
     DownloadLink out;
-    if (!wire::licenseIdShaped(licenseId) || !wire::credentialShaped(credential) ||
+    if (!wire::licenseIdShaped(licenseId) || !wire::secretShaped(credential) ||
         !wire::idShaped(artifactId, "art_")) {
         out.kind = DownloadLink::Kind::Refused;
         out.errorCode = "INVALID_DOWNLOAD";

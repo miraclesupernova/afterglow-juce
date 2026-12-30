@@ -9,6 +9,7 @@ class ScreenPreview {
   public:
     using Tab = ActivationComponent::Tab;
     static void show(LicenseController& c, const View& v) {
+        c.started_ = true; // shown on the desktop, the screens would start it otherwise
         c.view_ = v;
         c.sendSynchronousChangeMessage();
     }
@@ -277,6 +278,7 @@ void forEachScreenState(
             v.nowUnix = now;
             v.snapshot.state = LicenseState::Unlicensed;
             v.trialOffered = options.offersTrial;
+            v.testMode = isTestBuild(); // as the build's own window says
             v.buyUrl = options.offersBuy ? "https://example.com/buy" : "";
             state.view(v);
             ScreenPreview::show(controller, v);

@@ -4,6 +4,9 @@
 # declared search paths), or an <afterglow/...> header that those search paths don't find. The
 # tests are exempt: they use the shared vectors and the test fakes.
 #
+# It fails too if a source opens a page or shows a file with JUCE's own calls, which on Linux go
+# through a shell: OpenPage.cpp is the one place that may, for the other systems.
+#
 #   cmake -DMODULE_DIR=path/to/afterglow_juce -P self_contained.cmake
 if(NOT IS_DIRECTORY "${MODULE_DIR}")
     message(FATAL_ERROR "self_contained: MODULE_DIR is not a folder: '${MODULE_DIR}'")
@@ -32,6 +35,13 @@ foreach(src IN LISTS sources)
     endif()
     math(EXPR checked "${checked} + 1")
     get_filename_component(dir "${src}" DIRECTORY)
+    if(NOT rel MATCHES "^OpenPage\\.(h|cpp)$")
+        file(STRINGS "${src}" opens
+            REGEX "(launchInDefaultBrowser|revealToUser|startAsProcess|openDocument)[ \t]*\\(")
+        if(opens)
+            list(APPEND problems "${rel}: opens a page or file itself, not through OpenPage.h")
+        endif()
+    endif()
     file(STRINGS "${src}" includes REGEX "^[ \t]*#[ \t]*(include|import)[ \t]*[\"<]")
     foreach(line IN LISTS includes)
         if(line MATCHES "[\"]([^\"]+)[\"]")
@@ -68,6 +78,6 @@ endforeach()
 
 if(problems)
     list(JOIN problems "\n  " text)
-    message(FATAL_ERROR "The module reaches outside its folder:\n  ${text}")
+    message(FATAL_ERROR "Problems in the module's sources:\n  ${text}")
 endif()
 message(STATUS "self_contained: ${checked} files, none reaches outside the module")

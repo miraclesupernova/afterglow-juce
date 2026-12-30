@@ -32,9 +32,27 @@ juce::String productVersionOf(const Branding& branding);
 /// "Meridian · version 1.3.2", or whichever of the two there is.
 juce::String eyebrowWords(const Branding& branding, const ScreenText& text);
 
-/// The eyebrow and the headline, beside a logo tile at the frame's top left. Returns the tile.
+/// Whether pluginConfig() has a test publishable key: this build is no customer's.
+bool isTestBuild();
+
+/// "Test mode" in a small outlined box, for a build with a test key. The theme gives its colours,
+/// but it stays readable whatever they are, and its size is its own.
+class TestModeMark : public ScreenLabel {
+  public:
+    TestModeMark();
+    static constexpr int kHeight = 18;
+    /// The width its words take.
+    int bestWidth() const;
+    void paint(juce::Graphics& g) override;
+
+  private:
+    juce::Font font() const;
+};
+
+/// The eyebrow and the headline, beside a logo tile at the frame's top left, and mark after the
+/// eyebrow's words when it shows. Returns the tile.
 juce::Rectangle<int> placeHeader(const ScreenFrame& f, int width, ScreenLabel& eyebrow,
-                                 ScreenLabel& headline);
+                                 ScreenLabel& headline, TestModeMark* mark = nullptr);
 
 /// The logo tile: the first logo there is (Logo.h), else the name's first letter. It is worked
 /// out once for a tile and its pixels, until the branding changes: painting draws it again

@@ -50,6 +50,11 @@ const std::vector<Made>& licences() {
              holds(v, LicenseState::GracePeriod);
              v.serviceProblem = "CLIENT_UPGRADE_REQUIRED";
          }},
+        {"answer not trusted",
+         [](View& v) {
+             holds(v, LicenseState::GracePeriod);
+             v.serviceProblem = "ANSWER_NOT_TRUSTED";
+         }},
         {"leased", [](View& v) { holds(v, LicenseState::FloatingLeased); }},
         {"borrowed",
          [](View& v) {

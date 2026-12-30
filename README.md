@@ -94,5 +94,9 @@ Please report bugs and ask questions at <support@afterglow.audio>.
 
 ## Licence
 
-MIT. See [LICENSE](LICENSE). Monocypher is under its own licence, in
-`afterglow_juce/third_party/monocypher/LICENCE.md`.
+MIT. See [LICENSE](LICENSE). Two others' works are compiled into a plugin with it, each under its
+own licence: the icons of the licence window, from Lucide
+(`afterglow_juce/third_party/lucide/LICENSE`, ISC), and Monocypher
+(`afterglow_juce/third_party/monocypher/LICENCE.md`, BSD-2-Clause or CC0-1.0).
+[The notices to ship](https://docs.afterglow.audio/docs/juce-sdk#licence-notices) says what goes
+with your plugin.

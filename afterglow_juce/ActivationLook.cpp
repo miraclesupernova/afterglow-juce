@@ -21,7 +21,7 @@ void ActivationComponent::applyText() {
         {&trial_, Msg::ButtonTrial},
         {&check_, Msg::ButtonCheck},
         {&deactivate_, Msg::ButtonRemove},
-        {&release_, Msg::ButtonRelease},
+        {&release_, Msg::ButtonGiveBack},
         {&lease_, Msg::ButtonLease},
         {&borrow_, Msg::ButtonBorrow},
         {&saveRequest_, Msg::ButtonSaveRequest},
@@ -32,6 +32,7 @@ void ActivationComponent::applyText() {
         {&cancelSignIn_, Msg::ButtonCancel},
         {&diagnostics_, Msg::ButtonCopyDiagnostics},
         {&otherSerial_, Msg::ButtonOtherSerial},
+        {&back_, Msg::ButtonBack},
         {&beta_, Msg::ButtonBeta},
         {&news_, Msg::ButtonNews},
     };

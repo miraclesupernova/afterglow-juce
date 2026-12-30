@@ -157,11 +157,12 @@ TEST_CASE("floating: closing one format frees the seat but stops no format", "[f
     CHECK_FALSE(decodeLicenseCache(*m.file->blob)->released);
     w.run(*au, kHour);
     CHECK(au->state() == S::FloatingLeased); // its next heartbeat took the seat again
-    CHECK_FALSE((*au)->seatGivenBack());
+    const int asked = w.api.calls("/leases");
     auto relaunched = m.format();
     (*relaunched)->load(w.ms);
-    w.run(*relaunched, kMinute);
+    (*relaunched)->tick(w.ms); // on the lease in the file, whose seat may be free: it asks now
     CHECK(relaunched->state() == S::FloatingLeased);
+    CHECK(w.api.calls("/leases") == asked + 1);
     // A borrowed seat is held across closing; so is one already given back.
     REQUIRE((*relaunched)->borrow(kDay, w.ms).kind == Outcome::Kind::Ok);
     CHECK((*relaunched)->releaseOnClose(w.ms).kind == Outcome::Kind::Idle);

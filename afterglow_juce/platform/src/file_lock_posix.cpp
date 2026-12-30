@@ -28,7 +28,13 @@ bool FileLock::acquire(int timeoutMs) {
         !detail::makeDirectories(path_.substr(0, slash))) {
         return false;
     }
-    const int fd = ::open(path_.c_str(), O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
+    int fd = ::open(path_.c_str(), O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
+    if (fd < 0 && errno == EACCES) {
+        // A lock file that lost its write permission (a restored backup, a permissions tool)
+        // still locks: flock needs no more than an open file. O_NONBLOCK: a FIFO in its place
+        // would hold open() until something wrote to it.
+        fd = ::open(path_.c_str(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
+    }
     if (fd < 0) {
         return false;
     }

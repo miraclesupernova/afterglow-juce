@@ -22,12 +22,12 @@ ScheduleInput held(S state) {
 } // namespace
 
 TEST_CASE("schedule: nothing to ask without a licence, or while loading", "[schedule]") {
-    CHECK(plan(ScheduleInput{}).call == Call::None);
+    CHECK(plan(ScheduleInput{}).call == Call::Nothing);
     CHECK(plan(ScheduleInput{}).atUnix == kNever);
     auto in = held(S::Licensed);
     in.haveLicense = false;
-    CHECK(plan(in).call == Call::None);
-    CHECK(plan(held(S::Loading)).call == Call::None);
+    CHECK(plan(in).call == Call::Nothing);
+    CHECK(plan(held(S::Loading)).call == Call::Nothing);
 }
 
 TEST_CASE("schedule: validation is daily in good standing, hourly after a denial", "[schedule]") {
@@ -77,7 +77,7 @@ TEST_CASE("schedule: a floating seat renews halfway, and at once without one", "
         CHECK(plan(in).atUnix == 0);
     }
     in.released = true;
-    CHECK(plan(in).call == Call::None);
+    CHECK(plan(in).call == Call::Nothing);
 }
 
 // A denial no seat can lift waits for the seller, as a node-locked one does; a network failure
@@ -123,4 +123,28 @@ TEST_CASE("schedule: failures back off, doubling to a cap", "[schedule]") {
     due.failures = 1;
     due.lastFailureAt = kT;
     CHECK(plan(due).atUnix == kT + afterglow::kRefreshSeconds);
+}
+
+// A busy server's Retry-After is heeded as far as the SDK's own longest wait, so nothing a server
+// or something in between says can keep a plugin from asking for a week.
+TEST_CASE("schedule: a server may ask for a longer wait, within the usual cap", "[schedule]") {
+    for (const bool floating : {false, true}) {
+        INFO("floating " << floating);
+        const auto most =
+            floating ? afterglow::kLeaseRetryMaxSeconds : afterglow::kValidateRetryMaxSeconds;
+        auto in = held(S::Licensed);
+        in.floating = floating;
+        in.validatedAt = kT - 30 * afterglow::kRefreshSeconds;
+        in.failures = 1;
+        in.lastFailureAt = kT;
+        const auto usual = plan(in).atUnix;
+        in.retryAfter = 1; // shorter than the backoff: the backoff stands
+        CHECK(plan(in).atUnix == usual);
+        in.retryAfter = most - 1;
+        CHECK(plan(in).atUnix == kT + most - 1);
+        in.retryAfter = 7 * afterglow::kRefreshSeconds;
+        CHECK(plan(in).atUnix == kT + most);
+        in.failures = 0; // answered since: over
+        CHECK(plan(in).atUnix < kT);
+    }
 }

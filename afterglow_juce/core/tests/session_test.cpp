@@ -109,6 +109,20 @@ TEST_CASE("a lost lease plays up to the cap, then mutes only when stopped", "[se
 }
 
 // A lease can also end by revocation or expiry; the cap starts when the session sees it.
+// A host that stops processing sees neither the lease's return nor its second loss.
+TEST_CASE("a lease lost again while no block ran counts from the last loss", "[session]") {
+    Snapshot snap{S::FloatingLeased};
+    auto session = startSession(snap);
+    snap.state = S::FloatingLeaseLost;
+    snap.leaseLostAtMs = kStart;
+    session = refreshSession(session, snap, at(kStart, true));
+    snap.leaseLostAtMs = kStart + 2 * kLostLeaseCapMs;
+    session = refreshSession(session, snap, at(snap.leaseLostAtMs + 1, false));
+    CHECK(sessionAudioEnabled(session));
+    session = refreshSession(session, snap, at(snap.leaseLostAtMs + kLostLeaseCapMs, false));
+    CHECK_FALSE(sessionAudioEnabled(session));
+}
+
 TEST_CASE("the cap applies however the lease was lost", "[session]") {
     auto session = startSession(Snapshot{S::FloatingLeased});
     session = refreshSession(session, Snapshot{S::Revoked}, at(kStart + 5, true));
@@ -118,6 +132,19 @@ TEST_CASE("the cap applies however the lease was lost", "[session]") {
     session =
         refreshSession(session, Snapshot{S::Revoked}, at(kStart + 5 + kLostLeaseCapMs, false));
     CHECK_FALSE(sessionAudioEnabled(session));
+}
+
+// The customer replaced the floating licence with one of their own while the session ran.
+TEST_CASE("a session that left its lease for a licence is not capped", "[session]") {
+    for (const S now : {S::Licensed, S::Trial, S::GracePeriod}) {
+        auto session = startSession(Snapshot{S::FloatingLeased});
+        session = refreshSession(session, Snapshot{S::FloatingLeaseLost, kStart}, at(kStart, true));
+        session = refreshSession(session, Snapshot{now}, at(kStart + 1, true));
+        CHECK_FALSE(session.onLease);
+        session = refreshSession(session, Snapshot{S::Expired}, at(kStart + 2, false));
+        session = refreshSession(session, Snapshot{S::Expired}, at(kLater, false));
+        CHECK(sessionAudioEnabled(session));
+    }
 }
 
 TEST_CASE("node-locked sessions are never capped", "[session]") {

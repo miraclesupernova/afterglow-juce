@@ -15,6 +15,20 @@ bool failed(Outcome::Kind k) {
 
 } // namespace
 
+class ActivationComponent::ShowingWatcher final : public juce::ComponentMovementWatcher {
+  public:
+    explicit ShowingWatcher(ActivationComponent& screens)
+        : juce::ComponentMovementWatcher(&screens), screens_(screens) {}
+    using juce::ComponentMovementWatcher::componentMovedOrResized;
+    using juce::ComponentMovementWatcher::componentVisibilityChanged;
+    void componentMovedOrResized(bool, bool) override {}
+    void componentPeerChanged() override { screens_.showingChanged(); }
+    void componentVisibilityChanged() override { screens_.showingChanged(); }
+
+  private:
+    ActivationComponent& screens_;
+};
+
 ActivationComponent::ActivationComponent(LicenseController& controller) : controller_(controller) {
     setLookAndFeel(skin_.get());
     for (auto* l :
@@ -32,7 +46,9 @@ ActivationComponent::ActivationComponent(LicenseController& controller) : contro
     for (auto* l : {&overlayTitle_, &overlayText_}) {
         l->setCentred(true);
     }
-    poweredBy_.link.onClick = [this] { opener_(kAfterglowSite); };
+    testMode_.setInterceptsMouseClicks(false, false);
+    addChildComponent(testMode_);
+    poweredBy_.link.onClick = [this] { openPageNow(kAfterglowSite); };
     poweredBy_.addTo(*this);
     tabs_.onChange = [this](int) {
         refresh();
@@ -41,15 +57,7 @@ ActivationComponent::ActivationComponent(LicenseController& controller) : contro
         }
     };
     addChildComponent(tabs_);
-    serial_.onReturnKey = [this] { activate_.triggerClick(); };
-    // The field takes Esc for itself: back from another serial all the same.
-    serial_.onEscapeKey = [this] { goBack(); };
-    serial_.onTextChange = [this] { serialChanged(); };
-    email_.onReturnKey = [this] { trial_.triggerClick(); };
-    email_.onTextChange = [this] { refresh(); }; // the news box counts with an address
-    for (auto* e : {&serial_, &email_}) {
-        addChildComponent(*e);
-    }
+    setUpFields();
     activate_.onClick = [this] {
         if (serial_.getText().trim().isNotEmpty() && !controller_.view().busy) {
             serialEdited_ = false;
@@ -81,7 +89,7 @@ ActivationComponent::ActivationComponent(LicenseController& controller) : contro
     };
     openPage_.onClick = [this] {
         if (const auto& in = controller_.view().signIn) {
-            opener_(juce::String(in->verificationUriComplete));
+            openPageNow(juce::String(in->verificationUriComplete));
         }
     };
     copyLink_.onClick = [this] {
@@ -96,12 +104,13 @@ ActivationComponent::ActivationComponent(LicenseController& controller) : contro
         controller_.cancelAccountSignIn();
     };
     // The portal page for the offered release: the customer signs in and downloads there.
-    update_.openPage = [this](const juce::String& url) { opener_(url); };
+    update_.openPage = [this](const juce::String& url) { openPageNow(url); };
+    update_.changed = [this] { refresh(); };
     beta_.onClick = [this] { controller_.setBetaUpdates(beta_.getToggleState()); };
     diagnostics_.onClick = [this] { copyDiagnostics(); };
     buy_.onClick = [this] {
         if (const std::string link = controller_.view().buyLink(); !link.empty()) {
-            opener_(juce::String(link));
+            openPageNow(juce::String(link));
         }
     };
     otherSerial_.onClick = [this] {
@@ -113,9 +122,10 @@ ActivationComponent::ActivationComponent(LicenseController& controller) : contro
         }
     };
     serialLink_.onClick = otherSerial_.onClick;
+    back_.onClick = [this] { leaveOtherSerial(); };
     for (auto* b : {&activate_, &trial_, &check_, &deactivate_, &release_, &lease_, &borrow_,
                     &saveRequest_, &loadFile_, &signIn_, &openPage_, &copyLink_, &cancelSignIn_,
-                    &diagnostics_, &buy_, &otherSerial_, &serialLink_}) {
+                    &diagnostics_, &buy_, &otherSerial_, &serialLink_, &back_}) {
         b->setMouseCursor(juce::MouseCursor::PointingHandCursor);
         b->onStateChange = [this, b] {
             if (b->isDown() && !controller_.view().busy) {
@@ -151,9 +161,11 @@ ActivationComponent::ActivationComponent(LicenseController& controller) : contro
     noticesShown_ = controller_.view().notices;
     controller_.addChangeListener(this);
     refresh();
+    watcher_ = std::make_unique<ShowingWatcher>(*this);
 }
 
 ActivationComponent::~ActivationComponent() {
+    watcher_.reset();
     removeMouseListener(this);
     juce::Desktop::getInstance().removeFocusChangeListener(this);
     controller_.removeChangeListener(this);
@@ -164,11 +176,44 @@ void ActivationComponent::changeListenerCallback(juce::ChangeBroadcaster*) {
     refresh();
 }
 
+/// A host may open the editor before it prepares the plugin to play, or never prepare it (no audio
+/// device): the screens, once someone sees them, start the controller themselves. Not when made:
+/// some hosts make an editor while they scan.
+void ActivationComponent::showingChanged() {
+    const bool now = isShowing();
+    if (now == showing_) {
+        return;
+    }
+    showing_ = now;
+    if (now) {
+        testBuild_ = testBuild_ || isTestBuild();
+        controller_.start();
+        refresh();
+    } else if (enteringSerial_) {
+        enteringSerial_ = false; // opened again, the screens show the licence there is
+        refresh();
+    }
+}
+
 void ActivationComponent::setPageOpener(std::function<void(const juce::String&)> open) {
     if (!open) { // empty: the system browser, never a call into nothing
-        open = [](const juce::String& url) { juce::URL(url).launchInDefaultBrowser(); };
+        open = [](const juce::String& url) { openPage(url); };
     }
     opener_ = std::move(open);
+}
+
+void ActivationComponent::openPageNow(const juce::String& url) {
+    const auto open = opener_; // a copy: it may destroy this window, and the opener with it
+    open(url);
+}
+
+void ActivationComponent::openPageSoon(const juce::String& url) {
+    juce::MessageManager::callAsync(
+        [self = juce::Component::SafePointer<ActivationComponent>(this), url] {
+            if (self != nullptr) {
+                self->openPageNow(url);
+            }
+        });
 }
 
 void ActivationComponent::setClipboard(std::function<void(const juce::String&)> copy) {
@@ -194,19 +239,6 @@ void ActivationComponent::copyDiagnostics() {
         });
 }
 
-/// A serial pasted in any shape (spaces, lower case, no dashes) becomes the printed one, once
-/// it is whole.
-void ActivationComponent::serialChanged() {
-    const std::string typed = serial_.getText().trim().toStdString();
-    if (const auto parsed = parseSerial(typed);
-        parsed.ok() && parsed.format == SerialFormat::Afterglow && parsed.canonical != typed) {
-        serial_.setText(juce::String(parsed.canonical), false);
-        serial_.moveCaretToEnd();
-    }
-    serialEdited_ = true;
-    refresh();
-}
-
 ActivationComponent::Tab ActivationComponent::tab() const {
     const auto at = static_cast<std::size_t>(tabs_.selected());
     return at < tabKinds_.size() ? tabKinds_[at] : Tab::Activate;
@@ -227,8 +259,9 @@ void ActivationComponent::refresh() {
         requestSaved_ = true;
     }
     const auto state = v.snapshot.state;
-    if (state == LicenseState::Licensed || state == LicenseState::FloatingLeased) {
-        enteringSerial_ = false; // activated: the way in is done
+    if (state == LicenseState::Licensed || state == LicenseState::FloatingLeased ||
+        state == LicenseState::Unlicensed) {
+        enteringSerial_ = false; // activated, or removed elsewhere: nothing to go back to
     }
     // The licence changed under the sheet (removed in another window, revoked): it asked about
     // a state that is gone, so it goes rather than act on this one.
@@ -239,10 +272,12 @@ void ActivationComponent::refresh() {
     model_ = screenModel(v, now, t, product.isNotEmpty() ? product : t(Msg::ProductUnnamed),
                          enteringSerial_);
     if (v.busy && !v.signIn) {
-        model_.badge = {ScreenBadge::Tone::Info, Icon::None, true};
+        model_.badge = {ScreenBadge::Tone::Info, Icon::Empty, true};
     }
     eyebrow_.setWords(eyebrowWords(branding_, t));
     eyebrow_.setVisible(eyebrow_.getText().isNotEmpty());
+    testMode_.setWords(t(Msg::BadgeTestMode));
+    testMode_.setVisible(testBuild_ || v.testMode);
     const juce::String words = v.signIn ? t(Msg::HeadlineSigningIn) : headline(v, now, t);
     if (words != headline_.getText()) {
         headline_.setWords(words);
@@ -256,10 +291,10 @@ void ActivationComponent::refresh() {
     if (noticeOn_) { // written again on each refresh, so a new language reaches it too
         // What the notice is about: the server refusing this build, while that lasts, else
         // the licence's new state.
-        notice_.setWords(
-            v.serviceProblem.empty()
-                ? t(Msg::NoticeChanged, {{"headline", headline(v, now, t)}})
-                : t(Msg::DetailsBuildRefused, {{"code", juce::String(v.serviceProblem)}}));
+        notice_.setWords(v.serviceProblem.empty()
+                             ? t(Msg::NoticeChanged, {{"headline", headline(v, now, t)}})
+                             : t(detail::serviceWords(v.serviceProblem).details,
+                                 {{"code", juce::String(v.serviceProblem)}}));
     }
     notice_.setVisible(noticeOn_);
     hideBody();
@@ -332,10 +367,15 @@ void ActivationComponent::showMessage(const View& v) {
         const bool ours = v.lastAction == Action::Activate || v.busy;
         hint_.setWords(v.busy && pending_ == &activate_ ? t(Msg::HintActivating)
                        : fieldRefused_                  ? words
+                       : isCut(serial_)                 ? cutWords(serial_)
                                                         : t(Msg::HintSerial));
         if (ours) {
             words.clear();
         }
+    }
+    if (model_.body == ScreenBody::Tabs && tab() == Tab::Trial && isCut(email_)) {
+        words = cutWords(email_);
+        messageIsError_ = false;
     }
     setFieldError(serial_, fieldRefused_ && !v.busy);
     if (v.busy || v.signIn || model_.body == ScreenBody::SignIn) {

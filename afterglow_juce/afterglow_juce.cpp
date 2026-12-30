@@ -3,7 +3,9 @@
 // clang-format off
 #include "afterglow_juce.h"
 #include "CurlCheck.h"
+#include "LicenseWorker.h"
 
+#include <afterglow/platform/desktop.hpp>
 #include <afterglow/platform/file_lock.hpp>
 #include <afterglow/platform/file_storage.hpp>
 #include <afterglow/platform/machine_id.hpp>
@@ -14,6 +16,7 @@
 #include <algorithm>
 #include <chrono>
 #include <condition_variable>
+#include <deque>
 #include <limits>
 #include <mutex>
 #include <system_error>
@@ -30,14 +33,16 @@ using namespace detail;
 } // namespace afterglow::juce_adapter
 
 #include "DeviceDetails.cpp"
+#include "OpenPage.cpp"
 #include "JuceTransport.cpp"
 #include "CallLog.cpp"
 #include "MachineBackend.cpp"
 #include "UpdateDownload.cpp"
 #include "LicenseController.cpp"
-#include "LicenseControllerUpdates.cpp"
-#include "LicenseControllerContent.cpp"
-#include "LicenseControllerDiagnostics.cpp"
+#include "LicenseWorker.cpp"
+#include "LicenseWorkerUpdates.cpp"
+#include "LicenseWorkerContent.cpp"
+#include "LicenseWorkerDiagnostics.cpp"
 #include "View.cpp"
 #include "FeedbackOutbox.cpp"
 #include "ScreenText.cpp"
@@ -70,6 +75,7 @@ using namespace detail;
 #include "ActivationLayout.cpp"
 #include "ActivationBodies.cpp"
 #include "ActivationKeys.cpp"
+#include "ActivationFields.cpp"
 #include "ActivationFiles.cpp"
 #include "ActivationWindow.cpp"
 #include "FeedbackComponent.cpp"

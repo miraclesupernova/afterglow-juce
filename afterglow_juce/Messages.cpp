@@ -147,12 +147,15 @@ juce::String resultMessage(const View& v, const T& t) {
                        {{"date_time", dateAndClock(v.last.seatFreesAtUnix, t)}})
                    : t(Msg::ResultReleased);
     case Action::Borrow:
+        if (v.last.code == outcome::kNotSaved) {
+            return t(Msg::ResultBorrowNotSaved);
+        }
         return v.claims ? t(Msg::ResultBorrowedUntil,
                             {{"date_time", dateAndClock(v.claims->leaseUntil, t)}})
                         : t(Msg::ResultBorrowed);
     case Action::Deactivate:
         return t(Msg::ResultRemoved);
-    case Action::None:
+    case Action::Nothing:
     case Action::Activate:
     case Action::Trial:
     case Action::OfflineRequest:
@@ -226,8 +229,8 @@ juce::String detailsLine(const View& v, std::int64_t nowUnix, const T& t) {
     // A licence still in use that the server won't check for this build: said while it lasts,
     // not first when the token ends.
     if (!v.serviceProblem.empty() && allowsNewSession(v.snapshot)) {
-        const juce::String refused =
-            t(Msg::DetailsBuildRefused, {{"code", juce::String(v.serviceProblem)}});
+        const juce::String refused = t(detail::serviceWords(v.serviceProblem).details,
+                                       {{"code", juce::String(v.serviceProblem)}});
         line = line.isEmpty() ? refused : then(line, refused, t);
     }
     if (!v.licenseId.empty()) {

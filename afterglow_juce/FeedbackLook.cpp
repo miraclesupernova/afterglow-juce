@@ -22,7 +22,7 @@ juce::String FeedbackComponent::problemWords() const {
     using Problem = FeedbackOutbox::Problem;
     const ScreenText& t = text();
     switch (outbox_.problem()) {
-    case Problem::None:
+    case Problem::NoProblem:
         return {};
     case Problem::Unreachable:
         return t(Msg::FeedbackUnreachable);
@@ -218,9 +218,9 @@ void FeedbackComponent::paint(juce::Graphics& g) {
     using Problem = FeedbackOutbox::Problem;
     const Theme& t = theme();
     g.fillAll(t.bg);
-    const Theme::Tone* light = thanking()                           ? &t.ok
-                               : outbox_.problem() != Problem::None ? &t.warn
-                                                                    : nullptr;
+    const Theme::Tone* light = thanking()                                ? &t.ok
+                               : outbox_.problem() != Problem::NoProblem ? &t.warn
+                                                                         : nullptr;
     paintLight(g, getLocalBounds(), t, light);
     if (branding_.paintBackground) {
         juce::Graphics::ScopedSaveState keep(g);
@@ -233,8 +233,8 @@ void FeedbackComponent::paint(juce::Graphics& g) {
     if (thanking()) {
         paintBadge(g, tile, t, t.ok.fg, Icon::Check);
     } else if (outbox_.state() == FeedbackOutbox::State::Sending) {
-        paintBadge(g, tile, t, t.info.fg, Icon::None, turn_ * juce::MathConstants<float>::twoPi);
-    } else if (p != Problem::None) {
+        paintBadge(g, tile, t, t.info.fg, Icon::Empty, turn_ * juce::MathConstants<float>::twoPi);
+    } else if (p != Problem::NoProblem) {
         paintBadge(g, tile, t, t.warn.fg, offline ? Icon::WifiOff : Icon::Alert);
     }
     if (branding_.poweredBy) {

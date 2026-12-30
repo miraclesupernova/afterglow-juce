@@ -21,11 +21,23 @@ constexpr std::string_view kNoEntropy = "NO_ENTROPY";       ///< No random bytes
 constexpr std::string_view kFileInvalid = "LICENSE_FILE_INVALID"; ///< Not a file for this request.
 constexpr std::string_view kNoRequest = "NO_OFFLINE_REQUEST";     ///< No device request to answer.
 constexpr std::string_view kNotSaved = "FILE_NOT_SAVED"; ///< The licence file was not written.
+/// The licensing thread ended early: a function of the plugin's own threw, or there was no memory.
+/// What it last published stands until the plugin is loaded again.
+constexpr std::string_view kStopped = "LICENSING_STOPPED";
 /// An earlier version's licence file empty or over kMaxLegacyLicenseBytes: not sent.
 constexpr std::string_view kLegacySize = "LEGACY_LICENSE_SIZE";
-/// An approved activation by account whose token did not verify (often this computer's clock):
-/// the server used the grant, so polling again would only say it expired.
-constexpr std::string_view kNotTrusted = "ACTIVATION_NOT_TRUSTED";
+/// The server answered with a token this build can't verify or use: signed with a key it doesn't
+/// have, or saying something it is too old to read. The connection is fine; a newer version of the
+/// plugin is what helps.
+constexpr std::string_view kNotTrusted = "ANSWER_NOT_TRUSTED";
+/// The server's own, kept for the day it needs it: this version of the plugin is too old for the
+/// licence server, and the customer has to install a newer one.
+constexpr std::string_view kUpgradeRequired = "CLIENT_UPGRADE_REQUIRED";
+/// deactivate(): this computer's licence is forgotten, but the server counts a seat of another
+/// activation of this computer. Activating here again and then deactivating frees it.
+constexpr std::string_view kSeatStillHeld = "SEAT_STILL_HELD";
+/// startTrial(): this computer has a licence already, which the trial would replace.
+constexpr std::string_view kLicenseHeld = "LICENSE_HELD";
 } // namespace outcome
 
 /// How this computer is identified (fingerprint.hpp): what diagnostics show of it, never the
@@ -38,7 +50,7 @@ struct DeviceIdentity {
         ComputerName, ///< The computer's name, the seller's fallback ("agn1_").
     };
     enum class Problem {
-        None,        ///< deviceId is set.
+        NoProblem,   ///< deviceId is set.
         NoMachineId, ///< The platform gave none.
         Unusable,    ///< Malformed, or a placeholder many machines share.
         BadConfig,   ///< The build's configuration is invalid (BAD_CONFIG): no ID to derive.
@@ -48,9 +60,9 @@ struct DeviceIdentity {
     std::string_view source; ///< machineIdSource(platform), or what basis names.
     int spec = 0;            ///< kFingerprintSpec.
     Basis basis = Basis::Platform;
-    Problem problem = Problem::None; ///< About basis: why it gave no ID.
+    Problem problem = Problem::NoProblem; ///< About basis: why it gave no ID.
     /// With Basis::ComputerName: why the platform's machine ID wasn't used.
-    Problem platformProblem = Problem::None;
+    Problem platformProblem = Problem::NoProblem;
 };
 
 /// What one call did, for the controller and the UI.
@@ -63,7 +75,8 @@ struct Outcome {
                      ///< The licence in hand stays as it is.
         Unreachable, ///< No usable answer; try again later. code says why when the server did
                      ///< ("RATE_LIMITED": too many calls, wait a minute; "INVALID_API_KEY":
-                     ///< it refuses this build's key), else it is empty.
+                     ///< it refuses this build's key; kUpgradeRequired) or when its answer
+                     ///< didn't verify (kNotTrusted), else it is empty.
         Failed,      ///< A local failure; code is one of outcome::.
         Idle,        ///< Nothing was due.
         Waiting,     ///< Activation by account: not approved yet (code says which wait).

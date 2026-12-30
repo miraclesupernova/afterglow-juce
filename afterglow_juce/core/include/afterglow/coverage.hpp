@@ -17,18 +17,14 @@
 
 namespace afterglow {
 
-/// Whether claims are a valid licence's (Claims::valid) and carry entitlement code in `ent`,
-/// matched exactly, case and all. False for a denial, an empty code, or a code not granted.
-/// It doesn't look at a code's own end: call it on claims settleEntitlements() has gone over,
-/// as LicenseController's View has, or give the time.
-bool hasEntitlement(const Claims& claims, std::string_view code) noexcept;
-
-/// Whether claims are a valid licence's and grant code at nowUnixSeconds (Licensing::serverNow()).
+/// Whether claims are a valid licence's (Claims::valid) and grant code, matched exactly, case and
+/// all, at nowUnixSeconds (Licensing::serverNow()). False for a denial, an empty code, or a code
+/// not granted.
 /// A code the customer pays for per period, an add-on by the month, stops at its own end, which
 /// can come before the token's: the token names it in `ent_until`. There the time decides alone,
 /// whether or not `ent` has the code. An entry that can't be read grants nothing.
-bool hasEntitlement(const Claims& claims, std::string_view code,
-                    std::int64_t nowUnixSeconds) noexcept;
+[[nodiscard]] bool hasEntitlement(const Claims& claims, std::string_view code,
+                                  std::int64_t nowUnixSeconds) noexcept;
 
 /// Makes claims.ent the codes granted at nowUnixSeconds, by hasEntitlement()'s rule, and returns
 /// when the next of them ends: kNever when none does. Call it again then, on the claims as they
@@ -54,7 +50,15 @@ std::string wholeVersion(std::string_view version);
 /// version is read as wholeVersion() writes it ("3.1" is "3.1.0"); one versionMajor() then
 /// refuses is not covered when the licence has a maxMajor. It says
 /// nothing about whether the licence is valid: ask the licence state for that.
-bool coversBuild(const Claims& claims, std::string_view version,
-                 std::int64_t releaseDateUnix) noexcept;
+[[nodiscard]] bool coversBuild(const Claims& claims, std::string_view version,
+                               std::int64_t releaseDateUnix) noexcept;
+
+namespace detail {
+
+/// Whether a valid licence's `ent` has code. It doesn't look at the code's own end: only for
+/// claims settleEntitlements() has gone over, as a LicenseController's View has.
+[[nodiscard]] bool listsEntitlement(const Claims& claims, std::string_view code) noexcept;
+
+} // namespace detail
 
 } // namespace afterglow

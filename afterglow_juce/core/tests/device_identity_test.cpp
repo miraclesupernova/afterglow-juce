@@ -36,7 +36,7 @@ DeviceIdentity describe(std::optional<std::string> machineId, bool badAccount = 
 TEST_CASE("describeDevice: the device ID and where it came from, never the machine ID",
           "[licensing][diagnostics]") {
     const auto d = describe(std::string(kMachineA));
-    CHECK(d.problem == DeviceIdentity::Problem::None);
+    CHECK(d.problem == DeviceIdentity::Problem::NoProblem);
     CHECK(d.deviceId == deviceIdFor(kMachineA));
     CHECK(d.platform == "macos");
     CHECK(d.source == "IOPlatformUUID");
@@ -69,7 +69,7 @@ TEST_CASE("describeDevice: the seller's own ID replaces the platform's",
     constexpr auto kSeller = "studio-license-7f3a9c21";
     const auto d = describe(std::string(kMachineA), false, kSeller);
     CHECK(d.basis == DeviceIdentity::Basis::Seller);
-    CHECK(d.problem == DeviceIdentity::Problem::None);
+    CHECK(d.problem == DeviceIdentity::Problem::NoProblem);
     CHECK(d.deviceId == afterglow::sellerDeviceId(kAccount, "macos", kSeller));
     CHECK(d.deviceId.rfind("agp1_", 0) == 0);
     CHECK(d.source == "the plugin's own machine ID");
@@ -92,7 +92,7 @@ TEST_CASE("describeDevice: the computer's name, only when the platform has no us
     // None: the name, and why.
     const auto none = describe(std::nullopt, false, std::nullopt, "Studio.local");
     CHECK(none.basis == DeviceIdentity::Basis::ComputerName);
-    CHECK(none.problem == DeviceIdentity::Problem::None);
+    CHECK(none.problem == DeviceIdentity::Problem::NoProblem);
     CHECK(none.platformProblem == DeviceIdentity::Problem::NoMachineId);
     CHECK(none.deviceId == afterglow::nameDeviceId(kAccount, "macos", "studio"));
     CHECK(none.source == "the computer's name");

@@ -1,9 +1,9 @@
-// LicenseController's diagnostics: what it notes of each outcome, the report support reads, and
+// LicenseWorker's diagnostics: what it notes of each outcome, the report support reads, and
 // the lines the seller's own log gets. Included by afterglow_juce.cpp.
 
-namespace afterglow::juce_adapter {
+namespace afterglow::juce_adapter::detail {
 
-void LicenseController::note(const Outcome& out) {
+void LicenseWorker::note(const Outcome& out) {
     if (out.transition.showNotice) {
         notices_.fetch_add(1, std::memory_order_acq_rel);
     }
@@ -13,7 +13,7 @@ void LicenseController::note(const Outcome& out) {
     }
 }
 
-Diagnostics LicenseController::diagnose(const Licensing& l) {
+Diagnostics LicenseWorker::diagnose(const Licensing& l) {
     Diagnostics d;
     callsShown_ = backend_->callsMade(); // before the facts: a call between is shown next time
     d.facts = backend_->diagnosticsFacts();
@@ -27,8 +27,8 @@ Diagnostics LicenseController::diagnose(const Licensing& l) {
     return d;
 }
 
-void LicenseController::emitDiagnostics(const View& v) {
-    if (!hasSink_) {
+void LicenseWorker::emitDiagnostics(const View& v) {
+    if (sink_ == nullptr) {
         return;
     }
     juce::StringArray fresh;
@@ -47,25 +47,20 @@ void LicenseController::emitDiagnostics(const View& v) {
     if (fresh.isEmpty()) {
         return;
     }
+    // Not over the link's post(): the seller's logger must not hold a closing host up.
     juce::MessageManager::callAsync(
-        [self = juce::WeakReference<LicenseController>(this), lines = std::move(fresh)] {
-            auto* c = self.get();
+        [controller = controller_, sink = sink_, lines = std::move(fresh)] {
             for (const auto& line : lines) {
-                if (c == nullptr || !c->sink_) {
+                if (!controller->open() || !sink->call) {
                     return;
                 }
                 try {
-                    c->sink_(line);
-                } catch (...) { // the seller's logger: a throw turns the sink off for this run
-                    c->sink_ = nullptr;
+                    sink->call(line);
+                } catch (...) { // a throw turns the sink off for this run
+                    sink->call = nullptr;
                 }
             }
         });
 }
 
-juce::String LicenseController::diagnostics() const {
-    JUCE_ASSERT_MESSAGE_THREAD
-    return diagnosticsReport(view_, juce::Time::currentTimeMillis() / 1000);
-}
-
-} // namespace afterglow::juce_adapter
+} // namespace afterglow::juce_adapter::detail

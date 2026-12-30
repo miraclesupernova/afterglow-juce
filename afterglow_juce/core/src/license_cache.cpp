@@ -40,7 +40,8 @@ std::optional<std::int64_t> unixSeconds(std::string_view s) {
 std::optional<std::string> encodeLicenseCache(const LicenseCache& c) {
     if ((c.token.empty() && c.offlineRequest.empty() && !c.released) || !printable(c.licenseId) ||
         !printable(c.credential) || !printable(c.token) || !printable(c.offlineRequest) ||
-        !printable(c.contentKeys) || c.highWater < 0 || c.borrowedUntil < 0 || c.clockBehind < 0) {
+        !printable(c.contentKeys) || !printable(c.trialToken) || c.highWater < 0 ||
+        c.borrowedUntil < 0 || c.clockBehind < 0) {
         return std::nullopt;
     }
     std::string out(kMagic);
@@ -62,6 +63,7 @@ std::optional<std::string> encodeLicenseCache(const LicenseCache& c) {
     field("Offline-Request", c.offlineRequest);
     field("Content-Keys", c.contentKeys);
     field("Clock-Behind", c.clockBehind > 0 ? std::to_string(c.clockBehind) : std::string());
+    field("Trial-Token", c.trialToken);
     std::string kept;
     for (const auto& line : c.unknown) {
         if (!printable(line)) {
@@ -128,6 +130,8 @@ std::optional<LicenseCache> decodeLicenseCache(std::string_view bytes) noexcept 
                 c.offlineRequest = value;
             } else if (key == "Content-Keys") {
                 c.contentKeys = value;
+            } else if (key == "Trial-Token") {
+                c.trialToken = value;
             } else if (key == "Floating" || key == "Released") {
                 if (value != "yes") {
                     return std::nullopt;

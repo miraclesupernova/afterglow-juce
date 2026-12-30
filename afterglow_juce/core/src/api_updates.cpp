@@ -74,13 +74,6 @@ std::optional<UpdateOffer> readOffer(const detail::JsonValue& doc, std::string_v
     return offer;
 }
 
-/// A result code as the API writes them: capitals and underscores.
-bool codeShaped(std::string_view c) {
-    return !c.empty() && c.size() <= 64 && std::all_of(c.begin(), c.end(), [](char ch) {
-        return (ch >= 'A' && ch <= 'Z') || ch == '_';
-    });
-}
-
 UpdateCheck::Kind kindOf(std::string_view code) {
     if (code == "UPDATE_AVAILABLE") {
         return UpdateCheck::Kind::Available;
@@ -126,7 +119,7 @@ UpdateCheck ApiClient::checkUpdates(std::string_view licenseId, std::string_view
         return out;
     }
     const std::string code = doc->stringMember("code").value_or("");
-    if (!codeShaped(code)) {
+    if (!wire::errorCodeShaped(code)) {
         return out;
     }
     out.code = code;

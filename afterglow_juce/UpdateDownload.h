@@ -3,10 +3,11 @@
 /// thread of its own, so the licence never waits on it, through a fetch of its own, so
 /// cancelling it never cancels a licence request.
 ///
-/// - The bytes go to a ".part" file beside where the installer will be, made new (one already
-///   there is another download's: this one takes the next name), checked as they arrive
+/// - The bytes go to an ".update.part" file beside where the installer will be, made new (one
+///   already there is another download's: this one takes the next name), checked as they arrive
 ///   (afterglow/download.hpp): never more than the installer's size, and at the end exactly its
-///   size and SHA-256, and the file on disk its size. Anything else removes the part file.
+///   size and SHA-256, and the file on disk its size. Anything else removes the part file;
+///   one a crashed host left is removed by the next download of that installer.
 /// - The installer keeps the server's name, made safe; a file already there is never replaced:
 ///   "Meridian 1.4.0 (2).pkg".
 /// - Nothing is run. The screen says where the file is and to quit the host before opening it.
@@ -109,6 +110,8 @@ class UpdateDownload {
     /// Moves the checked part file to the installer's name, or a numbered one.
     juce::File keep(const juce::File& part, const std::string& name);
     void set(const std::function<void(DownloadView&)>& change);
+    /// A download under way ends as interrupted, to be tried again.
+    void interrupted();
 
     std::function<void()> changed_;
     mutable std::mutex m_;

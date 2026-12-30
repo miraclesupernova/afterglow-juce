@@ -1,0 +1,14 @@
+# field of a client API answer	the longest value every installed SDK takes, in bytes
+device_code	256
+device_credential	256
+download_url	2048
+license_id	128
+newest.installer.id	128
+newest.version	64
+token	4096
+update.installer.id	128
+update.version	64
+url	4096
+user_code	16
+verification_uri	2048
+verification_uri_complete	2048

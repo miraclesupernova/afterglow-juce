@@ -33,17 +33,19 @@ struct Computer {
     /// Starts the plugin, runs until its first answers are on screen, and closes it.
     afterglow::juce_adapter::View start() {
         FakeBackend* made = nullptr;
+        std::atomic<bool> looked{false};
         auto controller = std::make_unique<LicenseController>([&] {
             auto b = std::make_unique<FakeBackend>(api, machine, api, file);
             b->settled = settled;
             b->legacy = found;
+            b->onLook = [&looked] { looked = true; }; // from tick(): the start is over
             made = b.get();
             return b;
         });
         controller->start();
         REQUIRE(waitFor([&] {
             const auto& v = controller->view();
-            return v.snapshot.state != LicenseState::Loading && !v.busy && made != nullptr;
+            return looked && v.snapshot.state != LicenseState::Loading && !v.busy;
         }));
         juce::MessageManager::getInstance()->runDispatchLoopUntil(100); // any later View lands
         const auto view = controller->view();

@@ -76,7 +76,8 @@ struct Event {
     /// True when the token answers a request this process just made (its nonce matched).
     /// A token read back from the licence file is not fresh. Only a fresh token can lift a
     /// revocation, so a stale cached VALID token cannot undo one. An offline licence file that
-    /// another format has just imported counts as fresh (Licensing::sync()).
+    /// another format has just imported counts as fresh (Licensing::sync()). LeaseRenewFailed is
+    /// fresh when it is the server's NO_SEATS_AVAILABLE: the licence is good, so it lifts too.
     bool fresh = false;
     std::int64_t nowMs = 0; ///< When it happened, on the caller's monotonic clock.
 };
@@ -118,16 +119,16 @@ struct SessionInput {
 };
 
 /// Starts a session for a new plugin instance from the current snapshot.
-Session startSession(const Snapshot& snapshot) noexcept;
+[[nodiscard]] Session startSession(const Snapshot& snapshot) noexcept;
 
 /// Updates a running session after the snapshot changed or time passed. It may grant audio;
 /// it removes it only from a session on a floating lease lost more than kLostLeaseCapMs ago,
 /// and only while the transport is stopped. Audio-thread safe.
-Session refreshSession(const Session& session, const Snapshot& snapshot,
-                       const SessionInput& input) noexcept;
+[[nodiscard]] Session refreshSession(const Session& session, const Snapshot& snapshot,
+                                     const SessionInput& input) noexcept;
 
 /// Whether this session may pass audio. Audio-thread safe.
-bool sessionAudioEnabled(const Session& session) noexcept;
+[[nodiscard]] bool sessionAudioEnabled(const Session& session) noexcept;
 
 /// A stable, human-readable name for logs and tests. Returns a static string.
 const char* toString(LicenseState state) noexcept;

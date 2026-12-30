@@ -130,10 +130,9 @@ struct Theme {
     juce::Colour logoFg{0xFFEFEEF1U}; ///< The monogram's letter, or the waveform: 3:1 on logoBg.
 
     /// Shadows under the buttons and the confirm sheet: the design has none, and a plugin may
-    /// add its own. (segmentShadow is no longer drawn.)
+    /// add its own.
     ThemeShadow buttonShadow;
     ThemeShadow sheetShadow;
-    ThemeShadow segmentShadow;
     Radii radii;
     Controls controls;
     Type type;
@@ -198,8 +197,6 @@ std::vector<juce::Colour> litGrounds(const Theme& t);
 /// The words under a notice's own: quieter than the text, or the text where that would not read
 /// on every notice.
 juce::Colour captionColour(const Theme& t);
-/// A theme in the slots of SDK 0.9.1's palette, for SkinLookAndFeel::palette().
-skin::Palette paletteOf(const Theme& t);
 } // namespace detail
 
 } // namespace afterglow::juce_adapter

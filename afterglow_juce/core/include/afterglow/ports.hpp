@@ -27,6 +27,9 @@ struct HttpRequest {
 struct HttpResponse {
     int status = 0;   ///< HTTP status code, or 0 if the request never completed.
     std::string body; ///< Raw response body.
+    /// The Retry-After header as it came; empty when there was none. The core reads whole seconds
+    /// and waits that long, within limits of its own, before it asks again by itself.
+    std::string retryAfter{}; // braces: `return {status, body};` stays free of warnings
 };
 
 /// Sends HTTP requests: the one port the SDK can't fill without a framework's HTTP client. The
@@ -37,6 +40,7 @@ struct HttpResponse {
 /// - uses HTTPS, checks the server's certificate against the system's store, and follows no
 ///   redirect: the headers carry the publishable key and the body the device's credential;
 /// - returns the status and body of any answer, a 4xx or 5xx too: the core reads its code;
+/// - passes on the answer's Retry-After header, if your HTTP client gives you the headers;
 /// - returns status 0 for everything else (no connection, a timeout, an answer cut short), which
 ///   the core takes as "no answer" and never as a denial;
 /// - ends in bounded time: a connection timeout (JuceTransport's is 10 s) and a deadline for the
@@ -58,12 +62,12 @@ class Transport {
 /// empty cache means "not activated here" (CacheEmpty), a failed read means "unknown"
 /// (LoadFailed), and only a fresh server answer may settle it.
 struct StoredBlob {
-    enum class Status {
+    enum class Result {
         Found,   ///< blob holds the file's bytes.
         Missing, ///< There is no licence file.
         Failed,  ///< It exists but could not be read (permissions, IO error, too large).
     };
-    Status status = Status::Missing; ///< What happened.
+    Result status = Result::Missing; ///< What happened.
     std::string blob;                ///< The bytes, when Found.
 };
 

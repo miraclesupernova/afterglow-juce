@@ -6,8 +6,7 @@
 /// anything beyond these, subclass SkinLookAndFeel.
 #pragma once
 
-#include "AfterglowSkin.h"
-
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -116,31 +115,6 @@ inline constexpr const char* kAfterglowSite = "https://afterglow.audio";
 /// dark or light: system resolved to the computer's setting now.
 Branding::Appearance resolvedAppearance(Branding::Appearance appearance);
 
-/// An accent's colours on one theme, each 0xFFRRGGBB.
-struct AccentColours {
-    std::uint32_t primary = 0;
-    std::uint32_t primaryHover = 0;
-    std::uint32_t primaryActive = 0;
-    std::uint32_t onPrimary = 0; ///< Text on any of the three.
-    bool adjusted = false;       ///< The accent was moved to read on the theme.
-};
-
-/// The accent's colours on the dark or the light theme as the seller's checkout derives them,
-/// for a plugin's own pages that match it. The licence window derives its own (Theme.h).
-AccentColours deriveAccent(juce::Colour accent, Branding::Appearance appearance);
-
-/// The branding's theme (themeFor()) in the slots of a skin palette, for code written against
-/// SDK 0.9.1's palette. New code reads the Theme.
-skin::Palette brandedPalette(const Branding& branding);
-
-/// The Powered by link's colours: at rest and under the pointer.
-struct LinkColours {
-    juce::Colour rest, hover;
-};
-
-/// The link's colours: the theme's link colour, moving toward the text under the pointer.
-LinkColours linkColours(const Branding& branding, const skin::Palette& palette);
-
 /// The contrast ratio of two colours, 1 to 21, as WCAG 2.2 defines it (alpha ignored).
 double contrastRatio(juce::Colour a, juce::Colour b);
 
@@ -157,5 +131,20 @@ struct ContrastIssue {
 /// plugin's own colours for contrast; a debug build logs these when the branding is set. Call
 /// it in the plugin's tests to keep its scheme readable.
 std::vector<ContrastIssue> contrastIssues(const Branding& branding);
+
+namespace detail {
+/// An accent's colours on one theme, each 0xFFRRGGBB.
+struct AccentColours {
+    std::uint32_t primary = 0;
+    std::uint32_t primaryHover = 0;
+    std::uint32_t primaryActive = 0;
+    std::uint32_t onPrimary = 0; ///< Text on any of the three.
+    bool adjusted = false;       ///< The accent was moved to read on the theme.
+};
+
+/// The accent's colours on the dark or the light theme as the seller's checkout derives them.
+/// The licence window derives its own (Theme.h).
+AccentColours deriveAccent(juce::Colour accent, Branding::Appearance appearance);
+} // namespace detail
 
 } // namespace afterglow::juce_adapter

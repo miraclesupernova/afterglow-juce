@@ -18,19 +18,22 @@ const LicenseCache kFull{"lic_01jdq8m5x3t0b6s8m4w2c9v7ra",
                          "nonce-0123456789abcdef",
                          0,
                          false,
-                         "x1Yb"};
+                         "x1Yb",
+                         0,
+                         "eyJh.eyJw.c2ln"};
 
 std::string kFullText() {
     return "Afterglow license cache\nVersion: 1\nLicense: lic_01jdq8m5x3t0b6s8m4w2c9v7ra\n"
            "Credential: agdc_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\nToken: eyJh.eyJp.c2ln\n"
            "High-Water: 1795780800\nFloating: yes\nOffline-Request: nonce-0123456789abcdef\n"
-           "Content-Keys: x1Yb\n";
+           "Content-Keys: x1Yb\nTrial-Token: eyJh.eyJw.c2ln\n";
 }
 
 bool same(const LicenseCache& a, const LicenseCache& b) {
     return a.licenseId == b.licenseId && a.credential == b.credential && a.token == b.token &&
            a.highWater == b.highWater && a.floating == b.floating &&
-           a.offlineRequest == b.offlineRequest && a.contentKeys == b.contentKeys;
+           a.offlineRequest == b.offlineRequest && a.contentKeys == b.contentKeys &&
+           a.trialToken == b.trialToken;
 }
 } // namespace
 

@@ -19,10 +19,10 @@ void want(juce::Component& c, bool on = true) {
     c.getProperties().set(kWanted, on);
 }
 
-void show(juce::Button& b, ButtonRole role, Icon icon = Icon::None, bool small = false) {
+void show(juce::Button& b, ButtonRole role, Icon icon = Icon::Empty, bool isSmall = false) {
     setButtonRole(b, role);
     setButtonIcon(b, icon);
-    setButtonSmall(b, small);
+    setButtonSmall(b, isSmall);
     want(b);
 }
 
@@ -68,6 +68,11 @@ void ActivationComponent::showTabs(const View& v, bool on) {
     want(tabs_, on);
     tabs_.setEnabled(idle);
     want(section_, on);
+    // Another serial, over a trial or a problem: the way back to it, for whoever changes their
+    // mind.
+    if (enteringSerial_ && s != LicenseState::Unlicensed && s != LicenseState::Loading) {
+        show(back_, ButtonRole::Link);
+    }
     switch (tab()) {
     case Tab::Activate: {
         section_.setWords(t(Msg::CaptionActivate));
@@ -109,7 +114,7 @@ void ActivationComponent::showTabs(const View& v, bool on) {
         dropOffered_ = true; // shown by the layout, where it fits
         break;
     }
-    for (auto* b : {&trial_, &saveRequest_, &loadFile_, &signIn_, &buy_}) {
+    for (auto* b : {&trial_, &saveRequest_, &loadFile_, &signIn_, &buy_, &back_}) {
         b->setEnabled(idle);
         setButtonBusy(*b, v.busy && pending_ == b);
     }
@@ -133,7 +138,7 @@ void ActivationComponent::showSignIn(const View& v) {
         // Spent on this code: the next one is opened only by the window whose click asked for
         // it, even when this window never saw the sign-in end between the two.
         startedHere_ = false;
-        opener_(juce::String(v.signIn->verificationUriComplete));
+        openPageSoon(juce::String(v.signIn->verificationUriComplete));
     }
 }
 
@@ -191,15 +196,15 @@ void ActivationComponent::showCard(const View& v) {
         show(check_, ButtonRole::Secondary, Icon::Refresh, true);
     }
     if (floating) {
-        show(release_, ButtonRole::Secondary, Icon::None, true);
+        show(release_, ButtonRole::Secondary, Icon::Empty, true);
         if (!v.borrowingOff) {
-            show(borrow_, ButtonRole::Secondary, Icon::None, true);
+            show(borrow_, ButtonRole::Secondary, Icon::Empty, true);
         }
     }
     // A borrow counts on the server until its end, and the server refuses to deactivate the
     // computer until then (BORROWED_SEAT_HELD): the details line says why.
     if (v.borrowHeldUntil <= now) {
-        show(deactivate_, ButtonRole::Danger, Icon::None, true);
+        show(deactivate_, ButtonRole::Danger, Icon::Empty, true);
     }
     bool primaryTaken = false;
     if (s == LicenseState::Trial) {
@@ -321,7 +326,8 @@ std::vector<juce::Component*> ActivationComponent::bodyParts() {
             &beta_,        &news_,           &serial_,     &email_,       &activate_,
             &trial_,       &check_,          &deactivate_, &release_,     &lease_,
             &borrow_,      &saveRequest_,    &loadFile_,   &signIn_,      &openPage_,
-            &copyLink_,    &cancelSignIn_,   &buy_,        &otherSerial_, &serialLink_};
+            &copyLink_,    &cancelSignIn_,   &buy_,        &otherSerial_, &serialLink_,
+            &back_};
 }
 
 /// Every part of every body marked unwanted, before the state's are marked. Nothing is hidden

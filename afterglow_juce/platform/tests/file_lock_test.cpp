@@ -4,6 +4,9 @@
 #include "temp_dir.hpp"
 
 #include <chrono>
+#if !defined(_WIN32)
+#include <sys/stat.h>
+#endif
 
 using afterglow::platform::FileLock;
 
@@ -51,3 +54,18 @@ TEST_CASE("lock: a holder killed outright leaves no lock behind", "[lock]") {
     child.kill();
     CHECK(mine.acquire(1000));
 }
+
+#if !defined(_WIN32)
+TEST_CASE("lock: a lock file that lost its write permission still locks", "[lock]") {
+    const TempDir tmp;
+    const auto path = tmp.path() + "/license.lock";
+    FileLock first(path), second(path);
+    REQUIRE(first.acquire(0));
+    first.release();
+    REQUIRE(::chmod(path.c_str(), 0400) == 0);
+    REQUIRE(first.acquire(0));
+    CHECK_FALSE(second.acquire(0)); // a lock, not only a file that opened
+    first.release();
+    CHECK(second.acquire(0));
+}
+#endif

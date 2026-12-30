@@ -128,8 +128,35 @@ TEST_CASE("controller recheck: a denial is not published as a licence", "[contro
     CHECK(waitFor([&] { return r.settled(LicenseState::Expired); }));
 }
 
-// As the core's own: a trial keeps its state on this denial until the next launch.
-TEST_CASE("controller recheck: a trial's denial stays the core's to judge", "[controller]") {
+// A denied trial is verified here too, from both of its tokens (afterglow/trial.hpp).
+TEST_CASE("controller recheck: a revoked trial is not published as a trial", "[controller]") {
+    Rig r(true);
+    r.api.license(r.controller->view().licenseId).code = "REVOKED";
+    r.controller->checkNow();
+    REQUIRE(waitFor([&] { return r.settled(LicenseState::Revoked); }));
+    r.line.down = true;
+    std::atomic<LicenseState> core{LicenseState::Loading};
+    r.onWorker([&] {
+        // The claims too, so that the core goes by them until its own recheck, an hour away.
+        const auto& l = r.backend->licensing();
+        const_cast<afterglow::Snapshot&>(l.snapshot()).state = LicenseState::Trial;
+        auto& claims = *const_cast<std::optional<afterglow::Claims>&>(l.claims());
+        claims.valid = claims.trial = true;
+        claims.code = "VALID";
+        claims.exp = claims.trialUntil = kNow + 365 * 24 * 60 * 60;
+        core = r.inCore();
+    });
+    r.controller->checkNow();
+    REQUIRE(waitFor([&] { return core != LicenseState::Loading; }));
+    core = LicenseState::Loading;
+    r.onWorker([&] { core = r.inCore(); });
+    r.controller->checkNow();
+    CHECK(waitFor([&] { return r.settled(LicenseState::Expired); }));
+    REQUIRE(waitFor([&] { return core != LicenseState::Loading; }));
+    CHECK(core == LicenseState::Trial); // the core still believes it
+}
+
+TEST_CASE("controller recheck: a trial denied its seat goes on", "[controller]") {
     Rig r(true);
     r.api.license(r.controller->view().licenseId).code = "NOT_ACTIVATED";
     r.controller->checkNow();

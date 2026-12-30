@@ -10,6 +10,10 @@ namespace {
 
 constexpr double kMinContrast = 4.5; // WCAG 2.2 AA for body text
 
+// The checkout's page and its cards on each theme, which the accent has to read on.
+constexpr std::uint32_t kDarkBg = 0xFF130F28U, kDarkSurface = 0xFF221C40U;
+constexpr std::uint32_t kLightBg = 0xFFFAF5EFU, kLightSurface = 0xFFFFFFFFU;
+
 struct Rgb {
     std::uint8_t r = 0, g = 0, b = 0;
 };
@@ -89,10 +93,9 @@ Rgb rgbOf(std::uint32_t argb) {
 }
 
 ThemeSpec spec(Branding::Appearance a) {
-    const skin::Palette& p = a == Branding::Appearance::Light ? skin::kLight : skin::kDark;
     return a == Branding::Appearance::Light
-               ? ThemeSpec{{rgbOf(p.bg), rgbOf(p.surface)}, -0.01, -0.06, -0.10}
-               : ThemeSpec{{rgbOf(p.bg), rgbOf(p.surface)}, 0.01, 0.06, -0.04};
+               ? ThemeSpec{{rgbOf(kLightBg), rgbOf(kLightSurface)}, -0.01, -0.06, -0.10}
+               : ThemeSpec{{rgbOf(kDarkBg), rgbOf(kDarkSurface)}, 0.01, 0.06, -0.04};
 }
 
 /// The text colour for backgrounds of hue h: a near-black or near-white tint of the hue,
@@ -127,6 +130,8 @@ double contrastRatio(juce::Colour a, juce::Colour b) {
                     {b.getRed(), b.getGreen(), b.getBlue()});
 }
 
+namespace detail {
+
 AccentColours deriveAccent(juce::Colour accent, Branding::Appearance appearance) {
     const ThemeSpec t = spec(resolvedAppearance(appearance));
     const Hsl base = toHsl({accent.getRed(), accent.getGreen(), accent.getBlue()});
@@ -152,53 +157,14 @@ AccentColours deriveAccent(juce::Colour accent, Branding::Appearance appearance)
     return colours(lighter(base, product(t.step, 100)), true).first;
 }
 
+} // namespace detail
+
 Branding::Appearance resolvedAppearance(Branding::Appearance a) {
     if (a != Branding::Appearance::System) {
         return a;
     }
     return juce::Desktop::getInstance().isDarkModeActive() ? Branding::Appearance::Dark
                                                            : Branding::Appearance::Light;
-}
-
-namespace detail {
-
-skin::Palette paletteOf(const Theme& t) {
-    skin::Palette p = t.dark ? skin::kDark : skin::kLight;
-    const auto argb = [](juce::Colour c) { return c.getARGB(); };
-    p.bg = p.side = argb(t.bg);
-    p.surface = argb(t.field);
-    p.raised = p.neutralBg = argb(t.raised);
-    p.sunken = argb(t.field); // 0.9.1's fields drew in sunken
-    p.line = argb(t.border);
-    p.text = p.neutralFg = argb(t.text);
-    p.muted = argb(t.text2);
-    p.subtle = argb(t.placeholder);
-    p.primary = argb(t.accent);
-    p.primaryHover = argb(t.accentHover);
-    p.primaryActive = argb(t.accentPress);
-    p.onPrimary = argb(t.onAccent);
-    p.accent = argb(t.accent);
-    p.focus = argb(t.focus);
-    p.okFg = argb(t.ok.fg);
-    p.okBg = argb(t.ok.bg);
-    p.infoFg = argb(t.info.fg);
-    p.infoBg = argb(t.info.bg);
-    p.warnFg = argb(t.warn.fg);
-    p.warnBg = argb(t.warn.bg);
-    p.badFg = argb(t.bad.fg);
-    p.badBg = argb(t.bad.bg);
-    return p;
-}
-
-} // namespace detail
-
-skin::Palette brandedPalette(const Branding& branding) {
-    return detail::paletteOf(themeFor(branding));
-}
-
-LinkColours linkColours(const Branding& branding, const skin::Palette& palette) {
-    const juce::Colour link = themeFor(branding).link;
-    return {link, link.interpolatedWith(juce::Colour(palette.text), 0.5F)};
 }
 
 } // namespace afterglow::juce_adapter

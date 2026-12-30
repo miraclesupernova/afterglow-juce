@@ -18,14 +18,15 @@ using State = FeedbackOutbox::State;
 
 namespace {
 
-/// Counts what a component asks to have drawn again.
+/// Counts what a component asks to have drawn again. The component owns it to the end, and is
+/// drawn again as it goes, so the count is shared with the test rather than the test's own.
 struct Repaints final : juce::CachedComponentImage {
-    explicit Repaints(int& n) : count(n) {}
+    explicit Repaints(std::shared_ptr<int> n) : count(std::move(n)) {}
     void paint(juce::Graphics&) override {}
-    bool invalidateAll() override { return ++count > 0; }
-    bool invalidate(const juce::Rectangle<int>&) override { return ++count > 0; }
+    bool invalidateAll() override { return ++*count > 0; }
+    bool invalidate(const juce::Rectangle<int>&) override { return ++*count > 0; }
     void releaseResources() override {}
-    int& count;
+    std::shared_ptr<int> count;
 };
 
 void run(int ms) {
@@ -144,15 +145,15 @@ TEST_CASE("feedback form: closed while sending, it shows how it went", "[feedbac
     CHECK(outbox.state() == State::Sending);
 
     SECTION("back while it still sends, the progress moves") {
-        int repaints = 0;
+        const auto repaints = std::make_shared<int>(0);
         s->parent.setVisible(false); // by the parent: the form isn't told by JUCE
         run(30);
         s->form.setCachedComponentImage(new Repaints(repaints));
-        repaints = 0;
+        *repaints = 0;
         run(100);
-        CHECK(repaints == 0); // hidden, so still
+        CHECK(*repaints == 0); // hidden, so still
         s->parent.setVisible(true);
-        CHECK(waitFor([&] { return repaints > 3; }));
+        CHECK(waitFor([&] { return *repaints > 3; }));
         if (s->form.isShowing()) {
             CHECK(findButton(s->form, "Sending...") != nullptr);
         }
@@ -160,7 +161,7 @@ TEST_CASE("feedback form: closed while sending, it shows how it went", "[feedbac
     SECTION("a failure after it closed is there when it opens") {
         s.reset();
         server.release();
-        REQUIRE(waitFor([&] { return outbox.problem() != Problem::None; }));
+        REQUIRE(waitFor([&] { return outbox.problem() != Problem::NoProblem; }));
         Shown later(outbox);
         CHECK(shows(later.form, "Not sent yet"));
         CHECK(shows(later.form, "It didn't get through"));
@@ -186,12 +187,12 @@ TEST_CASE("feedback form: still while nothing moves", "[feedback][screens]") {
     field(s.form, true).setText("Hello");
     REQUIRE(waitFor([&] { return outbox.canSend(); }));
     juce::Component::unfocusAllComponents(); // a caret blinks, and is JUCE's
-    int repaints = 0;
+    const auto repaints = std::make_shared<int>(0);
     s.form.setCachedComponentImage(new Repaints(repaints));
     const auto still = [&] {
-        repaints = 0;
+        *repaints = 0;
         run(200);
-        return repaints == 0;
+        return *repaints == 0;
     };
     CHECK(waitFor(still)); // once what opening it started is drawn
     findButton(s.form, "Send")->triggerClick();

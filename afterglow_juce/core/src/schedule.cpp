@@ -59,9 +59,10 @@ Plan plan(const ScheduleInput& in) noexcept {
     p.call = in.floating ? Call::Lease : Call::Validate;
     p.atUnix = in.confirmNow ? 0 : (in.floating ? leaseAt(in) : validateAt(in));
     if (in.failures > 0) {
+        const auto first = in.floating ? kLeaseRetrySeconds : kValidateRetrySeconds;
+        const auto most = in.floating ? kLeaseRetryMaxSeconds : kValidateRetryMaxSeconds;
         const auto delay =
-            in.floating ? backoff(in.failures, kLeaseRetrySeconds, kLeaseRetryMaxSeconds)
-                        : backoff(in.failures, kValidateRetrySeconds, kValidateRetryMaxSeconds);
+            std::max(backoff(in.failures, first, most), std::min(in.retryAfter, most));
         p.atUnix = std::max(p.atUnix, in.lastFailureAt + delay);
     }
     return p;

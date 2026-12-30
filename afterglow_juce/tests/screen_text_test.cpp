@@ -3,7 +3,10 @@
 #include "juce_harness.hpp"
 
 #include <catch2/catch_test_macros.hpp>
+#include <memory>
 #include <set>
+#include <type_traits>
+#include <utility>
 
 using afterglow::LicenseState;
 using afterglow::juce_adapter::Msg;
@@ -33,6 +36,30 @@ const ScreenText::Overrides kGerman{
 } // namespace
 
 // The catalogue is a translator's template: no message the window never shows.
+namespace {
+
+/// Whether ScreenText({id, words}) compiles: one pair of braces short of an override.
+template <typename Text, typename = void> struct TakesBarePair : std::false_type {};
+template <typename Text>
+struct TakesBarePair<
+    Text, std::void_t<decltype(Text({std::declval<const char*>(), std::declval<const char*>()}))>>
+    : std::true_type {};
+
+} // namespace
+
+// As a map of overrides, the two strings were a pair of iterators: that crashed when run, and made
+// the right form, with two pairs of braces, ambiguous to GCC 11.
+TEST_CASE("text: overrides are written in braces or as a map", "[text]") {
+    static_assert(!TakesBarePair<ScreenText>::value);
+    const ScreenText::Overrides map{{"button.buy", "Get it"}};
+    CHECK(ScreenText({{"button.buy", "Get it"}})(Msg::ButtonBuy) == "Get it");
+    CHECK(ScreenText{{"button.buy", "Get it"}}(Msg::ButtonBuy) == "Get it");
+    CHECK(ScreenText(map)(Msg::ButtonBuy) == "Get it");
+    CHECK(std::make_shared<const ScreenText>(map)->problems().isEmpty());
+    const ScreenText copied = ScreenText(map); // still copied, not taken for overrides
+    CHECK(ScreenText(copied)(Msg::ButtonBuy) == "Get it");
+}
+
 TEST_CASE("screen text: nothing in the catalogue goes unshown", "[text]") {
     for (const auto& e : ScreenText::catalogue()) {
         INFO(e.id);
@@ -54,7 +81,7 @@ TEST_CASE("screen text: the catalogue", "[text]") {
         CHECK_FALSE(e.english.empty());
     }
     CHECK(ScreenText::english()(Msg::ButtonActivate) == "Activate");
-    CHECK(ScreenText::english()(Msg::ButtonRemove) == afterglow::juce_adapter::kRemoveLabel);
+    CHECK(ScreenText::english()(Msg::ButtonRemove) == "Remove from this computer");
     CHECK(ScreenText::english()(Msg::ButtonCopyDiagnostics) ==
           afterglow::juce_adapter::kCopyDiagnosticsLabel);
     CHECK(ScreenText::english()(Msg::MessageDiagnosticsCopied) ==

@@ -42,15 +42,35 @@ juce::File fileIn(const juce::File& folder, const std::string& name) {
 
 namespace {
 
-/// A part file for name made new in folder, open in out: "Meridian 1.4.0.pkg.part", or a
+/// How long a part file must have gone without a write to be a crashed download's: longer than
+/// any download goes without a byte (UpdateDownload::kIdleMs).
+constexpr std::int64_t kAbandonedSeconds = std::int64_t{10} * 60;
+
+/// What a download under way adds to the installer's name. Not ".part" alone, which browsers
+/// add to theirs: one paused for a while must not look like ours to clear away.
+constexpr const char* kPartEnd = ".update.part";
+
+/// Deletes the part files for name that a download left when its host crashed: up to the whole
+/// installer each, and one more for every crash.
+void removeAbandonedParts(const juce::File& folder, const std::string& name) {
+    for (int n = 1; n < 100; ++n) {
+        const juce::File part = fileIn(folder, numberedFileName(name + kPartEnd, n));
+        if (part != juce::File()) {
+            platform::removeAbandoned(part.getFullPathName().toStdString(), kAbandonedSeconds);
+        }
+    }
+}
+
+/// A part file for name made new in folder, open in out: "Meridian 1.4.0.pkg.update.part", or a
 /// numbered one when another download (another format of the plugin, say) has that. None
 /// when the folder refuses it.
 juce::File createPart(const juce::File& folder, const std::string& name, platform::NewFile& out) {
     if (!folder.createDirectory()) {
         return {};
     }
+    removeAbandonedParts(folder, name);
     for (int n = 1; n < 100; ++n) {
-        const juce::File part = fileIn(folder, numberedFileName(name + ".part", n));
+        const juce::File part = fileIn(folder, numberedFileName(name + kPartEnd, n));
         const platform::Claim made = part == juce::File()
                                          ? platform::Claim::Failed
                                          : out.create(part.getFullPathName().toStdString());
@@ -152,16 +172,26 @@ void UpdateDownload::start(DownloadLink link) {
     }
     if (folder != juce::File()) {
         try {
-            thread_ = std::thread([this, l = std::move(link), folder] { run(l, folder); });
-        } catch (const std::system_error&) { // no thread to be had now: Download tries again
-            set([](DownloadView& v) {
-                if (v.active()) { // not cancelled meanwhile
-                    v.phase = DownloadView::Phase::Failed;
-                    v.failure = kInterrupted;
+            thread_ = std::thread([this, l = std::move(link), folder] {
+                try {
+                    run(l, folder);
+                } catch (...) { // no memory: the download ends, the host doesn't
+                    interrupted();
                 }
             });
+        } catch (const std::system_error&) { // no thread to be had now: Download tries again
+            interrupted();
         }
     }
+}
+
+void UpdateDownload::interrupted() {
+    set([](DownloadView& v) {
+        if (v.active()) { // not cancelled meanwhile
+            v.phase = DownloadView::Phase::Failed;
+            v.failure = kInterrupted;
+        }
+    });
 }
 
 void UpdateDownload::cancel() {

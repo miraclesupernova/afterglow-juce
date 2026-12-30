@@ -31,6 +31,19 @@ std::string unescape(std::string s) {
     replaceAll("<LF>", "\n");
     replaceAll("<VT>", "\v");
     replaceAll("<FF>", "\f");
+    // <U+XXXX>: a character of two or three bytes that nobody would see in the file.
+    for (auto pos = s.find("<U+"); pos != std::string::npos; pos = s.find("<U+", pos)) {
+        const auto c = std::stoul(s.substr(pos + 3, 4), nullptr, 16);
+        std::string utf8;
+        if (c < 0x800) {
+            utf8 = {static_cast<char>(0xC0 | (c >> 6)), static_cast<char>(0x80 | (c & 0x3F))};
+        } else {
+            utf8 = {static_cast<char>(0xE0 | (c >> 12)),
+                    static_cast<char>(0x80 | ((c >> 6) & 0x3F)),
+                    static_cast<char>(0x80 | (c & 0x3F))};
+        }
+        s.replace(pos, 8, utf8);
+    }
     return s;
 }
 
@@ -44,7 +57,7 @@ std::vector<Vector> loadVectors() {
         }
         const auto tab = line.rfind('\t');
         REQUIRE(tab != std::string::npos);
-        out.push_back({unescape(line.substr(0, tab)), line.substr(tab + 1)});
+        out.push_back({unescape(line.substr(0, tab)), unescape(line.substr(tab + 1))});
     }
     return out;
 }
@@ -106,7 +119,7 @@ TEST_CASE("every single typo and neighbour swap is caught", "[serial]") {
 
 TEST_CASE("error kinds are specific", "[serial]") {
     CHECK(parseSerial("   ").error == SerialError::Empty);
-    CHECK(parseSerial("AGW-7K3M9-P2QX4-RT8VW-1HJ6").error == SerialError::BadLength);
+    CHECK(parseSerial("AGW-7K3M9-P2QX4-RT8VW-1HJ6").error == SerialError::WrongLength);
     CHECK(parseSerial("AGW-7K3M9-P2QX4-RT8VW-1HJ6U").error == SerialError::BadCharacter);
     CHECK(parseSerial("AGW-7K3M9-P2QX4-RT8VW-1HJ6T").error == SerialError::CheckMismatch);
 }

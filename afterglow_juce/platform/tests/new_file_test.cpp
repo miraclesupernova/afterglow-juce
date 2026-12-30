@@ -7,6 +7,7 @@
 #endif
 
 #include <catch2/catch_test_macros.hpp>
+#include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <string>
@@ -14,6 +15,7 @@
 using afterglow::platform::Claim;
 using afterglow::platform::NewFile;
 using afterglow::platform::regularFileSize;
+using afterglow::platform::removeAbandoned;
 
 namespace {
 
@@ -150,3 +152,41 @@ TEST_CASE("new file: the rename's fallbacks never replace what is there either",
     }
 }
 #endif
+
+TEST_CASE("new file: only one its process left behind is abandoned", "[newfile]") {
+    TempDir dir;
+    const auto old = [](const std::string& path) {
+        std::filesystem::last_write_time(
+            fsPath(path), std::filesystem::file_time_type::clock::now() - std::chrono::hours(1));
+    };
+    const std::string left = dir.path() + "/left.part";
+    put(left, "half");
+    CHECK_FALSE(removeAbandoned(left, 600)); // written to a moment ago
+    old(left);
+    CHECK_FALSE(removeAbandoned(left, 7'200));
+    CHECK(removeAbandoned(left, 600));
+    CHECK_FALSE(std::filesystem::exists(fsPath(left)));
+    CHECK_FALSE(removeAbandoned(left, 600)); // nothing there
+
+    // Open in a NewFile, however long it has had no bytes.
+    const std::string busy = dir.path() + "/busy.part";
+    NewFile f;
+    REQUIRE(f.create(busy) == Claim::Done);
+    old(busy);
+    CHECK_FALSE(removeAbandoned(busy, 600));
+    CHECK(f.write("x", 1));
+    CHECK(f.close());
+    old(busy);
+    CHECK(removeAbandoned(busy, 600));
+
+    std::filesystem::create_directory(fsPath(dir.path() + "/folder"));
+    old(dir.path() + "/folder");
+    CHECK_FALSE(removeAbandoned(dir.path() + "/folder", 600));
+    const std::string target = dir.path() + "/target";
+    put(target, "the user's");
+    old(target);
+    if (danglingLink(dir.path() + "/link", target)) {
+        CHECK_FALSE(removeAbandoned(dir.path() + "/link", 0));
+        CHECK(slurp(target) == "the user's");
+    }
+}

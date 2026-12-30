@@ -189,7 +189,6 @@ TEST_CASE("theme: Theme{} is the neutral dark theme", "[theme]") {
                                          t.logoFg,
                                          t.buttonShadow.colour,
                                          t.sheetShadow.colour,
-                                         t.segmentShadow.colour,
                                          t.light,
                                          t.sheet,
                                          t.dangerWell};
@@ -212,7 +211,7 @@ TEST_CASE("theme: Theme{} is the neutral dark theme", "[theme]") {
         CHECK(a[i] == b[i]);
     }
     CHECK(made.dark);
-    for (const auto s : {&Theme::buttonShadow, &Theme::sheetShadow, &Theme::segmentShadow}) {
+    for (const auto s : {&Theme::buttonShadow, &Theme::sheetShadow}) {
         CHECK((made.*s).radius == (derived.*s).radius);
         CHECK((made.*s).offset == (derived.*s).offset);
     }

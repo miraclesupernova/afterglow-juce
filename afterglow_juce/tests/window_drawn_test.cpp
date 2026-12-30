@@ -43,7 +43,7 @@ juce::Image withoutWords(juce::Component& window, juce::Component& c, std::vecto
                          : role == ButtonRole::Danger       ? t.bad.fg
                                                             : t.text});
         b->setButtonText({});
-        setButtonIcon(*b, Icon::None);
+        setButtonIcon(*b, Icon::Empty);
         setButtonBusy(*b, false);
     }
     return juce::SoftwareImageType().convert(
@@ -174,20 +174,6 @@ TEST_CASE("theme: a plugin's sheet and surface", "[theme]") {
     CHECK(juce::roundToInt(themeFor(b).radii.smallControl) == 3); // small buttons too
     b.adjustTheme = [](Theme& t) { t.radii.control = 3, t.radii.smallControl = 2; };
     CHECK(juce::roundToInt(themeFor(b).radii.smallControl) == 2);
-}
-
-// SDK 0.9.1's palette: its main button's three colours as given, drawn flat.
-TEST_CASE("theme: a palette's button colours are drawn as given", "[theme]") {
-    namespace detail = afterglow::juce_adapter::detail;
-    for (const auto& p : {skin::kDark, skin::kLight}) {
-        const SkinLookAndFeel look(p);
-        const Theme& t = look.theme();
-        CHECK(t.accent == juce::Colour(p.primary));
-        CHECK(t.accentHover == juce::Colour(p.primaryHover));
-        CHECK(t.accentPress == juce::Colour(p.primaryActive));
-        CHECK_FALSE(detail::isGlass(t.accent, t.accentGlass));
-        CHECK(t.sheet == juce::Colour(p.surface));
-    }
 }
 
 // Grey enough that neither ink has much to spare: the panels give up their glass for the words.

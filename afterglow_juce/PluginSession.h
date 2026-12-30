@@ -38,7 +38,7 @@ class PluginSession {
 
     /// Audio thread, once per block: lock-free and allocation-free. Only the audio thread may
     /// call it (it updates the latch). transportPlaying comes from transportPlaying().
-    bool audioEnabled(bool transportPlaying) noexcept {
+    [[nodiscard]] bool audioEnabled(bool transportPlaying) noexcept {
         session_ = refreshSession(session_, controller_->published(),
                                   SessionInput{LicenseController::nowMs(), transportPlaying});
         return sessionAudioEnabled(session_);

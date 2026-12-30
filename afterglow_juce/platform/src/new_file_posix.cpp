@@ -5,7 +5,9 @@
 
 #include <cerrno>
 #include <cstdio>
+#include <ctime>
 #include <fcntl.h>
+#include <sys/file.h>
 #include <sys/stat.h>
 #include <unistd.h>
 #if defined(__linux__)
@@ -13,6 +15,16 @@
 #endif
 
 namespace afterglow::platform {
+namespace {
+
+/// Whether path still names the file fd is open on.
+bool stillNamed(const std::string& path, int fd) {
+    struct stat named{}, open{};
+    return ::lstat(path.c_str(), &named) == 0 && ::fstat(fd, &open) == 0 &&
+           named.st_dev == open.st_dev && named.st_ino == open.st_ino;
+}
+
+} // namespace
 
 NewFile::~NewFile() {
     close();
@@ -28,9 +40,35 @@ Claim NewFile::create(const std::string& path) {
     if (fd < 0) {
         return errno == EEXIST || errno == ELOOP ? Claim::Taken : Claim::Failed;
     }
+    // Locked for as long as it is open, so removeAbandoned() leaves it alone. Waits only for
+    // one looking at it this moment, which may find it unlocked and delete it (a clock set
+    // forward since makes it look old): then the name is free, and the caller's to try again.
+    // A file system without locks says so, and the file is as good without.
+    while (::flock(fd, LOCK_EX) != 0 && errno == EINTR) {
+    }
+    if (!stillNamed(path, fd)) {
+        ::close(fd);
+        return Claim::Taken;
+    }
     handle_ = fd;
     failed_ = false;
     return Claim::Done;
+}
+
+bool removeAbandoned(const std::string& path, std::int64_t quietSeconds) {
+    // O_NONBLOCK: a FIFO of that name would hold open().
+    const int fd = ::open(path.c_str(), O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC);
+    if (fd < 0) {
+        return false;
+    }
+    struct stat st{};
+    const bool removed =
+        ::flock(fd, LOCK_EX | LOCK_NB) == 0 && ::fstat(fd, &st) == 0 && S_ISREG(st.st_mode) &&
+        static_cast<std::int64_t>(::time(nullptr)) - static_cast<std::int64_t>(st.st_mtime) >=
+            quietSeconds &&
+        stillNamed(path, fd) && ::unlink(path.c_str()) == 0;
+    ::close(fd); // and with it the lock
+    return removed;
 }
 
 bool NewFile::write(const void* data, std::size_t size) {

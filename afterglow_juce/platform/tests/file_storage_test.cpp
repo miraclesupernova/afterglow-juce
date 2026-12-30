@@ -21,19 +21,19 @@ TEST_CASE("storage: missing, written, replaced, removed", "[storage]") {
     const TempDir tmp;
     const std::string dir = tmp.path() + "/Afterglow/acc_1/prd_1";
     FileStorage storage(dir);
-    CHECK(storage.read().status == StoredBlob::Status::Missing);
+    CHECK(storage.read().status == StoredBlob::Result::Missing);
     REQUIRE(storage.write("first"));
     auto got = storage.read();
-    CHECK(got.status == StoredBlob::Status::Found);
+    CHECK(got.status == StoredBlob::Result::Found);
     CHECK(got.blob == "first");
     REQUIRE(storage.write("second, longer"));
     CHECK(storage.read().blob == "second, longer");
     REQUIRE(storage.write(""));
     got = storage.read();
-    CHECK(got.status == StoredBlob::Status::Found);
+    CHECK(got.status == StoredBlob::Result::Found);
     CHECK(got.blob.empty());
     CHECK(storage.remove());
-    CHECK(storage.read().status == StoredBlob::Status::Missing);
+    CHECK(storage.read().status == StoredBlob::Result::Missing);
     CHECK(storage.remove()); // nothing to remove is not a failure
 }
 
@@ -43,11 +43,11 @@ TEST_CASE("storage: a folder or an oversized file in its place is Failed", "[sto
     const auto file = licenseFile(tmp.path());
 
     REQUIRE(std::filesystem::create_directory(fsPath(file)));
-    CHECK(storage.read().status == StoredBlob::Status::Failed);
+    CHECK(storage.read().status == StoredBlob::Result::Failed);
     std::filesystem::remove(fsPath(file));
 
     std::ofstream(fsPath(file)) << std::string(afterglow::kMaxLicenseCacheBytes + 1, 'x');
-    CHECK(storage.read().status == StoredBlob::Status::Failed);
+    CHECK(storage.read().status == StoredBlob::Result::Failed);
     CHECK_FALSE(storage.write(std::string(afterglow::kMaxLicenseCacheBytes + 1, 'x')));
     {
         std::ofstream(fsPath(file), std::ios::trunc) << std::string(1000, 'y');
@@ -66,7 +66,7 @@ TEST_CASE("storage: a reader racing a writer sees one whole file or the other", 
     std::thread r([&] {
         while (!done) {
             const auto got = reader.read();
-            if (got.status != StoredBlob::Status::Found || (got.blob != a && got.blob != b)) {
+            if (got.status != StoredBlob::Result::Found || (got.blob != a && got.blob != b)) {
                 ++torn;
             }
             ++reads;
@@ -102,7 +102,7 @@ TEST_CASE("storage: a folder that cannot be made fails the write", "[storage]") 
     std::ofstream(fsPath(tmp.path() + "/file")) << "x";
     FileStorage storage(tmp.path() + "/file/sub");
     CHECK_FALSE(storage.write("x"));
-    CHECK(storage.read().status == StoredBlob::Status::Failed); // not a missing folder
+    CHECK(storage.read().status == StoredBlob::Result::Failed); // not a missing folder
 }
 
 TEST_CASE("storage: a file where a folder should be fails the write", "[storage]") {

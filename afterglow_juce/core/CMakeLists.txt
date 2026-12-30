@@ -7,6 +7,7 @@ add_library(afterglow_core STATIC
     src/base64url.cpp
     src/claims_json.cpp
     src/token.cpp
+    src/trial.cpp
     src/fingerprint.cpp
     src/offline_file.cpp
     src/license_cache.cpp
@@ -26,6 +27,8 @@ add_library(afterglow_core STATIC
     src/licensing_updates.cpp
     src/licensing_events.cpp
     src/licensing_file.cpp
+    src/licensing_save.cpp
+    src/licensing_seat.cpp
     src/licensing_time.cpp
     src/licensing_offline.cpp
     src/coverage.cpp

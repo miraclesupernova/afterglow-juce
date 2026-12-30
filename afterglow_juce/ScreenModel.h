@@ -7,9 +7,9 @@ namespace afterglow::juce_adapter::detail {
 
 /// The badge on the logo: a tone and an icon, or a spinner; none while not activated.
 struct ScreenBadge {
-    enum class Tone { None, Ok, Info, Warn, Bad };
-    Tone tone = Tone::None;
-    Icon icon = Icon::None;
+    enum class Tone { Plain, Ok, Info, Warn, Bad };
+    Tone tone = Tone::Plain;
+    Icon icon = Icon::Empty;
     bool spinner = false;
 };
 
@@ -36,7 +36,7 @@ struct ScreenModel {
     ScreenBadge badge;
     /// The tone of the light on the window: the licence's state. A check in progress changes
     /// the badge, not the light, so the window doesn't flash.
-    ScreenBadge::Tone light = ScreenBadge::Tone::None;
+    ScreenBadge::Tone light = ScreenBadge::Tone::Plain;
     ScreenCallout callout; ///< For ScreenBody::Problem.
     /// A problem in which the plugin can't play (all but the grace period): "Use a different
     /// serial" goes to the tabs, where a serial, signing in and the licence files are.

@@ -8,7 +8,7 @@ namespace {
 /// read fails, so Licensing reports the file unreadable instead of pretending it is empty.
 class NoStorage final : public Storage {
   public:
-    StoredBlob read() override { return StoredBlob{StoredBlob::Status::Failed, {}}; }
+    StoredBlob read() override { return StoredBlob{StoredBlob::Result::Failed, {}}; }
     bool write(const std::string&) override { return false; }
     bool remove() override { return false; }
 };

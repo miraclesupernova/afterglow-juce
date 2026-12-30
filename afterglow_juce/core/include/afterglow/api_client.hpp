@@ -7,9 +7,10 @@
 /// - A success must carry a token that verifyFor() accepts for this account, mode, product,
 ///   device, licence (none when activating or starting a trial) and the request's nonce.
 ///   Anything else, however it is shaped, is Unreachable: a forged or garbled answer gets
-///   no more than a dropped connection would.
+///   no more than a dropped connection would. One that carries a token all the same has the
+///   code outcome::kNotTrusted, so the screen can say it was no trouble with the connection.
 /// - The device credential is the one plain field used (it is not in the token). A valid
-///   activation or trial without a well-formed one is Unreachable.
+///   activation or trial without a usable one is Unreachable, with the same code.
 /// - A 4xx is Refused, with the error's code ("DEVICE_CREDENTIAL_INVALID", ...). 408, 429,
 ///   5xx and status 0 are Unreachable: try again later. An Unreachable answer keeps the code
 ///   the server gave with it ("RATE_LIMITED" for a 429), so the screen can say why.
@@ -58,7 +59,7 @@ std::string_view keyMode(std::string_view publishableKey) noexcept;
 /// Whether a build's configuration can work: Afterglow account and product IDs, a
 /// publishable key and at least one signing key. A build that fails this could never
 /// activate, so Licensing refuses it at load (outcome::kBadConfig) instead of failing quietly.
-bool validConfig(const ApiConfig& config) noexcept;
+[[nodiscard]] bool validConfig(const ApiConfig& config) noexcept;
 
 /// What the server answered.
 struct Answer {
@@ -76,12 +77,16 @@ struct Answer {
     Claims claims;                 ///< When Token: its verified claims.
     std::string credential;        ///< A valid activation's or trial's device credential.
     /// When Refused: the API error code, if it sent one. When Unreachable: the code the server
-    /// gave with a 429 ("RATE_LIMITED") or a 5xx, if any; empty when nothing came back.
+    /// gave with a 429 ("RATE_LIMITED"), a 5xx or a refusal of the build itself, if any, or
+    /// outcome::kNotTrusted; empty when nothing of the API's came back.
     std::string errorCode;
     /// When Refused for a limit that resets (DEACTIVATION_LIMIT): when, Unix seconds; 0 if the
     /// answer did not say.
     std::int64_t resetsAtUnix = 0;
     std::int64_t interval = 0; ///< When Waiting: seconds until the next poll.
+    /// When Refused or Unreachable: the seconds the server asked to be left alone for
+    /// (Retry-After); 0 when it didn't say.
+    std::int64_t retryAfterSeconds = 0;
 };
 
 /// Activation by account: what the plugin shows while the customer approves.

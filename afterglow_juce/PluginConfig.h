@@ -18,7 +18,11 @@
 ///         c.api.accountId = "acc_...";
 ///         c.api.productId = "prd_...";
 ///         c.api.publishableKey = "agpk_live_...";
-///         c.api.keys = {*afterglow::parsePublicKey("sgk_...", "base64url...")};
+///         if (auto key = afterglow::parsePublicKey("sgk_...", "base64url...")) {
+///             c.api.keys.push_back(std::move(*key));
+///         } else {
+///             jassertfalse; // a key mistyped here: this build can't trust what it signs
+///         }
 ///         return c;
 ///     }
 #pragma once
@@ -33,7 +37,7 @@ namespace afterglow::juce_adapter {
 /// findLicenseToMigrate: the key the customer typed, its licence file, or nothing.
 class LegacyLicense {
   public:
-    enum class Kind { None, Key, File };
+    enum class Kind { Nothing, Key, File };
 
     /// Nothing found: the plugin starts as usual.
     static LegacyLicense none() { return {}; }
@@ -53,7 +57,7 @@ class LegacyLicense {
                 std::string(static_cast<const char*>(bytes.getData()), bytes.getSize())};
     }
 
-    Kind kind() const noexcept { return data_.empty() ? Kind::None : kind_; }
+    Kind kind() const noexcept { return data_.empty() ? Kind::Nothing : kind_; }
     /// The key's text or the file's bytes.
     const std::string& data() const noexcept { return data_; }
 
@@ -61,7 +65,7 @@ class LegacyLicense {
     LegacyLicense() = default;
     LegacyLicense(Kind kind, std::string data) : kind_(kind), data_(std::move(data)) {}
 
-    Kind kind_ = Kind::None;
+    Kind kind_ = Kind::Nothing;
     std::string data_;
 };
 
@@ -99,7 +103,9 @@ struct PluginConfig {
     /// a customer who updates finds it licensed. Called once on the worker thread, on a start
     /// with no Afterglow licence on this computer and none before; never while a host scans
     /// or on the audio or message thread. Return LegacyLicense::none() when there is nothing,
-    /// as the default does. An exception counts as none.
+    /// as the default does. An exception counts as none. Read local files, nothing slower: a host
+    /// that closes the plugin meanwhile waits for it, up to LicenseController::kCloseMs. Then it is
+    /// let go: it ends by itself, its answer is ignored, and the binary stays loaded for it.
     std::function<LegacyLicense()> findLicenseToMigrate;
     /// Gets a line for each licensing call to the server and each change of licence state, on the
     /// message thread, for the plugin's own log: the reason behind the screen's words (the code,
@@ -110,7 +116,8 @@ struct PluginConfig {
     /// your earlier licensing used, for example, so a computer stays the same device. Called
     /// on the worker thread when licensing starts, and again only until it answers well; the
     /// first good answer is kept until the plugin is loaded again. Licensing waits for it, so
-    /// make it quick: no network, no dialogs. It must give the same text on a computer every
+    /// make it quick: no network, no dialogs. A host that closes the plugin meanwhile waits for it
+    /// as it does for findLicenseToMigrate. It must give the same text on a computer every
     /// time, 16 to 256 printable ASCII characters (not all one).
     /// Return an empty string to use the platform's ID, as the default does. Text that breaks
     /// the rules, or an exception, leaves the computer without an ID for the session (it

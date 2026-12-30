@@ -12,7 +12,7 @@
 
 using afterglow::ContentKey;
 using afterglow::Outcome;
-using Status = afterglow::OpenedContent::Status;
+using Result = afterglow::OpenedContent::Result;
 using S = afterglow::LicenseState;
 using namespace afterglow::test;
 
@@ -69,7 +69,7 @@ const ContentKey kKeyB = [] {
     return k;
 }();
 
-Status open(Format& f, const std::string& sealed) {
+Result open(Format& f, const std::string& sealed) {
     return afterglow::openContent(f->contentKeys(), sealed.data(), sealed.size()).status;
 }
 
@@ -123,8 +123,8 @@ TEST_CASE("content: the server's sealed keys open for their device only", "[cont
 
 TEST_CASE("content: the CLI's files open, and nothing else does", "[content][vectors]") {
     const auto keys = vectorKeys();
-    const std::map<std::string, Status> refused{{"NO_KEY", Status::NoKey},
-                                                {"DAMAGED", Status::Damaged}};
+    const std::map<std::string, Result> refused{{"NO_KEY", Result::NoKey},
+                                                {"DAMAGED", Result::Damaged}};
     for (const auto& row : contentRows("file")) {
         INFO(row.at(1));
         const auto file = afterglow::detail::base64urlDecode(row.at(2));
@@ -132,32 +132,32 @@ TEST_CASE("content: the CLI's files open, and nothing else does", "[content][vec
         const auto got = afterglow::openContent(keys, file->data(), file->size());
         const std::string opened = "opened:";
         if (row.at(3).rfind(opened, 0) == 0) {
-            CHECK(got.status == Status::Opened);
+            CHECK(got.status == Result::Opened);
             CHECK(std::string(got.bytes.begin(), got.bytes.end()) ==
                   afterglow::detail::base64urlDecode(row[3].substr(opened.size())).value());
-            CHECK(afterglow::openContent({}, file->data(), file->size()).status == Status::Locked);
+            CHECK(afterglow::openContent({}, file->data(), file->size()).status == Result::Locked);
         } else {
             CHECK(got.status == refused.at(row[3]));
             CHECK(got.bytes.empty());
         }
     }
-    CHECK(afterglow::openContent(keys, nullptr, 0).status == Status::Damaged);
+    CHECK(afterglow::openContent(keys, nullptr, 0).status == Result::Damaged);
 }
 
 TEST_CASE("content: opens with a licence, and offline after the next launch", "[content]") {
     Sold t;
     auto f = t.loaded(t.m);
-    CHECK(open(*f, t.file) == Status::Locked);
+    CHECK(open(*f, t.file) == Result::Locked);
     REQUIRE((*f)->activate("SERIAL-1", t.w.ms).kind == Outcome::Kind::Ok);
-    CHECK(open(*f, t.file) == Status::Opened);
-    CHECK(open(*f, sealedContent(kKeyB, "x")) == Status::NoKey);
+    CHECK(open(*f, t.file) == Result::Opened);
+    CHECK(open(*f, sealedContent(kKeyB, "x")) == Result::NoKey);
     t.w.api.down = true;
     t.w.pass(3 * kDay);
     const auto next = t.loaded(t.m);
     CHECK(next->state() == S::Licensed);
-    CHECK(open(*next, t.file) == Status::Opened);
+    CHECK(open(*next, t.file) == Result::Opened);
     t.w.pass(15 * kDay); // past the grace: no session may start, and no content opens
-    CHECK(open(*t.loaded(t.m), t.file) == Status::Locked);
+    CHECK(open(*t.loaded(t.m), t.file) == Result::Locked);
 }
 
 TEST_CASE("content: a refused licence brings no keys, a reinstated one does", "[content]") {
@@ -168,10 +168,10 @@ TEST_CASE("content: a refused licence brings no keys, a reinstated one does", "[
     (*f)->check(t.w.ms);
     REQUIRE(f->state() == S::Revoked);
     CHECK((*f)->contentKeys().empty());
-    CHECK(open(*t.loaded(t.m), t.file) == Status::Locked);
+    CHECK(open(*t.loaded(t.m), t.file) == Result::Locked);
     licence.code = "VALID";
     (*f)->check(t.w.ms);
-    CHECK(open(*f, t.file) == Status::Opened);
+    CHECK(open(*f, t.file) == Result::Opened);
 }
 
 TEST_CASE("content: a new key reaches a computer beside the old one", "[content]") {
@@ -179,25 +179,25 @@ TEST_CASE("content: a new key reaches a computer beside the old one", "[content]
     auto f = t.activated();
     t.w.api.contentKeys = {kKeyB, kKeyA};
     (*f)->check(t.w.ms);
-    CHECK(open(*f, t.file) == Status::Opened);
-    CHECK(open(*f, sealedContent(kKeyB, "x")) == Status::Opened);
+    CHECK(open(*f, t.file) == Result::Opened);
+    CHECK(open(*f, sealedContent(kKeyB, "x")) == Result::Opened);
     t.w.api.contentKeys = {kKeyB}; // the old one withdrawn
     (*f)->check(t.w.ms);
-    CHECK(open(*f, t.file) == Status::NoKey);
+    CHECK(open(*f, t.file) == Result::NoKey);
 }
 
 TEST_CASE("content: a floating seat brings the keys, with each lease and borrow", "[content]") {
     Sold t(true);
     auto f = t.activated();
     REQUIRE(f->state() == S::FloatingLeased);
-    CHECK(open(*f, t.file) == Status::Opened);
+    CHECK(open(*f, t.file) == Result::Opened);
     REQUIRE((*f)->borrow(kDay, t.w.ms).kind == Outcome::Kind::Ok);
     t.w.api.down = true;
     t.w.pass(kHour);
-    CHECK(open(*t.loaded(t.m), t.file) == Status::Opened); // borrowed, offline
+    CHECK(open(*t.loaded(t.m), t.file) == Result::Opened); // borrowed, offline
     t.w.api.down = false;
     REQUIRE((*f)->release(t.w.ms).kind == Outcome::Kind::Ok);
-    CHECK(open(*f, t.file) == Status::Locked);
+    CHECK(open(*f, t.file) == Result::Locked);
 }
 
 TEST_CASE("content: an offline licence file brings the keys", "[content]") {
@@ -208,14 +208,14 @@ TEST_CASE("content: an offline licence file brings the keys", "[content]") {
     const auto text = t.w.api.offlineLicenseFile("SERIAL-1", request.text, 365 * kDay);
     REQUIRE((*f)->importLicenseFile(text, t.w.ms).kind == Outcome::Kind::Ok);
     t.w.pass(200 * kDay);
-    CHECK(open(*t.loaded(t.m), t.file) == Status::Opened);
+    CHECK(open(*t.loaded(t.m), t.file) == Result::Opened);
     // Online for an afternoon, after the seller added a key: the file's token stays in hand,
     // and the new key arrives all the same.
     t.w.api.down = false;
     t.w.api.contentKeys = {kKeyB, kKeyA};
     (*f)->check(t.w.ms);
     REQUIRE((*f)->claims()->offline);
-    CHECK(open(*f, sealedContent(kKeyB, "x")) == Status::Opened);
+    CHECK(open(*f, sealedContent(kKeyB, "x")) == Result::Opened);
 }
 
 // Two users of one computer share its one activation, whose credential is the later one's: the
@@ -229,8 +229,8 @@ TEST_CASE("content: another user's activation takes no content away", "[content]
     (*first)->check(t.w.ms);
     REQUIRE((*first)->claims()->contentKeys.empty());
     CHECK(first->state() == S::Licensed);
-    CHECK(open(*first, t.file) == Status::Opened);
-    CHECK(open(*t.loaded(t.w.machines.front()), t.file) == Status::Opened); // and next launch
+    CHECK(open(*first, t.file) == Result::Opened);
+    CHECK(open(*t.loaded(t.w.machines.front()), t.file) == Result::Opened); // and next launch
 }
 
 TEST_CASE("content: every format of the plugin opens it", "[content]") {
@@ -238,11 +238,11 @@ TEST_CASE("content: every format of the plugin opens it", "[content]") {
     auto au = t.loaded(t.m);
     auto vst3 = t.activated();
     (*au)->tick(t.w.ms);
-    CHECK(open(*au, t.file) == Status::Opened);
+    CHECK(open(*au, t.file) == Result::Opened);
     REQUIRE((*vst3)->deactivate(t.w.ms).kind == Outcome::Kind::Ok);
-    CHECK(open(*vst3, t.file) == Status::Locked);
+    CHECK(open(*vst3, t.file) == Result::Locked);
     (*au)->tick(t.w.ms);
-    CHECK(open(*au, t.file) == Status::Locked);
+    CHECK(open(*au, t.file) == Result::Locked);
 }
 
 // Another format on an older SDK rewrites the licence file without the line it doesn't know:
@@ -255,5 +255,5 @@ TEST_CASE("content: a licence file without the Content-Keys line", "[content]") 
     const auto at = bytes->find("Content-Keys: ");
     REQUIRE(at != std::string::npos);
     bytes->erase(at, bytes->find('\n', at) + 1 - at);
-    CHECK(open(*t.loaded(t.m), t.file) == Status::Opened);
+    CHECK(open(*t.loaded(t.m), t.file) == Result::Opened);
 }

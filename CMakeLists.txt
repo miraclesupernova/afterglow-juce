@@ -5,7 +5,7 @@
 # and the platform adapters as libraries (no JUCE), their tests, and with AFTERGLOW_BUILD_JUCE,
 # JUCE, the module's tests and the demo plugin.
 cmake_minimum_required(VERSION 3.24)
-project(afterglow_sdk VERSION 0.13.1 LANGUAGES C CXX)
+project(afterglow_sdk VERSION 1.0.0 LANGUAGES C CXX)
 
 # afterglow_juce_licence_logo(): the licence window's logo from a file, for a plugin's build.
 include(${CMAKE_CURRENT_SOURCE_DIR}/afterglow_juce/cmake/AfterglowLicenceLogo.cmake)
@@ -29,7 +29,7 @@ endif()
 option(AFTERGLOW_BUILD_TESTS "Build the SDK's tests" ON)
 option(AFTERGLOW_BUILD_JUCE "Fetch JUCE; build the afterglow_juce tests and the demo plugin" OFF)
 option(AFTERGLOW_WARNINGS_AS_ERRORS "Treat warnings as errors in SDK code" ON)
-option(AFTERGLOW_SANITIZE "Build everything here with AddressSanitizer and UndefinedBehaviorSanitizer (tests only)" OFF)
+set(AFTERGLOW_SANITIZE OFF CACHE STRING "Build everything here, JUCE too, with a sanitizer (tests only, no demo): ON for AddressSanitizer and UndefinedBehaviorSanitizer, THREAD for ThreadSanitizer")
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -54,7 +54,10 @@ endif()
 # The sanitizers, for the tests: a read past a buffer or an overflow in a parser stops the test
 # that caused it. Never for a build that ships.
 if(AFTERGLOW_SANITIZE)
-    if(MSVC)
+    if(AFTERGLOW_SANITIZE STREQUAL "THREAD")
+        add_compile_options(-fsanitize=thread -O1 -fno-omit-frame-pointer)
+        add_link_options(-fsanitize=thread)
+    elseif(MSVC)
         add_compile_options(/fsanitize=address)
     else()
         add_compile_options(-fsanitize=address,undefined -fno-sanitize-recover=all
@@ -105,8 +108,10 @@ if(AFTERGLOW_BUILD_JUCE)
     if(AFTERGLOW_BUILD_TESTS)
         add_subdirectory(${PROJECT_SOURCE_DIR}/afterglow_juce/tests ${CMAKE_BINARY_DIR}/afterglow_juce_tests)
     endif()
-    add_subdirectory(${PROJECT_SOURCE_DIR}/demo ${CMAKE_BINARY_DIR}/demo)
-    if(AFTERGLOW_BUILD_TESTS AND APPLE)
+    if(NOT AFTERGLOW_SANITIZE) # building a plugin loads it, in tools that have no sanitizer
+        add_subdirectory(${PROJECT_SOURCE_DIR}/demo ${CMAKE_BINARY_DIR}/demo)
+    endif()
+    if(AFTERGLOW_BUILD_TESTS AND APPLE AND NOT AFTERGLOW_SANITIZE)
         # Two plugins with this module, of different versions, may be loaded in one host.
         add_test(NAME afterglow_juce_symbols_are_hidden
             COMMAND ${CMAKE_COMMAND} -DBINARY=$<TARGET_FILE:AfterglowDemo_VST3> -DNM=${CMAKE_NM}

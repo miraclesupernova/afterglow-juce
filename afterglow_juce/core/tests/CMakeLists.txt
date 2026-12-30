@@ -22,6 +22,7 @@ add_executable(afterglow_core_tests
     license_cache_test.cpp
     json_test.cpp
     api_client_test.cpp
+    api_limits_test.cpp
     download_test.cpp
     download_link_test.cpp
     schedule_test.cpp
@@ -29,6 +30,10 @@ add_executable(afterglow_core_tests
     licensing_formats_test.cpp
     licensing_file_trouble_test.cpp
     licensing_newer_file_test.cpp
+    licensing_shared_file_test.cpp
+    licensing_deactivate_test.cpp
+    licensing_trial_test.cpp
+    licensing_waits_test.cpp
     licensing_slow_clock_test.cpp
     licensing_floating_test.cpp
     licensing_offline_test.cpp
@@ -36,10 +41,13 @@ add_executable(afterglow_core_tests
     licensing_clock_guard_test.cpp
     licensing_long_token_test.cpp
     licensing_account_test.cpp
+    licensing_crossing_test.cpp
+    licensing_crossing_trial_test.cpp
     licensing_migration_test.cpp
     licensing_recheck_test.cpp
     licensing_renewal_test.cpp
     licensing_service_test.cpp
+    licensing_unserved_test.cpp
     parser_fuzz_test.cpp
     updates_test.cpp
     coverage_test.cpp
@@ -47,7 +55,20 @@ add_executable(afterglow_core_tests
     feedback_test.cpp
     device_identity_test.cpp
     content_test.cpp
+    macro_names_test.cpp
 )
+# Every public header, for macro_names_test.cpp: a new one is in it without being added here.
+set(public_headers "")
+foreach(headers ${CMAKE_CURRENT_SOURCE_DIR}/../include
+                ${CMAKE_CURRENT_SOURCE_DIR}/../../platform/include)
+    file(GLOB_RECURSE found CONFIGURE_DEPENDS RELATIVE ${headers} ${headers}/*.hpp)
+    foreach(header ${found})
+        string(APPEND public_headers "#include <${header}>\n")
+    endforeach()
+endforeach()
+file(CONFIGURE OUTPUT afterglow_public_headers.inc CONTENT "${public_headers}" @ONLY)
+target_include_directories(afterglow_core_tests PRIVATE ${CMAKE_CURRENT_BINARY_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../platform/include)
 # The fake API and ports, shared with the afterglow_juce tests.
 add_library(afterglow_test_fakes STATIC fake_api.cpp fake_api_gate.cpp fake_api_grants.cpp
     fake_api_seats.cpp fake_api_tokens.cpp fake_api_content.cpp)

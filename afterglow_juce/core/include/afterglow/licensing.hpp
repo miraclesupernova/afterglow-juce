@@ -14,7 +14,8 @@
 ///   credential) replaces it. Any other answer only updates a file that still holds the
 ///   same licence and credential: another format may have activated again (which rotates
 ///   the credential) or deactivated, and its file wins. A file that disappears
-///   means another format deactivated this device. A new seat whose file could not be
+///   means another format deactivated this device, unless the same seat's file comes back; a
+///   file spoilt on disk is written again. A new seat whose file could not be
 ///   written (FILE_NOT_SAVED) is kept and written at a later tick, unless another format's
 ///   file has appeared meanwhile.
 /// - An activation's or a trial's denial (a wrong serial, TRIAL_USED) leaves the licence in
@@ -48,6 +49,7 @@
 #include "afterglow/ports.hpp"
 #include "afterglow/schedule.hpp"
 #include "afterglow/token.hpp"
+#include "afterglow/trial.hpp"
 
 #include <cstdint>
 #include <optional>
@@ -108,6 +110,9 @@ class Licensing {
     /// Spaces around the email are ignored, as the server does.
     /// An email that could not be an address (no "@", no domain) is refused here with
     /// "EMAIL_INVALID", the server's own code for one, and nothing is sent.
+    /// While this computer has a licence that is no trial, ended or not, the answer is Refused
+    /// with "LICENSE_HELD" and nothing is sent: the trial would take its place, here and in the
+    /// file, and its serial would be needed to come back. Deactivate first, or activate it anew.
     Outcome startTrial(std::string_view email, std::int64_t nowMs,
                        const TrialOptions& options = {});
     /// Takes a floating seat now (after release(), or when the customer asks to retry).
@@ -129,6 +134,9 @@ class Licensing {
     /// Frees this device's seat and forgets the licence. Failed with FILE_NOT_SAVED when the
     /// server freed the seat but the licence file could not be removed: this object holds no
     /// licence any more, and tick() goes on trying, since the next launch would read the file.
+    /// Failed with SEAT_STILL_HELD when the licence is forgotten here too, but its activation had
+    /// been replaced by another of this computer, whose seat only that one can free. Repeating a
+    /// deactivation whose answer was lost is Ok.
     Outcome deactivate(std::int64_t nowMs);
 
     /// Offline activation, step 1: a device request with a fresh nonce, which is
@@ -180,6 +188,9 @@ class Licensing {
     /// The token claims() were read from, for a caller that verifies it for itself (verifyFor());
     /// empty without one. It is no secret from this computer's user, but keep it out of logs.
     const std::string& token() const noexcept { return token_; }
+    /// The last valid token of the trial in hand; empty without one. While claims() deny this
+    /// device its seat, it is what the trial still plays on (heldTrialEnd()).
+    const std::string& trialToken() const noexcept { return trialToken_; }
     /// The server's time as this machine's clock says it, less the measured skew: what a
     /// token's times are compared with.
     std::int64_t serverNow() const noexcept;
@@ -198,13 +209,20 @@ class Licensing {
     bool clockBehind() const noexcept {
         return clockBehind_ && snapshot_.state == LicenseState::Expired;
     }
-    /// The code with which the server last refused this build itself, not the licence: its
-    /// publishable key was revoked, or is not the server's ("INVALID_API_KEY",
-    /// "API_KEY_KIND_NOT_ALLOWED", "MISSING_CREDENTIALS"). Such an answer is Unreachable: the
-    /// licence in hand goes on as it does offline, to the end of its token, and cannot be
-    /// checked again until the customer installs a build with a working key. The first one,
-    /// with a licence in hand, asks for a notice (Transition::showNotice). Empty otherwise,
-    /// and again once the server answers about the licence.
+    /// Why this build can't have its licence checked, though the server answers. One of:
+    ///
+    /// - the server refuses the build itself, whatever it asks: it is too old
+    ///   (outcome::kUpgradeRequired), or its publishable key was revoked or is not the server's
+    ///   ("INVALID_API_KEY", "API_KEY_KIND_NOT_ALLOWED", "MISSING_CREDENTIALS");
+    /// - it refused a check the plugin makes by itself with any other error code (a 4xx), one
+    ///   this version has never heard of too;
+    /// - the token in its answer to such a check doesn't verify (outcome::kNotTrusted).
+    ///
+    /// No verdict on the licence: it goes on as it does offline, to the end of its token, and
+    /// most likely can't be checked until the customer installs a newer build. The first such
+    /// answer, with a licence in hand, asks for a notice (Transition::showNotice). No answer, a
+    /// page from something in between, a 408, a 429 and a 5xx never set it. Empty once the
+    /// server answers about the licence.
     const std::string& serviceProblem() const noexcept { return serviceProblem_; }
     /// The floating seat in hand is borrowed and its borrow has not ended: it is
     /// held offline, so closing the host must not give it back.
@@ -219,9 +237,11 @@ class Licensing {
 
     struct PendingGrant {
         DeviceGrant grant;
-        std::int64_t expiresAt = 0;  ///< Unix seconds.
-        std::int64_t nextPollAt = 0; ///< Unix seconds.
+        Moment answered;                ///< The last answer: the interval counts from it.
+        std::int64_t expiresAtUnix = 0; ///< This machine's wall clock, to show.
+        std::int64_t expiresAtMs = 0;   ///< Monotonic, to stop at.
     };
+    std::int64_t grantDueIn() const noexcept; ///< Seconds until its next poll.
     Outcome pollGrant(std::int64_t nowMs);
 
     bool ensureClient();
@@ -234,15 +254,14 @@ class Licensing {
     void takeClockBehind(const LicenseCache& file) noexcept;
     void apply(EventKind kind, std::int64_t nowMs, Outcome& out);
     void apply(const Event& event, Outcome& out);
-    /// What an answer does. sentAt: this machine's clock when the request left, which the
-    /// skew is measured from (the server signs after it): an answer held on the way can only
-    /// make the plugin think it later, never earlier.
+    /// What an answer does. sentAt: this machine's clock when the request left. The
+    /// server signs between that and now, so the skew is known within the time the call took.
     void answer(Op op, const Answer& a, std::int64_t sentAt, std::int64_t nowMs, Outcome& out);
     /// A VALID validation of a licence held by an offline file that ends later than the answer:
     /// the file's token stays in hand (see the file comment).
     bool keepsOfflineFile(Op op, const Claims& fresh) const noexcept;
-    /// Keeps the server's refusal of this build (serviceProblem()), and asks for a notice at
-    /// the first one about a licence in hand.
+    /// Keeps why the server won't check a licence for this build (serviceProblem()), and asks for
+    /// a notice at the first such answer with a licence in hand.
     void noteBuildRefusal(const std::string& code, Outcome& out);
     void scheduledCall(std::int64_t nowMs, Outcome& out);
     void call(bool validate, std::int64_t nowMs, Outcome& out);
@@ -252,17 +271,54 @@ class Licensing {
     void recheck(std::int64_t nowMs, Outcome& out);
     /// Moves the mark on by what the monotonic clock says has passed (clock_guard.hpp).
     void keepPace(std::int64_t nowMs);
+    /// The moment a request sent at sentAt (wall clock) was answered; nowMs: as it was sent.
+    Moment answeredAt(std::int64_t sentAt, std::int64_t nowMs);
+    /// A call got no licence: the next waits (schedule.hpp).
+    void noteFailure(std::int64_t sentAt, std::int64_t nowMs);
+    std::int64_t secondsSinceSeen(const Moment& then) const noexcept;
     /// Moves the mark on to the licence file's stamp, until a fresh answer in this process has
     /// measured the clock (clock_guard.hpp).
     void foldStamp();
-    bool persist(bool newSeat);
+    /// Writes what is in hand: a new seat over anything, else merged with the file
+    /// (licensing_save.cpp says how). False when the file could not be written, or is no longer
+    /// this seat's.
+    /// OwedSeat is NewSeat later: not over an activation another format wrote since.
+    enum class Write { Merge, NewSeat, OwedSeat };
+    bool persist(Write kind);
+    LicenseCache inHand() const;
+    /// The file as this seat's next write leaves it, or nothing when it isn't this seat's.
+    std::optional<LicenseCache> mergedWith(const StoredBlob& blob) const;
+    /// Whether token is a later word of the server about this seat than the one in hand.
+    bool laterThanOurs(const std::string& token) const;
     /// The new seat in hand did not reach the file: remembers what the file holds now, so a
     /// later tick can tell that older file from one another format writes after.
     void keepUnsaved();
     /// Whether the file's bytes are still those the unsaved seat failed to replace.
     bool stillStale(const std::string& bytes);
+    /// The file a seat still to be written would replace is not another activation's.
+    bool stillOwed(const StoredBlob& blob);
+    /// sync(), then whether there is a floating licence to ask about; out says so when not.
+    bool syncSeat(std::int64_t nowMs, Outcome& out);
+    /// Takes up what the file says since this object last read it.
     void sync(std::int64_t nowMs, Outcome& out);
+    void takeTheirs(const LicenseCache& file, std::int64_t nowMs, Outcome& out);
+    /// Writes what an earlier write owes the file. Whether that settles this sync().
+    bool syncOwed(const std::string& bytes, const std::optional<LicenseCache>& file);
+    /// The file, or the licence in it, is gone.
+    void fileGone(std::int64_t nowMs, Outcome& out);
+    bool holdsOurSeat(const std::optional<LicenseCache>& file) const noexcept;
     void adopt(const LicenseCache& file);
+    /// Takes token in hand, with what it says (nothing when it can't be trusted now), and keeps
+    /// or drops the trial token with it.
+    void hold(const std::string& token, std::optional<Claims> claims);
+    /// Whether the licence in hand is one a trial must not replace: not a trial, nor one the
+    /// server says this device has no seat of.
+    bool holdsBoughtLicense() const;
+    /// The event the token in hand brings (licensing_events.hpp), or a trial it leaves running.
+    Event eventInHand(bool newSeat, bool fresh, std::int64_t nowMs) const noexcept;
+    /// When what is in hand stops playing, server time: its token's end, or that of the trial a
+    /// denial leaves running. 0 when a denial leaves nothing.
+    std::int64_t playsUntil() const noexcept;
     /// Whether the token just read from the file is an offline licence file's that another
     /// format imported, and newer than held, what this object knew of that licence before.
     bool importedElsewhere(const std::optional<Claims>& held) const noexcept;
@@ -273,12 +329,14 @@ class Licensing {
     Expect storedExpect(const std::string& licenseId) const;
     std::optional<Claims> verifyStored(const std::string& token,
                                        const std::string& licenseId) const;
+    /// The same, or a genuine denial of any age: it stands until the server's next word.
+    std::optional<Claims> storedWord(const std::string& token, const std::string& licenseId) const;
     /// load() with a stored token that failed only because it was issued ahead of this clock:
     /// false when there is none.
     bool loadIssuedAhead(std::int64_t nowMs, Outcome& out);
-    /// Whether a stored token would still play but for the clock: a valid answer that had
-    /// not ended by the guard's mark, the latest time this device has seen.
-    bool wouldPlay(const Claims& claims) const noexcept;
+    /// Whether something that ends then would still play but for the clock: it had not ended by
+    /// the guard's mark, the latest time this device has seen.
+    bool wouldPlayUntil(std::int64_t end) const noexcept { return highWater_ < end; }
     /// The clock guard tripped. blame: the clock, not an end or a denial, is why the licence
     /// stops (clockBehind()).
     void clockRolledBack(bool blame, std::int64_t nowMs, Outcome& out);
@@ -295,7 +353,9 @@ class Licensing {
     std::string credential_;
     std::string token_;
     std::optional<Claims> claims_;
-    std::string contentClaim_; ///< The last content_keys claim given to this seat.
+    std::string trialToken_;     ///< See trialToken().
+    std::int64_t trialEnds_ = 0; ///< heldTrialEnd() of token_ and trialToken_, last verified.
+    std::string contentClaim_;   ///< The last content_keys claim given to this seat.
     bool floating_ = false;
     bool released_ = false;
     bool keyWanted_ = false; // wantContentKey()
@@ -305,6 +365,10 @@ class Licensing {
     std::string removeOwed_;     ///< A freed seat's credential whose file could not be removed.
     bool clockBehind_ = false;   ///< The clock guard expired the licence (see clockBehind()).
     std::string pendingRequest_; ///< The last device request's nonce.
+    bool requestOwed_ = false;   ///< This object made it, and the file never got it.
+    std::string droppedSeat_;    ///< The credential held when the file went missing.
+    bool fileReleased_ = false;  ///< released_ as the file last said.
+    bool seatAsked_ = false;     ///< The customer is asking for a seat now: lease() or borrow().
     std::optional<PendingGrant> grant_; ///< Activation by account in progress.
     bool unsaved_ = false;       ///< The seat in hand never reached the file (the lock was busy).
     bool saveOwed_ = false;      ///< The seat is the file's, but not as it is now (unsaved()).
@@ -321,8 +385,10 @@ class Licensing {
     bool skewMeasured_ = false;         ///< A live answer in this process measured the skew.
     std::int64_t recheckAtMs_ = 0;      ///< When recheck() verifies next, monotonic.
     int failures_ = 0;
-    std::int64_t lastFailureAt_ = 0;
-    std::int64_t skew_ = 0; ///< This clock less the server's, from the last fresh answer.
+    Moment failedAt_;             ///< With failures_: when the last one failed.
+    std::int64_t retryAfter_ = 0; ///< The last answer's Answer::retryAfterSeconds.
+    std::int64_t seenMs_ = 0;     ///< nowMs as last passed in.
+    std::int64_t skew_ = 0;       ///< This clock less the server's, from the last fresh answer.
     /// A borrowed seat's end, server time; 0 if none. Kept when the seat is given back early,
     /// since the server counts it until then.
     std::int64_t borrowedUntil_ = 0;

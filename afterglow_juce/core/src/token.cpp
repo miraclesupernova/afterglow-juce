@@ -143,25 +143,28 @@ std::optional<Claims> verifyFresh(std::string_view token, const std::vector<Publ
     }
 }
 
-std::optional<Claims> issuedAhead(std::string_view token, const std::vector<PublicKey>& keys,
-                                  std::int64_t nowUnixSeconds, const Expect& want) noexcept {
+std::optional<Claims> verifySigned(std::string_view token, const std::vector<PublicKey>& keys,
+                                   const Expect& want) noexcept {
     if (want.licenseId.empty()) {
         return std::nullopt;
     }
     try {
         const auto payload = verifiedPayload(token, keys);
         auto c = payload ? detail::parseClaims(*payload) : std::nullopt;
-        if (!c || c->iss != "afterglow" || !bound(*c, want) || nowUnixSeconds >= c->exp) {
-            return std::nullopt;
-        }
-        const auto skew = c->offline ? kMaxOfflineClockSkewSeconds : kMaxClockSkewSeconds;
-        if (c->iat <= nowUnixSeconds + skew) {
-            return std::nullopt;
-        }
-        return c;
+        return c && c->iss == "afterglow" && bound(*c, want) ? std::move(c) : std::nullopt;
     } catch (...) {
         return std::nullopt;
     }
+}
+
+std::optional<Claims> issuedAhead(std::string_view token, const std::vector<PublicKey>& keys,
+                                  std::int64_t nowUnixSeconds, const Expect& want) noexcept {
+    auto c = verifySigned(token, keys, want);
+    if (!c || nowUnixSeconds >= c->exp) {
+        return std::nullopt;
+    }
+    const auto skew = c->offline ? kMaxOfflineClockSkewSeconds : kMaxClockSkewSeconds;
+    return c->iat > nowUnixSeconds + skew ? std::move(c) : std::nullopt;
 }
 
 std::optional<Claims> verifyFor(std::string_view token, const std::vector<PublicKey>& keys,

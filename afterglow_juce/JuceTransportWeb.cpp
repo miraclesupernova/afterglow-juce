@@ -166,6 +166,8 @@ HttpResponse JuceTransport::Connection::send(const juce::String& url, const Http
         if (!stream.isError() && wholeBody(stream.getTotalLength(), body.getDataSize()) &&
             body.getDataSize() <= kMaxBodyBytes) {
             response.status = stream.getStatusCode();
+            response.retryAfter =
+                stream.getResponseHeaders().getValue("Retry-After", {}).toStdString();
             response.body.assign(static_cast<const char*>(body.getData()), body.getDataSize());
         }
     }

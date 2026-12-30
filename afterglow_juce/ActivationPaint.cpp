@@ -23,7 +23,7 @@ const Theme::Tone& toneOf(const Theme& t, ScreenBadge::Tone tone) {
     case ScreenBadge::Tone::Bad:
         return t.bad;
     case ScreenBadge::Tone::Warn:
-    case ScreenBadge::Tone::None:
+    case ScreenBadge::Tone::Plain:
         break;
     }
     return t.warn;
@@ -45,7 +45,7 @@ void ActivationComponent::paint(juce::Graphics& g) {
     const Theme& t = theme();
     g.fillAll(t.bg);
     paintLight(g, getLocalBounds(), t,
-               model_.light == ScreenBadge::Tone::None ? nullptr : &toneOf(t, model_.light));
+               model_.light == ScreenBadge::Tone::Plain ? nullptr : &toneOf(t, model_.light));
     if (branding_.paintBackground) {
         juce::Graphics::ScopedSaveState keep(g);
         branding_.paintBackground(g, getLocalBounds());
@@ -66,7 +66,7 @@ void ActivationComponent::paintHeader(juce::Graphics& g) {
     const auto logo = logoArea_.toFloat();
     logo_.paint(g, logo, *skin_, branding_);
     const ScreenBadge& b = model_.badge;
-    if (b.tone != ScreenBadge::Tone::None) { // decorative: the headline says the state
+    if (b.tone != ScreenBadge::Tone::Plain) { // decorative: the headline says the state
         paintBadge(g, logo, t, toneOf(t, b.tone).fg, b.icon,
                    b.spinner ? std::optional<float>(spinnerAngle()) : std::nullopt);
     }

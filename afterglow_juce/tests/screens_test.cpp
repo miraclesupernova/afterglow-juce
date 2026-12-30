@@ -118,6 +118,29 @@ TEST_CASE("screens: the page opens once, only from the window that asked", "[scr
     CHECK(openedB.size() == 2);
 }
 
+// "Open the browser and close this": the opener runs when no refresh is under way.
+TEST_CASE("screens: the page's opener may close the window", "[screens]") {
+    FakeClock server{1'795'780'800};
+    FakeApi api{server};
+    LicenseController controller([&] { return std::make_unique<FakeBackend>(api, server, api); });
+    int opened = 0;
+    std::unique_ptr<ActivationComponent> screens;
+    const auto show = [&] {
+        screens = std::make_unique<ActivationComponent>(controller);
+        screens->setPageOpener([&](const juce::String&) {
+            screens.reset();
+            ++opened; // what it captured is still there
+        });
+        screens->setSize(520, 500);
+    };
+    show();
+    controller.start();
+    REQUIRE(waitFor([&] { return controller.view().snapshot.state == LicenseState::Unlicensed; }));
+    button(*screens, "Sign in with your account").onClick();
+    REQUIRE(waitFor([&] { return opened == 1; }));
+    CHECK(screens == nullptr);
+}
+
 // A floating licence: its seat renews on its own (no Check now); giving it back says so and
 // keeps the computer set up; removing the licence takes two clicks.
 TEST_CASE("screens: a floating seat, given back, taken again, then removed", "[screens]") {

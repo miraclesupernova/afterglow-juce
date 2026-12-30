@@ -64,6 +64,30 @@ TEST_CASE("account sign-in: a code to show, polls while waiting, then the activa
     CHECK(polls(w.api) == 2);
 }
 
+// A poll is due at almost every tick, and a floating seat ends long before a code does.
+TEST_CASE("account sign-in: while it waits, the seat in use is renewed and the file read",
+          "[account]") {
+    World w;
+    w.api.addLicense("SERIAL-1", true);
+    auto& m = w.machine();
+    auto f = m.format();
+    (*f)->load(w.ms);
+    REQUIRE((*f)->activate("SERIAL-1", w.ms).kind == Outcome::Kind::Ok);
+    REQUIRE(f->state() == S::FloatingLeased);
+    const auto leasedUntil = (*f)->claims()->leaseUntil;
+    REQUIRE((*f)->beginAccountSignIn(w.ms).kind == Outcome::Kind::Waiting);
+    w.run(*f, 800, 5); // as its controller would: when the next poll is due
+    CHECK(polls(w.api) > 100);
+    CHECK((*f)->accountSignIn());
+    CHECK(f->state() == S::FloatingLeased);
+    CHECK((*f)->claims()->leaseUntil > leasedUntil);
+
+    m.file->blob.reset(); // another format removed the licence
+    w.pass(5);
+    (*f)->tick(w.ms);
+    CHECK(f->state() == S::Unlicensed);
+}
+
 TEST_CASE("account sign-in: denied in the browser, or expired, it stops", "[account]") {
     World w;
     w.api.addLicense("SERIAL-1");
@@ -149,8 +173,10 @@ TEST_CASE("account sign-in: a grant answer that isn't one shows no code", "[acco
     auto f = w.machine().format();
     (*f)->load(w.ms);
     // Both links changed alike, so only the shape of a page can refuse them.
-    for (const std::string& bad : {std::string("javascript:alert(1)//"),
-                                   std::string("file:///etc/"), std::string("https://ok/ x")}) {
+    for (const std::string& bad :
+         {std::string("javascript:alert(1)//"), std::string("file:///etc/"),
+          std::string("https://ok/ x"), std::string("https://ok/$(id)/"),
+          std::string("https://ok/`id`/")}) {
         w.api.tamper = [&](std::string& body) {
             const std::string base = "https://portal.example.com/";
             for (auto at = body.find(base); at != std::string::npos;

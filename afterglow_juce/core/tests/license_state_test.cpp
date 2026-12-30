@@ -41,8 +41,8 @@ constexpr bool F = false, T = true;
 const Row kTable[] = {
     {E::CacheEmpty,       F, F, {Un, Un, Tr, Li, Gr, Ex, Rv, Fl, Lo}},
     {E::LoadFailed,       F, F, {Un, Un, Tr, Li, Gr, Ex, Rv, Fl, Lo}},
-    {E::TrialStarted,     F, T, {Tr, Tr, Tr, Li, Gr, Tr, Tr, Fl, Lo}},
-    {E::TrialStarted,     F, F, {Tr, Un, Tr, Li, Gr, Ex, Rv, Fl, Lo}},
+    {E::TrialStarted,     F, T, {Tr, Tr, Tr, Tr, Tr, Tr, Tr, Tr, Tr}},
+    {E::TrialStarted,     F, F, {Tr, Un, Tr, Tr, Tr, Ex, Rv, Tr, Lo}},
     {E::Activated,        F, T, {Li, Li, Li, Li, Li, Li, Li, Li, Li}},
     {E::Activated,        T, T, {Fl, Fl, Fl, Fl, Fl, Fl, Fl, Fl, Fl}},
     {E::Activated,        F, F, {Li, Un, Tr, Li, Gr, Ex, Rv, Fl, Lo}},
@@ -59,6 +59,7 @@ const Row kTable[] = {
     {E::LeaseAcquired,    T, T, {Fl, Fl, Fl, Fl, Fl, Fl, Fl, Fl, Fl}},
     {E::LeaseAcquired,    T, F, {Fl, Un, Tr, Li, Gr, Ex, Rv, Fl, Lo}},
     {E::LeaseRenewFailed, F, F, {Lo, Un, Tr, Li, Gr, Ex, Rv, Lo, Lo}},
+    {E::LeaseRenewFailed, F, T, {Lo, Lo, Lo, Lo, Lo, Lo, Lo, Lo, Lo}},
     {E::Deactivated,      F, F, {Un, Un, Un, Un, Un, Un, Un, Un, Un}},
     {E::NotActivated,     F, F, {Un, Un, Tr, Un, Un, Un, Rv, Lo, Lo}},
     {E::NotFound,         F, F, {Un, Un, Un, Un, Un, Un, Un, Un, Un}},
@@ -78,7 +79,8 @@ bool floatingMatters(E e) {
     return e == E::Activated || e == E::LeaseAcquired;
 }
 bool freshMatters(E e) {
-    return e == E::Activated || e == E::Validated || e == E::LeaseAcquired || e == E::TrialStarted;
+    return e == E::Activated || e == E::Validated || e == E::LeaseAcquired ||
+           e == E::TrialStarted || e == E::LeaseRenewFailed;
 }
 
 } // namespace

@@ -16,6 +16,7 @@
 ///     Offline-Request: 3q2-7w...
 ///     Content-Keys: x1Yb...
 ///     Clock-Behind: 600
+///     Trial-Token: eyJ...
 ///
 /// Rules, chosen because two plugin binaries of one product may carry different SDK versions
 /// and share this file:
@@ -45,6 +46,8 @@
 ///   back. Written only for a clock behind by more than kMaxClockSkewSeconds and by at most
 ///   kMaxSavedClockBehindSeconds. It only ever makes the time later, never earlier than the
 ///   mark, so editing it buys nothing.
+/// - Trial-Token is the last valid token of a trial whose Token now denies this device a seat:
+///   with both, the trial plays on to its own end (trial.hpp). Trusted only once verified.
 /// - At most kMaxLicenseCacheBytes.
 #pragma once
 
@@ -72,6 +75,7 @@ struct LicenseCache {
     bool released = false;          ///< The floating seat was given back: no token is kept.
     std::string contentKeys{};      ///< The last content_keys claim given; may be empty.
     std::int64_t clockBehind = 0;   ///< Seconds this clock was behind the server's; 0 if none.
+    std::string trialToken{};       ///< A denied trial's last valid token; may be empty.
     /// The lines whose keys this SDK does not know ("Key: value"), in the file's order.
     std::vector<std::string> unknown{};
 };

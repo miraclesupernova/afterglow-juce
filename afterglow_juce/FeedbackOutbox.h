@@ -14,13 +14,15 @@
 ///   the plugin is loaded.
 /// - Several forms may show one outbox, and every instance of a plugin has its own.
 ///
-/// Message thread only. It broadcasts a change, before the call that made it returns, when the
+/// Message thread only, but for the destructor: a host may destroy its plugin on any thread. It
+/// broadcasts a change, before the call that made it returns, when the
 /// draft, the state, the problem or retrying() changes. The request runs on a thread of the
 /// outbox's own; the destructor cancels it and waits for the thread, not for the network (on
 /// Linux within about a second).
 #pragma once
 
 #include "JuceTransport.h"
+#include "MessageLink.h"
 #include "PluginConfig.h"
 
 #include <afterglow/device_details.hpp>
@@ -61,7 +63,7 @@ struct FeedbackPorts {
 };
 
 /// The draft and the sending of one user's feedback.
-class FeedbackOutbox final : public juce::ChangeBroadcaster, private juce::AsyncUpdater {
+class FeedbackOutbox final : public juce::ChangeBroadcaster {
   public:
     using Kind = FeedbackKind;
 
@@ -84,7 +86,7 @@ class FeedbackOutbox final : public juce::ChangeBroadcaster, private juce::Async
 
     /// Why the last send didn't work. The draft is still there.
     enum class Problem {
-        None,
+        NoProblem,
         Unreachable, ///< No answer, after every try: sending again may work.
         TooMany,     ///< The server's limit for this network or this seller: later may work.
         Unavailable, ///< The seller takes no feedback here: offer supportEmail().
@@ -152,22 +154,27 @@ class FeedbackOutbox final : public juce::ChangeBroadcaster, private juce::Async
     /// Waits ms; false when cancelled first.
     bool pause(int ms);
     void joinThread();
-    void handleAsyncUpdate() override;
+    /// Has the message thread deliver() soon. The thread.
+    void tell();
+    /// Takes the thread's result, if there is one, and says what changed. Message thread.
+    void deliver();
     void changed() { sendSynchronousChangeMessage(); }
 
+    const std::shared_ptr<detail::MessageLink<FeedbackOutbox>> link_;
     FeedbackPorts ports_;
     std::optional<DeviceDetails> from_;
     Draft draft_;
     Draft sent_;
     bool emailOffered_ = false;
     State state_ = State::Writing;
-    Problem problem_ = Problem::None;
+    Problem problem_ = Problem::NoProblem;
     std::optional<Draft> tried_; ///< What submissionId_ was made for.
     std::string submissionId_;
 
     std::unique_ptr<FeedbackLine> line_; ///< Outlives the thread that uses it.
     std::thread thread_;
     std::atomic<bool> retrying_{false};
+    std::atomic<bool> news_{false}; ///< deliver() has something to say.
     std::mutex mutex_;
     std::condition_variable wake_;
     bool cancelled_ = false;       // guarded by mutex_

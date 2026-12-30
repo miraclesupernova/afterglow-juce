@@ -51,7 +51,17 @@ juce::String formatDate(std::int64_t unixSeconds, const ScreenText& text = Scree
 juce::String formatDateTime(std::int64_t unixSeconds,
                             const ScreenText& text = ScreenText::english());
 
-/// The label of the button that removes the licence from this computer, in English.
-inline const char* const kRemoveLabel = "Remove from this computer";
+namespace detail {
+
+/// What the window says while the licence server won't check a licence for this build, by
+/// View::serviceProblem: too old, an answer it can't verify, or refused for another reason.
+struct ServiceWords {
+    Msg details;      ///< A line, in the details and the notice. {code}.
+    Msg calloutUntil; ///< While the licence in hand still plays. {product}, {code}, {date}.
+    Msg callout;      ///< Once it doesn't. {product}, {code}.
+};
+ServiceWords serviceWords(const std::string& serviceProblem);
+
+} // namespace detail
 
 } // namespace afterglow::juce_adapter

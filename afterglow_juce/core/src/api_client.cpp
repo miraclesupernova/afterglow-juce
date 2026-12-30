@@ -13,7 +13,6 @@
 namespace afterglow {
 namespace {
 
-using wire::credentialShaped;
 using wire::failure;
 using wire::idShaped;
 using wire::kMaxAnswerBytes;
@@ -21,6 +20,7 @@ using wire::kNonceBytes;
 using wire::licenseIdShaped;
 using wire::member;
 using wire::refused;
+using wire::secretShaped;
 using wire::transient;
 using wire::unreachable;
 using wire::withDevice;
@@ -64,8 +64,20 @@ std::string_view keyMode(std::string_view key) noexcept {
     return {};
 }
 
+namespace {
+
+/// The seller's own IDs, compiled in: as the console shows them today, so a mistyped one is found
+/// when the plugin is built.
+bool compiledId(std::string_view id, std::string_view prefix) noexcept {
+    return idShaped(id, prefix) && id.size() <= 64 &&
+           std::none_of(id.begin(), id.end(),
+                        [](char c) { return (c >= 'A' && c <= 'Z') || c == '-'; });
+}
+
+} // namespace
+
 bool validConfig(const ApiConfig& c) noexcept {
-    return idShaped(c.accountId, "acc_") && idShaped(c.productId, "prd_") &&
+    return compiledId(c.accountId, "acc_") && compiledId(c.productId, "prd_") &&
            !keyMode(c.publishableKey).empty() && !c.keys.empty();
 }
 
@@ -109,8 +121,15 @@ Answer ApiClient::call(const std::string& path, std::string members, std::string
         return failure(response);
     }
     if (!withNonce) {
-        Answer a; // release and deactivate answer 204 with no body
-        a.kind = response.status == 204 ? Answer::Kind::Done : Answer::Kind::Unreachable;
+        // Release and deactivate answer 204 with no body. A later server may say more, in JSON;
+        // any other page with a 2xx is something in between, and the seat is still taken.
+        const auto said = response.status < 300 && response.body.size() <= kMaxAnswerBytes
+                              ? detail::parseJson(response.body)
+                              : std::nullopt;
+        const bool done =
+            response.status == 204 || (said && said->type == detail::JsonValue::Type::Object);
+        Answer a;
+        a.kind = done ? Answer::Kind::Done : Answer::Kind::Unreachable;
         a.status = response.status;
         return a;
     }
@@ -135,7 +154,11 @@ Answer ApiClient::tokenAnswer(const HttpResponse& response, const detail::JsonVa
                         : nonce.empty() ? verifyFor(*token, config_.keys, nowUnix, want)
                                         : verifyFresh(*token, config_.keys, want);
     if (!claims) {
-        return unreachable(response.status);
+        // With a token it is an answer, only not one this build can believe: made by a server
+        // that has moved on, more often than forged. Without, it is anybody's page.
+        Answer a = unreachable(response.status);
+        a.errorCode = token ? std::string(outcome::kNotTrusted) : std::string();
+        return a;
     }
     Answer a;
     a.kind = Answer::Kind::Token;
@@ -145,8 +168,10 @@ Answer ApiClient::tokenAnswer(const HttpResponse& response, const detail::JsonVa
     if (licenseId.empty() && claims->valid) {
         // Activation and trial: the new seat's credential, and a licence to bind it to.
         a.credential = doc->stringMember("device_credential").value_or("");
-        if (!credentialShaped(a.credential) || !licenseIdShaped(claims->sub)) {
-            return unreachable(response.status);
+        if (!secretShaped(a.credential) || !licenseIdShaped(claims->sub)) {
+            Answer unusable = unreachable(response.status);
+            unusable.errorCode = std::string(outcome::kNotTrusted);
+            return unusable;
         }
     }
     return a;
@@ -189,7 +214,7 @@ Answer ApiClient::validate(std::string_view licenseId, std::string_view credenti
     // The credential proves this device holds the activation, so its details may be recorded
     // (a device ID alone can be observed).
     const std::string members =
-        credentialShaped(credential) ? member("device_credential", credential) : std::string();
+        secretShaped(credential) ? member("device_credential", credential) : std::string();
     return call("/v1/client/licenses/" + std::string(licenseId) + "/validate",
                 withKeys(withDevice(members, config_.device), config_.keys), licenseId, true,
                 nowUnix);

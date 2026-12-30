@@ -12,10 +12,15 @@
 /// Every single-symbol substitution and every adjacent or one-apart transposition (including
 /// with the check symbol) is detected.
 ///
-/// Normalisation is ASCII-only on purpose: trim ASCII whitespace and NBSP; separators are '-',
-/// space, tab and NBSP; uppercase ASCII; read I and L as 1 and O as 0. A serial is an Afterglow
-/// serial when it starts with "AGW" (any case, separator optional). Anything else is a legacy
-/// import: opaque, trimmed only, and always passes the local check (the server decides).
+/// Normalisation: trim ASCII whitespace and blanks from both ends; separators are '-', space,
+/// tab, a blank and a typographic dash; uppercase ASCII; read I and L as 1 and O as 0. Blanks
+/// are what a copy picks up unseen: spaces that don't break (U+00A0, U+2007, U+202F),
+/// zero-width characters and direction marks (U+200B to U+200F, U+2060), the soft hyphen
+/// (U+00AD) and the byte order mark (U+FEFF). Dashes are U+2010 to U+2015 and U+2212. Both are
+/// dropped, never read as a symbol, so no serial turns into another, and letters are folded in
+/// ASCII only. A serial is an Afterglow serial when it starts with "AGW" (any case, separator
+/// optional). Anything else is a legacy import: opaque, trimmed only, and always passes the
+/// local check (the server decides).
 #pragma once
 
 #include <string>
@@ -31,9 +36,9 @@ enum class SerialFormat {
 
 /// Why a serial failed the local check.
 enum class SerialError {
-    None,          ///< The serial passed.
+    NoError,       ///< The serial passed.
     Empty,         ///< Nothing but whitespace was entered.
-    BadLength,     ///< An `AGW-` serial without exactly 20 symbols.
+    WrongLength,   ///< An `AGW-` serial without exactly 20 symbols.
     BadCharacter,  ///< A symbol outside the Crockford alphabet (U is not allowed).
     CheckMismatch, ///< The check symbol does not match: almost certainly a typo.
 };
@@ -41,11 +46,11 @@ enum class SerialError {
 /// The outcome of parsing a serial typed or pasted by a customer.
 struct ParsedSerial {
     SerialFormat format = SerialFormat::Legacy; ///< Recognised format.
-    SerialError error = SerialError::None;      ///< SerialError::None when valid.
+    SerialError error = SerialError::NoError;   ///< SerialError::NoError when valid.
     std::string canonical; ///< Canonical form to send to the server (empty on error).
 
     /// True when the serial passed the local check.
-    bool ok() const noexcept { return error == SerialError::None; }
+    bool ok() const noexcept { return error == SerialError::NoError; }
 };
 
 /// Parses and normalises a serial. Never throws, never touches the network.

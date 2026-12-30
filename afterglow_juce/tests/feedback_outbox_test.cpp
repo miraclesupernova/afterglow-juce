@@ -75,7 +75,7 @@ TEST_CASE("feedback outbox: a message the server takes", "[feedback]") {
     CHECK(outbox.state() == State::Sending);
     outbox.finishNow();
     CHECK(outbox.state() == State::Sent);
-    CHECK(outbox.problem() == Problem::None);
+    CHECK(outbox.problem() == Problem::NoProblem);
     CHECK(outbox.sent().message == "Presets by key");
     CHECK(outbox.sent().email == "mira@example.com");
     CHECK(outbox.draft().message.isEmpty()); // the server has it
@@ -109,7 +109,7 @@ TEST_CASE("feedback outbox: one ID for one message", "[feedback]") {
 
     // Sent again by hand, untouched, or touched and put back: the same message.
     outbox.setDraft({Kind::Bug, "The meter sticks!", {}});
-    CHECK(outbox.problem() == Problem::None);
+    CHECK(outbox.problem() == Problem::NoProblem);
     outbox.setDraft({Kind::Bug, "The meter sticks ", {}});
     outbox.send();
     outbox.finishNow();

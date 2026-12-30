@@ -44,6 +44,7 @@ constexpr CodeText kCodes[] = {
     {"INVALID_LICENSE_ID", Msg::OutcomeRequestRefused},
     {"LEGACY_LICENSE_ENCODING", Msg::OutcomeRequestRefused},
     {"RATE_LIMITED", Msg::OutcomeRateLimited},
+    {outcome::kUpgradeRequired, Msg::OutcomeUpgradeRequired},
     {"INVALID_API_KEY", Msg::OutcomeBuildRefused},
     {"API_KEY_KIND_NOT_ALLOWED", Msg::OutcomeBuildRefused},
     {"MISSING_CREDENTIALS", Msg::OutcomeBuildRefused},
@@ -52,7 +53,10 @@ constexpr CodeText kCodes[] = {
     {outcome::kNoDeviceId, Msg::OutcomeNoDeviceId},
     {outcome::kBadConfig, Msg::OutcomeBadConfig},
     {outcome::kUnreadable, Msg::OutcomeUnreadable},
+    {outcome::kStopped, Msg::OutcomeStopped},
     {outcome::kNoLicense, Msg::OutcomeNoLicense},
+    {outcome::kLicenseHeld, Msg::OutcomeLicenseHeld},
+    {outcome::kSeatStillHeld, Msg::OutcomeSeatStillHeld},
 };
 
 /// The message for code, or nothing when it has none of its own.
@@ -67,6 +71,17 @@ const Msg* messageFor(std::string_view code) {
 
 } // namespace
 
+detail::ServiceWords detail::serviceWords(const std::string& serviceProblem) {
+    if (serviceProblem == outcome::kUpgradeRequired) {
+        return {Msg::DetailsUpgradeRequired, Msg::CalloutUpgradeRequiredUntil,
+                Msg::CalloutUpgradeRequired};
+    }
+    if (serviceProblem == outcome::kNotTrusted) {
+        return {Msg::DetailsNotTrusted, Msg::CalloutNotTrustedUntil, Msg::CalloutNotTrusted};
+    }
+    return {Msg::DetailsBuildRefused, Msg::CalloutBuildRefusedUntil, Msg::CalloutBuildRefused};
+}
+
 juce::String outcomeMessage(const Outcome& o, const ScreenText& t) {
     using K = Outcome::Kind;
     if (o.kind == K::Idle) {
@@ -76,7 +91,7 @@ juce::String outcomeMessage(const Outcome& o, const ScreenText& t) {
     const ScreenText::Args code{{"code", juce::String(c)}};
     if (o.kind == K::Unreachable) {
         // When the server answered, its code says why: the connection is fine, so the
-        // customer is told to wait, or that this build is refused, not to check it.
+        // customer is told to wait, or to update this build, not to check it.
         const Msg* known = messageFor(c);
         return known != nullptr ? t(*known, code) : t(Msg::OutcomeUnreachable);
     }

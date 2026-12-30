@@ -2,6 +2,7 @@
 /// An installer's name and its bytes, checked before the plugin keeps either.
 #include "afterglow/download.hpp"
 
+#include "api_wire.hpp"
 #include "utf8.hpp"
 
 #include <algorithm>
@@ -75,12 +76,6 @@ bool hexShaped(std::string_view h) {
            });
 }
 
-bool artifactIdShaped(std::string_view id) {
-    return id.size() > 4 && id.size() <= 64 && id.substr(0, 4) == "art_" &&
-           std::all_of(id.begin() + 4, id.end(),
-                       [](char c) { return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z'); });
-}
-
 /// Where name's extension starts: its last dot, when what follows is a short run of letters
 /// and digits with a letter in it ("Meridian 1.4.0" has none); else name's end.
 std::size_t extensionAt(std::string_view name) {
@@ -101,7 +96,7 @@ std::size_t extensionAt(std::string_view name) {
 } // namespace
 
 bool installerShaped(const Installer& i) {
-    return artifactIdShaped(i.id) && i.size > 0 && i.size <= kMaxInstallerBytes &&
+    return wire::idShaped(i.id, "art_") && i.size > 0 && i.size <= kMaxInstallerBytes &&
            hexShaped(i.sha256) && !installerFileName(i.fileName).empty();
 }
 

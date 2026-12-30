@@ -164,6 +164,33 @@ TEST_CASE("download screens: the installer is saved, checked, under its own name
     CHECK(shop.revealed == std::vector<juce::File>{saved});
 }
 
+// "Show file" did nothing at all once the customer had moved or deleted the installer.
+TEST_CASE("download screens: an installer moved away is offered again", "[download]") {
+    Shop shop;
+    shop.licensedWithOffer();
+    button(*shop.screens, "Download 1.4.0").onClick();
+    REQUIRE(waitFor([&] { return visibleButtonTexts(*shop.screens).count("Show file") == 1; }));
+    const juce::File saved = shop.controller->view().download.file;
+    REQUIRE(saved.deleteFile());
+    button(*shop.screens, "Show file").onClick();
+    CHECK(shop.revealed.empty());
+    CHECK(shows(*shop.screens, "Version 1.4.0 was downloaded, but it's no longer in "));
+    CHECK(visibleButtonTexts(*shop.screens).count("Show file") == 0);
+    fitsAndSnapshot(*shop.screens, "update-download-gone");
+    // Back under the same name before the window saw a download run, as a quick one can be.
+    REQUIRE(saved.replaceWithText("the installer"));
+    shop.screens->setText(nullptr); // a refresh
+    CHECK(visibleButtonTexts(*shop.screens).count("Show file") == 1);
+    REQUIRE(saved.deleteFile());
+    button(*shop.screens, "Show file").onClick();
+    button(*shop.screens, "Download 1.4.0").onClick();
+    REQUIRE(waitFor([&] { return visibleButtonTexts(*shop.screens).count("Show file") == 1; }));
+    CHECK(shop.controller->view().download.file == saved); // the same name again
+    CHECK(shows(*shop.screens, "Version 1.4.0 is in "));
+    button(*shop.screens, "Show file").onClick();
+    CHECK(shop.revealed == std::vector<juce::File>{saved});
+}
+
 TEST_CASE("download screens: a file already there is never replaced", "[download]") {
     Shop shop;
     const juce::File mine = shop.folder.getChildFile("Meridian 1.4.0.pkg");

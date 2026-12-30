@@ -16,6 +16,7 @@
 /// - A failed call is retried with doubling delays, validation from kValidateRetrySeconds up
 ///   to kValidateRetryMaxSeconds, leases from kLeaseRetrySeconds up to kLeaseRetryMaxSeconds,
 ///   so a thousand plugins coming back online do not all call at once on a fixed beat.
+///   A server that names a longer wait (Retry-After) gets it, up to the same maximum.
 ///
 /// Pure: no clock reads, no IO, noexcept.
 #pragma once
@@ -37,11 +38,11 @@ constexpr std::int64_t kLeaseRetrySeconds = 30;
 constexpr std::int64_t kLeaseRetryMaxSeconds = std::int64_t{5} * 60;
 
 /// "Never": no call is planned.
-constexpr std::int64_t kNever = std::numeric_limits<std::int64_t>::max();
+constexpr std::int64_t kNever = (std::numeric_limits<std::int64_t>::max)();
 
 /// The call a plan makes.
 enum class Call {
-    None,     ///< Nothing to ask (no licence, still loading, or a seat was given back).
+    Nothing,  ///< Nothing to ask (no licence, still loading, or a seat was given back).
     Validate, ///< POST .../validate.
     Lease,    ///< POST .../leases.
 };
@@ -51,18 +52,23 @@ struct ScheduleInput {
     LicenseState state = LicenseState::Loading; ///< The snapshot's state.
     bool haveLicense = false;                   ///< A licence ID and credential are held.
     bool floating = false;                      ///< The licence is floating: lease, never validate.
-    bool released = false;          ///< The floating seat was given back: take none until asked.
-    bool confirmNow = false;        ///< The licence came from another process's file: ask now.
-    bool keyWanted = false;         ///< Sealed content waits for a key: ask within the hour.
-    std::int64_t validatedAt = 0;   ///< The token in hand's validated_at; 0 when there is none.
-    std::int64_t leaseUntil = 0;    ///< Its lease_until; 0 when none.
-    int failures = 0;               ///< Consecutive calls without a token.
-    std::int64_t lastFailureAt = 0; ///< When the last of them failed, Unix seconds.
+    bool released = false;        ///< The floating seat was given back: take none until asked.
+    bool confirmNow = false;      ///< The licence came from another process's file: ask now.
+    bool keyWanted = false;       ///< Sealed content waits for a key: ask within the hour.
+    std::int64_t validatedAt = 0; ///< The token in hand's validated_at; 0 when there is none.
+    std::int64_t leaseUntil = 0;  ///< Its lease_until; 0 when none.
+    int failures = 0;             ///< Consecutive calls without a token.
+    /// When the last of them failed, Unix seconds: now less the seconds since (secondsSince()),
+    /// so a clock corrected meanwhile puts no retry off.
+    std::int64_t lastFailureAt = 0;
+    /// How long the server asked to be left alone then (Retry-After), in seconds. Followed up to
+    /// the longest wait between retries, so no answer can stop the checks. 0: it didn't say.
+    std::int64_t retryAfter = 0;
 };
 
-/// The next call and when it is due (Unix seconds; kNever with Call::None).
+/// The next call and when it is due (Unix seconds; kNever with Call::Nothing).
 struct Plan {
-    Call call = Call::None;
+    Call call = Call::Nothing;
     std::int64_t atUnix = kNever;
 };
 

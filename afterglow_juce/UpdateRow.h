@@ -3,7 +3,8 @@
 /// screen that holds it, laid out by it.
 /// - An update with an installer for this computer: "Download 1.4.0" fetches it into Downloads,
 ///   with its progress and Cancel; once checked, where it is, to quit the DAW before opening it,
-///   and "Show file". A failed download offers to try again and the download page.
+///   and "Show file". One moved or deleted since is offered again. A failed download offers to try
+///   again and the download page.
 /// - An update without one (or a server too old to name it): "Download 1.4.0" opens the
 ///   download page, as does "See upgrade" for a release the licence doesn't cover.
 /// - A trial's update, which has no installer and nothing on the portal: "Version 1.4.0 is
@@ -43,8 +44,11 @@ class UpdateRow {
     std::function<void(const juce::String& url)> openPage;
     /// Shows a saved installer in Finder or Explorer; the default reveals it.
     std::function<void(const juce::File& file)> reveal = [](const juce::File& f) {
-        f.revealToUser();
+        detail::revealFile(f);
     };
+
+    /// Has the screen show() again: the row found something out by itself.
+    std::function<void()> changed;
 
     /// Shows a download under way, else, while the licence is in use (inUse), what view
     /// offers, in text's words; hides everything when there is neither. primary: its first
@@ -85,6 +89,7 @@ class UpdateRow {
     std::string page_; ///< The download page of the offer shown.
     std::string buy_;  ///< The seller's page, for a trial's update.
     juce::File saved_; ///< The installer shown as saved.
+    juce::File gone_;  ///< The one that wasn't there when asked for: moved or deleted since.
 };
 
 /// The offer view shows, if any: the update (with Kind Available) or the upgrade the licence

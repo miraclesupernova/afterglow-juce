@@ -7,7 +7,7 @@ namespace afterglow::juce_adapter {
 
 /// An icon of the licence window.
 enum class Icon {
-    None,
+    Empty,
     Alert,
     Bag,
     Check,

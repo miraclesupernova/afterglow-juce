@@ -23,17 +23,17 @@ using ContentKey = std::array<std::uint8_t, 32>;
 
 /// What opening a sealed file gave.
 struct OpenedContent {
-    enum class Status {
+    enum class Result {
         Opened,  ///< bytes holds the content.
         Locked,  ///< No key yet: no licence in use, or it hasn't been read. Try again later.
         NoKey,   ///< The licence brings keys, but not this file's: it was sealed with a key of
                  ///< the other mode or product, one withdrawn, or one trials don't get.
         Damaged, ///< Not a sealed file, or not as it was sealed.
     };
-    Status status = Status::Locked;
+    Result status = Result::Locked;
     std::vector<std::uint8_t> bytes; ///< Empty unless Opened.
 
-    explicit operator bool() const noexcept { return status == Status::Opened; }
+    explicit operator bool() const noexcept { return status == Result::Opened; }
 };
 
 /// Opens the sealed file at data with whichever of keys sealed it. Never throws for bad

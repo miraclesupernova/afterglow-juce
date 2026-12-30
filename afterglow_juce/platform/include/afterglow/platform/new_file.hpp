@@ -28,7 +28,8 @@ enum class Claim {
 };
 
 /// A file made for writing, never one already there, never through a link. Closed when
-/// destroyed.
+/// destroyed. While it is open every other program can tell (removeAbandoned() does): on macOS
+/// and Linux it holds the file's flock, on Windows it shares the file for reading only.
 class NewFile final {
   public:
     NewFile() = default;
@@ -51,6 +52,12 @@ class NewFile final {
 /// The size of the regular file at path, not following a link; nothing for anything else
 /// (a link, a folder, nothing there).
 std::optional<std::uint64_t> regularFileSize(const std::string& path);
+
+/// Deletes the regular file at path if it is one a NewFile left when its process was killed: no
+/// NewFile has it open, in any process, and nothing has written to it for quietSeconds, which
+/// keeps a file some other program is writing. Returns whether it was deleted. Where the file
+/// system has no locks nothing is deleted.
+bool removeAbandoned(const std::string& path, std::int64_t quietSeconds);
 
 /// Renames the file at from to to, in the same folder, in one step that never replaces what is
 /// at to: Taken when anything is there, a link to nothing included. renamex_np(RENAME_EXCL) on

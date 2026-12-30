@@ -24,36 +24,6 @@ void setProperty(juce::Component& c, const char* name, int value) {
     }
 }
 
-/// The theme a palette of SDK 0.9.1 stands for: the neutral theme of its lightness, with the
-/// palette's colours in their slots.
-Theme themeOf(const skin::Palette& p) {
-    const juce::Colour bg(p.bg);
-    Theme t = deriveTheme(bg.getPerceivedBrightness() < 0.5F ? Branding::Appearance::Dark
-                                                             : Branding::Appearance::Light,
-                          juce::Colour(p.primary));
-    t.bg = bg;
-    t.field = juce::Colour(p.surface);
-    t.raised = juce::Colour(p.raised);
-    t.sunken = juce::Colour(p.sunken);
-    t.border = juce::Colour(p.line);
-    t.text = juce::Colour(p.text);
-    t.text2 = juce::Colour(p.muted);
-    t.placeholder = juce::Colour(p.muted);
-    t.onAccent = juce::Colour(p.onPrimary);
-    // The main button in its three, flat, its outline the derived one only where it needs that.
-    t.accent = juce::Colour(p.primary);
-    t.accentHover = juce::Colour(p.primaryHover);
-    t.accentPress = juce::Colour(p.primaryActive);
-    t.accentGlass = {};
-    if (contrastRatio(t.accent, bg) >= 3.0) {
-        t.accentEdge = t.accent;
-        t.onEdge = t.onAccent;
-    }
-    t.focus = juce::Colour(p.focus);
-    t.surface = t.sheet = t.field; // the palette's one surface, flat
-    return t;
-}
-
 } // namespace
 
 void setButtonRole(juce::Button& button, ButtonRole role) {
@@ -69,8 +39,8 @@ void setButtonIcon(juce::Button& button, Icon icon) {
 Icon buttonIcon(const juce::Button& button) {
     return static_cast<Icon>(intProperty(button, kIconProperty, 0));
 }
-void setButtonSmall(juce::Button& button, bool small) {
-    setProperty(button, kSmallProperty, small ? 1 : 0);
+void setButtonSmall(juce::Button& button, bool isSmall) {
+    setProperty(button, kSmallProperty, isSmall ? 1 : 0);
 }
 bool buttonSmall(const juce::Button& button) {
     return intProperty(button, kSmallProperty, 0) != 0;
@@ -97,12 +67,7 @@ SkinLookAndFeel::SkinLookAndFeel(const Branding& branding)
     : SkinLookAndFeel(themeFor(branding), branding) {}
 
 SkinLookAndFeel::SkinLookAndFeel(const Theme& theme, const Branding& branding)
-    : theme_(theme), fonts_(branding.fonts), palette_(detail::paletteOf(theme)) {
-    setColours();
-}
-
-SkinLookAndFeel::SkinLookAndFeel(const skin::Palette& palette)
-    : theme_(themeOf(palette)), palette_(palette) {
+    : theme_(theme), fonts_(branding.fonts) {
     setColours();
 }
 
@@ -160,16 +125,16 @@ juce::Font SkinLookAndFeel::getTextButtonFont(juce::TextButton& button, int) {
 }
 
 int SkinLookAndFeel::getTextButtonWidthToFitText(juce::TextButton& button, int) {
-    const bool small = buttonSmall(button);
+    const bool isSmall = buttonSmall(button);
     const auto& c = theme_.controls;
     const float words = compat::textWidth(buttonFont(button), button.getButtonText());
     if (buttonRole(button) == ButtonRole::Link) {
         return juce::roundToInt(std::ceil(words)) + 2;
     }
-    const bool icon = buttonIcon(button) != Icon::None || buttonBusy(button);
-    const int iconRoom = icon ? (small ? c.smallIcon : c.icon) + c.iconGap : 0;
+    const bool icon = buttonIcon(button) != Icon::Empty || buttonBusy(button);
+    const int iconRoom = icon ? (isSmall ? c.smallIcon : c.icon) + c.iconGap : 0;
     const int pad =
-        small ? c.smallButtonPadX - (compact_ ? 1 : 0) : c.buttonPadX - (compact_ ? 3 : 0);
+        isSmall ? c.smallButtonPadX - (compact_ ? 1 : 0) : c.buttonPadX - (compact_ ? 3 : 0);
     return juce::roundToInt(std::ceil(words)) + iconRoom + 2 * pad;
 }
 
@@ -246,16 +211,16 @@ void SkinLookAndFeel::drawButtonText(juce::Graphics& g, juce::TextButton& button
                                 : role == ButtonRole::Danger       ? t.bad.fg
                                                                    : t.text;
     const float alpha = button.isEnabled() ? 1.0F : 0.45F;
-    const bool small = buttonSmall(button);
+    const bool isSmall = buttonSmall(button);
     const auto font = buttonFont(button);
     const Icon icon = buttonIcon(button);
     const bool busy = buttonBusy(button);
-    const float iconSize = static_cast<float>(busy    ? 14
-                                              : small ? t.controls.smallIcon
-                                                      : t.controls.icon);
+    const float iconSize = static_cast<float>(busy      ? 14
+                                              : isSmall ? t.controls.smallIcon
+                                                        : t.controls.icon);
     const float words = compat::textWidth(font, button.getButtonText());
     const float gap = static_cast<float>(t.controls.iconGap);
-    const bool hasIcon = busy || icon != Icon::None;
+    const bool hasIcon = busy || icon != Icon::Empty;
     const float total = words + (hasIcon ? iconSize + gap : 0.0F);
     const auto area = button.getLocalBounds().toFloat();
     float x = std::max(area.getX() + 4.0F, area.getCentreX() - total / 2.0F);

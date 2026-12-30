@@ -353,7 +353,8 @@ TEST_CASE("controller: an update offer goes with its licence", "[controller]") {
 namespace {
 /// The channel the last update check asked about: "" for stable.
 std::string lastChannel(const FakeApi& api) {
-    for (auto it = api.requests().rbegin(); it != api.requests().rend(); ++it) {
+    const auto received = api.received(); // the worker may be sending
+    for (auto it = received.rbegin(); it != received.rend(); ++it) {
         if (it->path.find("/updates") != std::string::npos) {
             return it->body.find(R"("channel":"beta")") != std::string::npos ? "beta" : "";
         }

@@ -131,8 +131,9 @@ TEST_CASE("client: answers that are not this request's own are Unreachable", "[c
         INFO(garbage);
         CHECK(w.client.validate(l.id, "", kNow).kind == Answer::Kind::Unreachable);
     }
-    // A valid activation must bring a well-formed credential.
-    for (const char* cred : {"", "agdc_short", "agdc_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}) {
+    // A valid activation must bring a credential the plugin can keep and send back.
+    for (const std::string& cred : {std::string(), std::string("agdc_two words"),
+                                    std::string("agdc_\\n"), std::string(257, 'a')}) {
         w.api.tamper = [&](std::string& body) {
             const std::string key = "\"device_credential\":\"";
             const auto at = body.find(key) + key.size();
@@ -290,7 +291,8 @@ TEST_CASE("client: nothing is sent without a nonce or with a bad licence ID", "[
     CHECK(c.validate("lic_1", "", kNow).kind == Answer::Kind::NoEntropy);
     CHECK(t.sent == 0);
     e.fail = false;
-    for (const char* bad : {"", "lic_", "lic_../../v1/x", "lic_A", "ord_1", "lic_1?x=1"}) {
+    for (const char* bad :
+         {"", "lic_", "lic_../../v1/x", "lic_a/b", "lic_%41", "lic_a.b", "ord_1", "lic_1?x=1"}) {
         INFO(bad);
         CHECK(c.validate(bad, "", kNow).kind == Answer::Kind::Refused);
         CHECK(c.lease(bad, "agdc_x", kNow).kind == Answer::Kind::Refused);
@@ -377,7 +379,7 @@ TEST_CASE("client: activation and validation say which computer this is", "[clie
     w.client.validate(a.claims.sub, a.credential, kNow);
     CHECK(deviceField(w.api.requests().back(), "host") == "Ableton Live 12");
     CHECK(field(w.api.requests().back(), "device_credential") == a.credential);
-    w.client.validate(a.claims.sub, "not-a-credential", kNow); // never sent unless well formed
+    w.client.validate(a.claims.sub, "not a credential", kNow); // never sent unless well formed
     CHECK(field(w.api.requests().back(), "device_credential") == "<absent>");
 }
 
@@ -444,8 +446,12 @@ TEST_CASE("client: a grant's cancel names it, and a code that isn't one sends no
     CHECK(field(t.last, "device_id") == deviceIdFor(kMachineA));
     t.response = {503, {}};
     CHECK_FALSE(c.cancelDeviceGrant(code));
-    CHECK_FALSE(c.cancelDeviceGrant("agdg_\"},\"device_id\":\"x"));
+    CHECK_FALSE(c.cancelDeviceGrant("agdg_ two words"));
     CHECK(t.sent == 2);
+    const std::string quoted = "agdg_\"},\"device_id\":\"x"; // stays one JSON string
+    CHECK_FALSE(c.cancelDeviceGrant(quoted));
+    CHECK(field(t.last, "device_code") == quoted);
+    CHECK(field(t.last, "device_id") == deviceIdFor(kMachineA));
 }
 
 namespace {

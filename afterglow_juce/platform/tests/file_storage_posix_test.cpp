@@ -9,6 +9,10 @@
 #include <sys/stat.h>
 #include <sys/time.h>
 #include <unistd.h>
+#if defined(__linux__)
+#include <fcntl.h>
+#include <sys/syscall.h>
+#endif
 
 using afterglow::StoredBlob;
 using afterglow::platform::FileStorage;
@@ -20,7 +24,57 @@ mode_t modeOf(const std::string& path) {
     REQUIRE(::stat(path.c_str(), &st) == 0);
     return st.st_mode & 0777;
 }
+
+void put(const std::string& path) {
+    std::ofstream(path) << "a licence and its credential";
+}
 } // namespace
+
+#if defined(__linux__)
+namespace {
+int synced = 0, inheritable = 0;
+}
+/// The SDK's own call reaches this one, with the file it is writing still open.
+extern "C" int fsync(int fd) {
+    ++synced;
+    inheritable += (::fcntl(fd, F_GETFD) & FD_CLOEXEC) == 0 ? 1 : 0;
+    return static_cast<int>(::syscall(SYS_fsync, fd));
+}
+
+TEST_CASE("storage: a program started during a write doesn't get the licence file", "[storage]") {
+    const TempDir tmp;
+    FileStorage storage(tmp.path());
+    synced = inheritable = 0;
+    REQUIRE(storage.write("first"));
+    CHECK(synced > 0);
+    CHECK(inheritable == 0);
+}
+#endif
+
+TEST_CASE("storage: a killed write's temporary file goes with the next write, and with the licence",
+          "[storage]") {
+    const TempDir tmp;
+    FileStorage storage(tmp.path());
+    const auto file = licenseFile(tmp.path());
+    const std::vector<std::string> others = {"license.agl.before the update", "license.agl.tmp",
+                                             "license.lock", "notes.agl.1-2.tmp"};
+    for (const auto& name : others) {
+        put(tmp.path() + "/" + name);
+    }
+    put(file + ".4242-0.tmp");
+    put(file + ".4242-1.tmp");
+    REQUIRE(storage.write("first"));
+    std::vector<std::string> expected = others;
+    expected.emplace_back("license.agl");
+    std::sort(expected.begin(), expected.end());
+    CHECK(tmp.entries() == expected);
+
+    put(file + ".4243-0.tmp");
+    REQUIRE(storage.remove()); // signed out: no copy of the credential stays
+    std::sort(expected.begin(), expected.end());
+    expected.erase(std::find(expected.begin(), expected.end(), "license.agl"));
+    CHECK(tmp.entries() == expected);
+}
 
 TEST_CASE("storage: the folder and file are the user's alone", "[storage]") {
     const TempDir tmp;
@@ -59,18 +113,18 @@ TEST_CASE("storage: a symlink, a FIFO or an unreadable file is Failed", "[storag
 
     REQUIRE(::symlink((tmp.path() + "/elsewhere").c_str(), file.c_str()) == 0);
     std::ofstream(tmp.path() + "/elsewhere") << "planted";
-    CHECK(storage.read().status == StoredBlob::Status::Failed);
+    CHECK(storage.read().status == StoredBlob::Result::Failed);
     ::unlink(file.c_str());
 
     // A FIFO with no writer: opening it for reading would block for ever.
     REQUIRE(::mkfifo(file.c_str(), 0600) == 0);
-    CHECK(storage.read().status == StoredBlob::Status::Failed);
+    CHECK(storage.read().status == StoredBlob::Result::Failed);
     ::unlink(file.c_str());
 
     if (::geteuid() != 0) { // root reads anything
         std::ofstream(file, std::ios::trunc) << "ok";
         ::chmod(file.c_str(), 0000);
-        CHECK(storage.read().status == StoredBlob::Status::Failed);
+        CHECK(storage.read().status == StoredBlob::Result::Failed);
         ::chmod(file.c_str(), 0600);
     }
 }

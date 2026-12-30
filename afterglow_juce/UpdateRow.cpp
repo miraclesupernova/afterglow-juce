@@ -95,7 +95,12 @@ void UpdateRow::clicked(Do what) {
         }
         break;
     case Do::Reveal:
-        if (reveal && saved_.existsAsFile()) {
+        if (!saved_.existsAsFile()) {
+            gone_ = saved_;
+            if (changed) {
+                changed();
+            }
+        } else if (reveal) {
             reveal(saved_);
         }
         break;
@@ -141,7 +146,7 @@ void UpdateRow::show(const View& v, const ScreenText& t, bool inUse, bool primar
     setButtonIcon(primary_, primaryDoes_ == Do::Download   ? Icon::Download
                             : primaryDoes_ == Do::OpenPage ? Icon::External
                             : primaryDoes_ == Do::OpenBuy  ? Icon::Bag
-                                                           : Icon::None);
+                                                           : Icon::Empty);
     secondary_.setEnabled(!v.busy);
 }
 
@@ -163,10 +168,17 @@ void UpdateRow::showOffer(const View& v, const UpdateOffer& offer, const ScreenT
             t(Msg::UpdateSeeUpgrade), Do::Skip, skip);
     } else if (ours && d.phase == DownloadView::Phase::Saved) {
         saved_ = d.file;
-        set(t(Msg::UpdateSaved, {{"version", version},
-                                 {"folder", d.file.getParentDirectory().getFileName()},
-                                 {"file", d.file.getFileName()}}),
-            Do::Reveal, t(Msg::UpdateShowFile), Do::Nothing, {});
+        const juce::String folder = d.file.getParentDirectory().getFileName();
+        // Looked for again: a new download may have the same name, and finish between two
+        // refreshes.
+        if (d.file == gone_ && !gone_.existsAsFile()) {
+            set(t(Msg::UpdateGone, {{"version", version}, {"folder", folder}}),
+                offer.installer ? Do::Download : Do::OpenPage, download, Do::Skip, skip);
+        } else {
+            set(t(Msg::UpdateSaved,
+                  {{"version", version}, {"folder", folder}, {"file", d.file.getFileName()}}),
+                Do::Reveal, t(Msg::UpdateShowFile), Do::Nothing, {});
+        }
     } else if (fromSellerOnly(v, offer)) {
         // A trial gets no installer, and the portal has nothing for it: the seller's page
         // when the build names one, else the words alone.

@@ -10,10 +10,22 @@ namespace {
 constexpr std::string_view kAlphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 constexpr std::string_view kPrefix = "AGW-";
 constexpr std::string_view kPrefixLetters = "AGW";
-constexpr std::string_view kNbsp = "\xC2\xA0";
 constexpr std::size_t kSymbols = 20;
 constexpr std::size_t kPayloadSymbols = kSymbols - 1;
 constexpr std::size_t kGroupSize = 5;
+
+/// What a copied serial picks up unseen, in UTF-8 (serial.hpp lists them).
+constexpr std::string_view kBlanks[] = {
+    "\xC2\xA0",     "\xE2\x80\x87", "\xE2\x80\xAF",                 // U+00A0, U+2007, U+202F
+    "\xE2\x80\x8B", "\xE2\x80\x8C", "\xE2\x80\x8D", "\xE2\x81\xA0", // U+200B to U+200D, U+2060
+    "\xE2\x80\x8E", "\xE2\x80\x8F", "\xC2\xAD",                     // U+200E, U+200F, U+00AD
+    "\xEF\xBB\xBF",                                                 // U+FEFF
+};
+/// What word processors make of "-": U+2010 to U+2015, U+2212.
+constexpr std::string_view kDashes[] = {
+    "\xE2\x80\x90", "\xE2\x80\x91", "\xE2\x80\x92", "\xE2\x80\x93",
+    "\xE2\x80\x94", "\xE2\x80\x95", "\xE2\x88\x92",
+};
 
 /// Maps a symbol to its Crockford value after aliasing, or -1 when invalid.
 int decodeSymbol(char c) noexcept {
@@ -29,7 +41,18 @@ int decodeSymbol(char c) noexcept {
     return pos == std::string_view::npos ? -1 : static_cast<int>(pos);
 }
 
-/// Length of the separator at the start of s ('-', ' ', tab, or UTF-8 NBSP), or 0.
+/// Length of the one of chars that s starts with, or 0.
+template <std::size_t N>
+std::size_t prefixLength(std::string_view s, const std::string_view (&chars)[N]) noexcept {
+    for (const auto c : chars) {
+        if (s.substr(0, c.size()) == c) {
+            return c.size();
+        }
+    }
+    return 0;
+}
+
+/// Length of the separator at the start of s ('-', ' ', tab, a blank or a dash), or 0.
 std::size_t separatorLength(std::string_view s) noexcept {
     if (s.empty()) {
         return 0;
@@ -37,10 +60,11 @@ std::size_t separatorLength(std::string_view s) noexcept {
     if (s[0] == '-' || s[0] == ' ' || s[0] == '\t') {
         return 1;
     }
-    return s.substr(0, kNbsp.size()) == kNbsp ? kNbsp.size() : 0;
+    const auto blank = prefixLength(s, kBlanks);
+    return blank > 0 ? blank : prefixLength(s, kDashes);
 }
 
-/// Strips ASCII whitespace and NBSP from both ends (spec v2, ASCII-only).
+/// Strips ASCII whitespace and blanks from both ends.
 std::string_view trim(std::string_view s) noexcept {
     const auto isSpace = [](char c) {
         return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\v' || c == '\f';
@@ -55,13 +79,15 @@ std::string_view trim(std::string_view s) noexcept {
             s.remove_suffix(1);
             changed = true;
         }
-        if (s.substr(0, kNbsp.size()) == kNbsp) {
-            s.remove_prefix(kNbsp.size());
+        if (const auto blank = prefixLength(s, kBlanks); blank > 0) {
+            s.remove_prefix(blank);
             changed = true;
         }
-        if (s.size() >= kNbsp.size() && s.substr(s.size() - kNbsp.size()) == kNbsp) {
-            s.remove_suffix(kNbsp.size());
-            changed = true;
+        for (const auto blank : kBlanks) {
+            if (s.size() >= blank.size() && s.substr(s.size() - blank.size()) == blank) {
+                s.remove_suffix(blank.size());
+                changed = true;
+            }
         }
     }
     return s;
@@ -154,12 +180,12 @@ ParsedSerial parseSerial(std::string_view input) {
             return failure(SerialError::BadCharacter);
         }
         if (count == kSymbols) {
-            return failure(SerialError::BadLength);
+            return failure(SerialError::WrongLength);
         }
         symbols[count++] = kAlphabet[static_cast<std::size_t>(value)];
     }
     if (count != kSymbols) {
-        return failure(SerialError::BadLength);
+        return failure(SerialError::WrongLength);
     }
 
     const std::string_view all(symbols.data(), kSymbols);

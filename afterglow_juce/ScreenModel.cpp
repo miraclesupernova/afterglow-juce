@@ -62,7 +62,7 @@ ScreenCallout expiredCallout(const View& v, std::int64_t now, const ScreenText& 
     // renewing or buying would change nothing.
     if (!v.serviceProblem.empty() && v.claims && v.claims->valid) {
         c.icon = Icon::Warn;
-        c.text = t(Msg::CalloutBuildRefused,
+        c.text = t(detail::serviceWords(v.serviceProblem).callout,
                    {{"product", product}, {"code", juce::String(v.serviceProblem)}});
         c.caption = licence;
         return c;
@@ -100,9 +100,10 @@ ScreenCallout problemCallout(const View& v, std::int64_t now, const ScreenText& 
         if (!v.serviceProblem.empty() && v.claims) { // online, and refused: no connection helps
             c.tone = Tone::Warn;
             c.icon = Icon::Warn;
-            c.text = t(Msg::CalloutBuildRefusedUntil, {{"product", product},
-                                                       {"code", juce::String(v.serviceProblem)},
-                                                       {"date", formatDate(v.claims->exp, t)}});
+            c.text = t(detail::serviceWords(v.serviceProblem).calloutUntil,
+                       {{"product", product},
+                        {"code", juce::String(v.serviceProblem)},
+                        {"date", formatDate(v.claims->exp, t)}});
         }
         if (v.claims && v.claims->validatedAt > 0) {
             c.caption = {{t(Msg::DetailsLastChecked,
@@ -138,7 +139,7 @@ ScreenCallout problemCallout(const View& v, std::int64_t now, const ScreenText& 
 ScreenBadge badgeFor(const View& v, std::int64_t now) {
     switch (v.snapshot.state) {
     case LicenseState::Loading:
-        return {Tone::Info, Icon::None, true};
+        return {Tone::Info, Icon::Empty, true};
     case LicenseState::Unlicensed:
         return {};
     case LicenseState::Licensed:
@@ -181,14 +182,14 @@ ScreenModel screenModel(const View& v, std::int64_t now, const ScreenText& t,
     ScreenModel m;
     m.product = product;
     m.badge = badgeFor(v, now);
-    m.light = v.snapshot.state == LicenseState::Loading ? Tone::None : m.badge.tone;
+    m.light = v.snapshot.state == LicenseState::Loading ? Tone::Plain : m.badge.tone;
     if (v.migrating) {
-        m.badge = {Tone::Info, Icon::None, true};
+        m.badge = {Tone::Info, Icon::Empty, true};
     }
     if (v.signIn) {
         m.body = ScreenBody::SignIn;
         m.light = Tone::Info;
-        m.badge = {Tone::Info, Icon::None, true};
+        m.badge = {Tone::Info, Icon::Empty, true};
         return m;
     }
     switch (v.snapshot.state) {

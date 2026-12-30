@@ -262,9 +262,9 @@ int SkinLookAndFeel::linePitch(TextRole role) const {
 }
 
 juce::Font SkinLookAndFeel::buttonFont(const juce::Button& button) const {
-    const bool small = buttonSmall(button);
+    const bool isSmall = buttonSmall(button);
     const float size =
-        small ? theme_.type.smallButton : theme_.type.button - (compact_ ? 0.5F : 0.0F);
+        isSmall ? theme_.type.smallButton : theme_.type.button - (compact_ ? 0.5F : 0.0F);
     constexpr int weight = 600;
     const Branding::FontFace& b = fonts_.buttons;
     if (b.typeface != nullptr) {

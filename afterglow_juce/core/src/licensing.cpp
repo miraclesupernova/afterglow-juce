@@ -12,10 +12,6 @@
 namespace afterglow {
 namespace {
 
-/// Within this of its end, a borrow given back is free on the server at once: the server's
-/// margin, the default lease length.
-constexpr std::int64_t kBorrowMarginSeconds = 15 * 60;
-
 Outcome failed(std::string_view code) {
     Outcome out;
     out.kind = Outcome::Kind::Failed;
@@ -33,33 +29,6 @@ std::string_view noClient(const ApiConfig& config) {
 bool refusesRequestOnly(const Claims& c) {
     return !detail::isValid(c) &&
            (c.code == "BORROWING_NOT_ALLOWED" || c.code == "LICENSE_NOT_FLOATING");
-}
-
-/// An answer without a token, as an Outcome.
-void describe(const Answer& a, Outcome& out) {
-    switch (a.kind) {
-    case Answer::Kind::Done:
-    case Answer::Kind::Token:
-        out.kind = Outcome::Kind::Ok;
-        break;
-    case Answer::Kind::Refused:
-        out.kind = Outcome::Kind::Refused;
-        out.code = a.errorCode;
-        out.resetsAtUnix = a.resetsAtUnix;
-        break;
-    case Answer::Kind::NoEntropy:
-        out.kind = Outcome::Kind::Failed;
-        out.code = "NO_ENTROPY";
-        break;
-    case Answer::Kind::Unreachable:
-        out.kind = Outcome::Kind::Unreachable;
-        out.code = a.errorCode; // why, when the server said (RATE_LIMITED, INVALID_API_KEY)
-        break;
-    case Answer::Kind::Waiting:
-        out.kind = Outcome::Kind::Waiting;
-        out.code = a.errorCode;
-        break;
-    }
 }
 
 } // namespace
@@ -95,9 +64,6 @@ void Licensing::apply(EventKind kind, std::int64_t nowMs, Outcome& out) {
 }
 
 void Licensing::noteBuildRefusal(const std::string& code, Outcome& out) {
-    if (!wire::refusesBuild(code)) {
-        return;
-    }
     // Said once, when it starts: the licence in hand runs on as offline, and its owner would
     // otherwise first hear of it when the token ends.
     if (serviceProblem_.empty() && !licenseId_.empty()) {
@@ -114,14 +80,15 @@ bool Licensing::keepsOfflineFile(Op op, const Claims& fresh) const noexcept {
 void Licensing::answer(Op op, const Answer& a, std::int64_t sentAt, std::int64_t nowMs,
                        Outcome& out) {
     const bool newSeat = op == Op::Activate || op == Op::Trial;
+    retryAfter_ = a.retryAfterSeconds;
     if (a.kind != Answer::Kind::Token) {
-        describe(a, out);
-        if (a.kind == Answer::Kind::Unreachable) {
+        detail::describe(a, out);
+        const bool ownCheck = op == Op::Validate || op == Op::Lease;
+        if (wire::refusesBuild(a.errorCode) || (ownCheck && wire::stopsChecks(a))) {
             noteBuildRefusal(a.errorCode, out);
         }
         if (!newSeat) {
-            ++failures_;
-            lastFailureAt_ = serverNow();
+            noteFailure(sentAt, nowMs);
         }
         return;
     }
@@ -134,28 +101,39 @@ void Licensing::answer(Op op, const Answer& a, std::int64_t sentAt, std::int64_t
     }
     if ((op == Op::Lease || op == Op::Borrow) && refusesRequestOnly(a.claims)) {
         out.kind = Outcome::Kind::Refused; // the licence in hand stays as it is
-        ++failures_;
-        lastFailureAt_ = serverNow();
+        if (snapshot_.state == LicenseState::Loading) {
+            apply(EventKind::LeaseRenewFailed, nowMs, out); // no seat to be had: settled
+        }
+        noteFailure(sentAt, nowMs);
         return;
     }
-    // A live answer was signed after the request left: this clock then, less its iat, is the
-    // skew. Measured from when it arrived instead, an answer held on the way for days would
-    // set the clock back by as much. An offline file's machine never reaches the server, so
-    // only its own clock counts.
-    skew_ = a.claims.offline ? 0 : sentAt - a.claims.iat;
+    // A live answer was signed between the request's leaving and the answer's arrival, so the
+    // skew lies between this clock's two readings then, less its iat. The least of those: an
+    // answer held for days, by the network or a sleeping laptop, says nothing against the
+    // clock. An offline file's machine never reaches the server, so only its own clock counts.
+    const std::int64_t least = sentAt - a.claims.iat;
+    const std::int64_t most = std::max(least, ports_.clock.nowUnixSeconds() - a.claims.iat);
+    skew_ = a.claims.offline ? 0 : std::clamp<std::int64_t>(0, least, most);
     skewMeasured_ = skewMeasured_ || !a.claims.offline;
     pace_.reset(); // the mark starts again from this answer
-    failures_ = valid ? 0 : failures_ + 1;
-    lastFailureAt_ = valid ? 0 : serverNow();
+    if (valid) {
+        failures_ = 0;
+    } else {
+        noteFailure(sentAt, nowMs);
+    }
     if (newSeat) {
         licenseId_ = a.claims.sub;
         credential_ = a.credential;
         floating_ = a.claims.leaseUntil != 0;
         released_ = false;
         borrowedUntil_ = 0;
-        contentClaim_.clear(); // sealed to the seat it came with
-        loadOwed_ = false;     // this seat's file replaces whatever is there
+        contentClaim_.clear();   // sealed to the seat it came with
+        pendingRequest_.clear(); // the seat it asked for, or one instead of it
+        requestOwed_ = false;
+        unknown_.clear();  // about the seat before
+        loadOwed_ = false; // this seat's file replaces whatever is there
         removeOwed_.clear();
+        droppedSeat_.clear();
     }
     if (!a.claims.contentKeys.empty()) {
         contentClaim_ = a.claims.contentKeys; // an answer without them takes none away
@@ -166,8 +144,7 @@ void Licensing::answer(Op op, const Answer& a, std::int64_t sentAt, std::int64_t
         // on from it), its token is not. A denial replaces the file's token below.
         claims_->validatedAt = a.claims.validatedAt;
     } else {
-        token_ = a.token;
-        claims_ = a.claims;
+        hold(a.token, a.claims);
     }
     confirmNow_ = false;
     clockBehind_ = false; // the server's word, judged on its clock
@@ -180,7 +157,7 @@ void Licensing::answer(Op op, const Answer& a, std::int64_t sentAt, std::int64_t
     }
     savedClockBehind_ =
         -skew_ > kMaxClockSkewSeconds && -skew_ <= kMaxSavedClockBehindSeconds ? -skew_ : 0;
-    const bool saved = persist(newSeat);
+    const bool saved = persist(newSeat ? Write::NewSeat : Write::Merge);
     if (newSeat) {
         unsaved_ = !saved; // the seat is taken either way; tick() writes it later
         if (!saved) {
@@ -193,7 +170,10 @@ void Licensing::answer(Op op, const Answer& a, std::int64_t sentAt, std::int64_t
         saveOwed_ = true;
         keepUnsaved();
     }
-    apply(detail::eventFor(a.claims, newSeat, true, nowMs), out);
+    if (!saved && valid && op == Op::Borrow) { // a launch offline would find no seat
+        out.code = std::string(outcome::kNotSaved);
+    }
+    apply(eventInHand(newSeat, true, nowMs), out);
 }
 
 Outcome Licensing::activate(std::string_view serial, std::int64_t nowMs) {
@@ -246,20 +226,55 @@ Outcome Licensing::startTrial(std::string_view email, std::int64_t nowMs,
         out.code = "EMAIL_INVALID";
         return out;
     }
+    if (loadOwed_) {
+        loadAgain(nowMs, out);
+    }
+    if (snapshot_.state != LicenseState::Loading || floating_) {
+        sync(nowMs, out); // another format may have activated since the last tick
+    }
+    if (const StoredBlob blob = ports_.storage.read();
+        blob.status == StoredBlob::Result::Failed ||
+        (blob.status == StoredBlob::Result::Found && newerLicenseCache(blob.blob))) {
+        out.kind = Outcome::Kind::Failed; // a bought licence may be in it: not to be replaced
+        out.code = std::string(outcome::kUnreadable);
+        return out;
+    }
+    if (holdsBoughtLicense()) {
+        out.kind = Outcome::Kind::Refused;
+        out.code = std::string(outcome::kLicenseHeld);
+        return out;
+    }
     const auto sent = ports_.clock.nowUnixSeconds();
     answer(Op::Trial, client_->startTrial(email, sent, options), sent, nowMs, out);
     return out;
+}
+
+bool Licensing::holdsBoughtLicense() const {
+    if (licenseId_.empty()) {
+        return false;
+    }
+    const auto word =
+        claims_ ? claims_ : verifySigned(token_, config_.keys, storedExpect(licenseId_));
+    if (!word) {
+        return floating_; // a seat given back keeps no token; anything else proves nothing
+    }
+    return !word->trial && !detail::leavesTrial(*word) && word->code != "NOT_FOUND";
 }
 
 Outcome Licensing::lease(std::int64_t nowMs) {
     if (!client_ || licenseId_.empty() || !floating_) {
         return failed(outcome::kNoLicense);
     }
-    released_ = false;
     Outcome out;
     out.transition.next = snapshot_;
+    if (!syncSeat(nowMs, out)) {
+        return out;
+    }
+    released_ = false;
+    seatAsked_ = true;
     const auto sent = ports_.clock.nowUnixSeconds();
     answer(Op::Lease, client_->lease(licenseId_, credential_, sent), sent, nowMs, out);
+    seatAsked_ = false;
     return out;
 }
 
@@ -269,127 +284,35 @@ Outcome Licensing::borrow(std::int64_t seconds, std::int64_t nowMs) {
     }
     Outcome out;
     out.transition.next = snapshot_;
+    if (!syncSeat(nowMs, out)) {
+        return out;
+    }
+    seatAsked_ = true;
     const auto now = ports_.clock.nowUnixSeconds();
     answer(Op::Borrow, client_->borrow(licenseId_, credential_, seconds, now), now, nowMs, out);
-    return out;
-}
-
-Outcome Licensing::release(std::int64_t nowMs) {
-    if (!client_ || licenseId_.empty() || !floating_) {
-        return failed(outcome::kNoLicense);
-    }
-    Outcome out;
-    out.transition.next = snapshot_;
-    const auto a = client_->release(licenseId_, credential_);
-    describe(a, out);
-    // The server no longer knows this credential: the seller removed this computer, or it
-    // was activated again elsewhere. There is no seat of ours left to give back, which is
-    // what the customer asked for; taking one again says what became of the activation.
-    const bool notOurs =
-        a.kind == Answer::Kind::Refused && a.errorCode == "DEVICE_CREDENTIAL_INVALID";
-    if (notOurs) {
-        out.kind = Outcome::Kind::Ok;
-        out.code.clear();
-    }
-    if (a.kind == Answer::Kind::Done || notOurs) {
-        // The token in hand still verifies until it expires, so it goes, here and in the file:
-        // no format plays on it. An ordinary lease is free on the server now. A borrow is not:
-        // the server counts it until its end, unless that is within its margin, and the file
-        // keeps that end so every format can say so.
-        released_ = true;
-        failures_ = 0;
-        if (!notOurs && borrowedUntil_ - serverNow() > kBorrowMarginSeconds) {
-            out.seatFreesAtUnix = borrowedUntil_;
-        } else {
-            borrowedUntil_ = 0;
-        }
-        token_.clear();
-        claims_.reset();
-        const bool saved = persist(false);
-        apply(EventKind::LeaseRenewFailed, nowMs, out);
-        out.transition.showNotice = false; // given back on purpose, not lost
-        if (!saved) {
-            // The server freed the seat, but the file still holds its token: another format,
-            // or the next launch, would play on it. Say so, so the customer can fix the folder.
-            out.kind = Outcome::Kind::Failed;
-            out.code = std::string(outcome::kNotSaved);
-            saveOwed_ = !unsaved_; // and a later tick writes it
-            keepUnsaved();
-        }
-    }
-    return out;
-}
-
-Outcome Licensing::releaseOnClose(std::int64_t nowMs) {
-    Outcome out;
-    out.transition.next = snapshot_;
-    if (!client_) {
-        return out;
-    }
-    lockWaitMs_ = kClosingLockTimeoutMs; // the host waits for this
-    // Another format may have borrowed the seat, given it back or deactivated since this one's
-    // last tick: the file says so, and its word decides. (A read needs no lock: writes replace
-    // the file whole. sync() takes the lock itself if it has to write.)
-    sync(nowMs, out);
-    if (licenseId_.empty() || !floating_ || released_ || borrowed()) {
-        return out;
-    }
-    // The file keeps its token: the lease's own end bounds it, as a crashed plugin's does. The
-    // file is not marked given back, or every format would wait for the customer to ask.
-    describe(client_->release(licenseId_, credential_), out);
-    return out;
-}
-
-Outcome Licensing::deactivate(std::int64_t nowMs) {
-    if (!client_) {
-        return failed(outcome::kNoLicense);
-    }
-    Outcome out;
-    out.transition.next = snapshot_;
-    sync(nowMs, out); // free the seat the file holds now, not one another format replaced
-    if (licenseId_.empty()) {
-        out.kind = Outcome::Kind::Failed;
-        out.code = std::string(outcome::kNoLicense);
-        return out;
-    }
-    const auto a = client_->deactivate(licenseId_, credential_);
-    describe(a, out);
-    // The API answers a repeat of a deactivation that succeeded with this code.
-    if (a.kind != Answer::Kind::Done &&
-        !(a.kind == Answer::Kind::Refused && a.errorCode == "DEVICE_CREDENTIAL_INVALID")) {
-        return out;
-    }
-    const std::string credential = credential_;
-    const bool removed = removeFile(credential);
-    forget();
-    out.kind = Outcome::Kind::Ok;
-    out.code.clear();
-    if (!removed) {
-        // The seat is free, but the next launch would play on the file until its token ends.
-        removeOwed_ = credential;
-        out.kind = Outcome::Kind::Failed;
-        out.code = std::string(outcome::kNotSaved);
-    }
-    apply(EventKind::Deactivated, nowMs, out);
+    seatAsked_ = false;
     return out;
 }
 
 Outcome Licensing::tick(std::int64_t nowMs) {
     Outcome out;
     out.transition.next = snapshot_;
-    if (grant_ && client_ && ports_.clock.nowUnixSeconds() >= grant_->nextPollAt) { // local
-        return pollGrant(nowMs); // activation by account: its own tick
-    }
+    seenMs_ = nowMs;
     if (loadOwed_) {
         loadAgain(nowMs, out);
     }
-    if (!client_ || (snapshot_.state == LicenseState::Loading && !floating_)) {
-        return out; // load() first
+    if (client_ && (snapshot_.state != LicenseState::Loading || floating_)) { // load() first
+        sync(nowMs, out);
+        checkTime(nowMs, out);
+        recheck(nowMs, out);
+        scheduledCall(nowMs, out);
     }
-    sync(nowMs, out);
-    checkTime(nowMs, out);
-    recheck(nowMs, out);
-    scheduledCall(nowMs, out);
+    // The poll of a sign-in comes last, in a tick with nothing else to say: a poll is due at
+    // almost every tick while one waits, and a seat in use still has to be renewed meanwhile.
+    const bool quiet = out.kind == Outcome::Kind::Idle && !out.transition.changed;
+    if (quiet && grant_ && client_ && grantDueIn() == 0) {
+        return pollGrant(nowMs);
+    }
     return out;
 }
 

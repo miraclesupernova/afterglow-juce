@@ -4,6 +4,7 @@
 #pragma once
 
 #include "afterglow/api_client.hpp"
+#include "afterglow/outcome.hpp"
 #include "json.hpp"
 #include "utf8.hpp"
 
@@ -22,41 +23,68 @@ constexpr std::size_t kMaxAnswerBytes = std::size_t{64} * 1024;
 /// The nonce's random bytes: 32, so 43 base64url characters (the API takes 16 to 64).
 constexpr std::size_t kNonceBytes = 32;
 
-/// A page the plugin may open in the browser: http(s) only, printable, no spaces.
+/// A page the plugin may open in the browser: http(s) only, with a host, and only the characters
+/// an address is made of (RFC 3986), "%" before two hex digits. "$" is one of them and is
+/// refused all the same: it is the one a shell acts on inside double quotes, where some
+/// programs that open addresses put them, and the API never sends it. Quotes, backquotes and
+/// backslashes are not address characters at all.
 inline bool pageShaped(std::string_view u) {
-    const bool scheme = u.substr(0, 8) == "https://" || u.substr(0, 7) == "http://";
-    return scheme && u.size() <= 2048 &&
-           std::all_of(u.begin(), u.end(), [](char c) { return c > 0x20 && c < 0x7F; });
+    const std::size_t host = u.substr(0, 8) == "https://" ? 8 : u.substr(0, 7) == "http://" ? 7 : 0;
+    if (host == 0 || u.size() <= host || u.size() > 2048 ||
+        std::string_view("/?#:@").find(u[host]) != std::string_view::npos) {
+        return false;
+    }
+    const auto hex = [&u](std::size_t i) {
+        return i < u.size() && ((u[i] >= '0' && u[i] <= '9') || (u[i] >= 'a' && u[i] <= 'f') ||
+                                (u[i] >= 'A' && u[i] <= 'F'));
+    };
+    for (std::size_t i = 0; i < u.size(); ++i) {
+        const char c = u[i];
+        const bool plain =
+            (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+            std::string_view("-._~:/?#[]@!&'()*+,;=").find(c) != std::string_view::npos;
+        if (!plain && !(c == '%' && hex(i + 1) && hex(i + 2))) {
+            return false;
+        }
+    }
+    return true;
 }
 
-inline bool lowerOrDigit(char c) {
-    return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z');
+// The server makes these values up, and may write them differently one day: longer, or in other
+// letters. The plugin only keeps them and sends them back, so they are held to what a request, the
+// licence file and the screen can carry, not to how they look today. The API's description gives
+// the same lengths (maxLength), and the server is tested to stay within them.
+
+/// The longest ID taken, prefix and all.
+constexpr std::size_t kMaxIdBytes = 128;
+/// The longest device credential or device code.
+constexpr std::size_t kMaxSecretBytes = 256;
+/// The longest user code: what the window has room for on one line.
+constexpr std::size_t kMaxUserCodeBytes = 16;
+
+/// 1 to most visible ASCII characters, no spaces: nothing that could end a header, a line of the
+/// licence file or the words around it.
+inline bool visible(std::string_view s, std::size_t most) {
+    return !s.empty() && s.size() <= most &&
+           std::all_of(s.begin(), s.end(), [](char c) { return c > 0x20 && c < 0x7F; });
 }
 
-/// "lic_" and lowercase letters and digits: nothing that could change the request's path.
+/// prefix, then letters, digits, "_" and "-": nothing that could change a request's path.
+inline bool idShaped(std::string_view id, std::string_view prefix) {
+    return id.size() > prefix.size() && id.size() <= kMaxIdBytes &&
+           id.substr(0, prefix.size()) == prefix && std::all_of(id.begin(), id.end(), [](char c) {
+               return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+                      c == '_' || c == '-';
+           });
+}
+
 inline bool licenseIdShaped(std::string_view id) {
-    if (id.size() < 5 || id.size() > 64 || id.substr(0, 4) != "lic_") {
-        return false;
-    }
-    for (const char c : id.substr(4)) {
-        if (!lowerOrDigit(c)) {
-            return false;
-        }
-    }
-    return true;
+    return idShaped(id, "lic_");
 }
 
-/// "agdc_" and 32 base32 symbols.
-inline bool credentialShaped(std::string_view c) {
-    if (c.size() != 37 || c.substr(0, 5) != "agdc_") {
-        return false;
-    }
-    for (const char ch : c.substr(5)) {
-        if (!((ch >= 'a' && ch <= 'z') || (ch >= '2' && ch <= '7'))) {
-            return false;
-        }
-    }
-    return true;
+/// A device credential, or the device code of an activation by account.
+inline bool secretShaped(std::string_view s) {
+    return visible(s, kMaxSecretBytes);
 }
 
 inline std::string member(std::string_view key, std::string_view value) {
@@ -131,10 +159,6 @@ inline std::string withKeys(std::string members, const std::vector<PublicKey>& k
     }
     return members.empty() ? k : members + "," + k;
 }
-
-/// On an Unreachable poll of a device grant: the answer carried a token, and it did not
-/// verify. The server has used the grant; anything else unreachable left it as it was.
-constexpr std::string_view kTokenNotTrusted = "ACTIVATION_NOT_TRUSTED";
 
 inline Answer unreachable(int status) {
     Answer a;
@@ -216,16 +240,32 @@ std::optional<Installer> readInstaller(const detail::JsonValue& o, std::string_v
 
 /// Error codes with which the server refuses the build itself, whatever it asked: its
 /// publishable key is revoked or not this server's (a key of the other mode among them), is
-/// not a publishable key, or was not sent. No verdict on the licence, and no request from this
-/// build will fare better.
+/// not a publishable key, or was not sent; or the build is too old for it. No verdict on the
+/// licence, and no request from this build will fare better.
 inline bool refusesBuild(std::string_view code) {
-    return code == "INVALID_API_KEY" || code == "API_KEY_KIND_NOT_ALLOWED" ||
-           code == "MISSING_CREDENTIALS";
+    return code == outcome::kUpgradeRequired || code == "INVALID_API_KEY" ||
+           code == "API_KEY_KIND_NOT_ALLOWED" || code == "MISSING_CREDENTIALS";
 }
 
 /// Statuses that say nothing about the request itself: try again later.
 inline bool transient(int status) {
     return status == 0 || status == 408 || status == 429 || status >= 500 || status < 100;
+}
+
+/// The longest wait taken from a Retry-After header, in seconds; schedule.cpp shortens it further.
+constexpr std::int64_t kMaxRetryAfterSeconds = std::int64_t{24} * 60 * 60;
+
+/// A Retry-After header's whole seconds, at most kMaxRetryAfterSeconds. 0 for anything else, a
+/// date too: this computer's clock may be wrong.
+inline std::int64_t retryAfterSeconds(std::string_view value) noexcept {
+    std::int64_t seconds = 0;
+    for (const char c : value) {
+        if (c < '0' || c > '9') {
+            return 0;
+        }
+        seconds = std::min(seconds * 10 + (c - '0'), kMaxRetryAfterSeconds);
+    }
+    return seconds;
 }
 
 /// An answer that is no success: Refused with the error's code for a 4xx about the request,
@@ -235,6 +275,7 @@ inline bool transient(int status) {
 /// body of the API's.
 inline Answer failure(const HttpResponse& r) {
     Answer a = refused(r);
+    a.retryAfterSeconds = retryAfterSeconds(r.retryAfter);
     // The API gives every error a code: a 4xx without one is a page from something in between.
     if (transient(r.status) || refusesBuild(a.errorCode) || a.errorCode.empty()) {
         a.kind = Answer::Kind::Unreachable;
@@ -246,18 +287,12 @@ inline Answer failure(const HttpResponse& r) {
     return a;
 }
 
-/// prefix and 1 to 60 lowercase letters and digits.
-inline bool idShaped(std::string_view id, std::string_view prefix) {
-    if (id.size() <= prefix.size() || id.size() > prefix.size() + 60 ||
-        id.substr(0, prefix.size()) != prefix) {
-        return false;
-    }
-    for (const char c : id.substr(prefix.size())) {
-        if (!lowerOrDigit(c)) {
-            return false;
-        }
-    }
-    return true;
+/// Whether an answer without a token, to a call the plugin makes by itself, says that this build
+/// can't have its licence checked: any 4xx with a code of the API's, one this SDK has never heard
+/// of too, or a token that didn't verify. Never an answer that may be nobody's or may pass: none at
+/// all, a page from something in between (no code), a 408, a 429, a 5xx.
+inline bool stopsChecks(const Answer& a) {
+    return !a.errorCode.empty() && !transient(a.status);
 }
 
 } // namespace afterglow::wire

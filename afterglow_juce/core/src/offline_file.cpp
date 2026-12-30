@@ -3,6 +3,7 @@
 #include "afterglow/offline_file.hpp"
 
 #include "afterglow/token.hpp"
+#include "api_wire.hpp"
 #include "utf8.hpp"
 
 #include <algorithm>
@@ -325,8 +326,7 @@ std::optional<LicenseFile> parseLicenseFile(std::string_view text) noexcept {
         for (auto it = blank + 1; it != lines->end(); ++it) {
             f.token += *it;
         }
-        auto base32 = [](char c) { return isLower(c) || (c >= '2' && c <= '7'); };
-        if (!validExpires((*h)["Expires"]) || !matches(f.credential, "agdc_", 32, 32, base32) ||
+        if (!validExpires((*h)["Expires"]) || !wire::secretShaped(f.credential) ||
             !tokenShaped(f.token)) {
             return std::nullopt;
         }

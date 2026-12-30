@@ -63,24 +63,24 @@ void ActivationComponent::fitBody(const ScreenFrame& f) {
 }
 
 void ActivationComponent::layOutHeader(const ScreenFrame& f) {
-    logoArea_ = placeHeader(f, getWidth(), eyebrow_, headline_);
+    logoArea_ = placeHeader(f, getWidth(), eyebrow_, headline_, &testMode_);
 }
 
 void ActivationComponent::layOutFoot(const ScreenFrame& f) {
     const Theme& t = theme();
     footTop_ = getHeight() - f.footer;
-    const int small = t.controls.smallButtonHeight;
-    const int y = footTop_ + (f.footer - small) / 2;
+    const int tall = t.controls.smallButtonHeight;
+    const int y = footTop_ + (f.footer - tall) / 2;
     setButtonRole(diagnostics_, ButtonRole::Secondary);
     setButtonSmall(diagnostics_, true);
     setButtonIcon(diagnostics_, Icon::Copy);
-    const int dw = diagnostics_.getBestWidthForHeight(small);
-    diagnostics_.setBounds(f.pad, y, dw, small);
+    const int dw = diagnostics_.getBestWidthForHeight(tall);
+    diagnostics_.setBounds(f.pad, y, dw, tall);
     // "Powered by Afterglow" at the right, its link 32 pixels tall to hit.
-    const int badge = poweredBy_.place(getWidth() - (f.pad - 4), y, small);
+    const int badge = poweredBy_.place(getWidth() - (f.pad - 4), y, tall);
     const int noteX = diagnostics_.getRight() + 10;
     const int line = skin_->linePitch(TextRole::Caption);
-    copiedNote_.setBounds(noteX, y + (small - line) / 2, std::max(0, badge - 10 - noteX), line);
+    copiedNote_.setBounds(noteX, y + (tall - line) / 2, std::max(0, badge - 10 - noteX), line);
 }
 
 /// Lays out the notice, the state's body and the message under it; returns the message's bottom.
@@ -184,7 +184,14 @@ int ActivationComponent::buttonRow(juce::Rectangle<int> area, int top,
 int ActivationComponent::layOutTabs(const ScreenFrame& f, juce::Rectangle<int> area) {
     tabs_.setBounds(area.getX(), area.getY(), area.getWidth(), f.tabs);
     const auto rest = area.withTop(tabs_.getBottom() + f.section);
-    section_.setBounds(rest.getX(), rest.getY(), rest.getWidth(), 20);
+    auto title = rest.withHeight(20);
+    if (back_.isVisible()) { // at the title's right, its target taller than its words
+        constexpr int target = 32;
+        const int width = back_.getBestWidthForHeight(target);
+        back_.setBounds(title.removeFromRight(width).withSizeKeepingCentre(width, target));
+        title.removeFromRight(12);
+    }
+    section_.setBounds(title);
     const auto group = rest.withTrimmedTop(20 + f.row);
     switch (tab()) {
     case Tab::Activate:

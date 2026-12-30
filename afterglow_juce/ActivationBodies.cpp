@@ -31,7 +31,7 @@ int ActivationComponent::layOutSignIn(const ScreenFrame& f, juce::Rectangle<int>
     setButtonIcon(copyLink_, Icon::Copy);
     for (auto* b : {&copyLink_, &openPage_}) {
         if (!fits()) {
-            setButtonIcon(*b, Icon::None);
+            setButtonIcon(*b, Icon::Empty);
         }
     }
     const int bottom = buttonRow(area, y, {&openPage_, &copyLink_});

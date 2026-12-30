@@ -24,7 +24,7 @@ template <std::size_t N> juce::Path parsed(const char* const (&paths)[N]) {
 juce::Path build(Icon icon) {
     namespace l = lucide;
     switch (icon) {
-    case Icon::None:
+    case Icon::Empty:
         return {};
     case Icon::Alert:
         return parsed(l::kAlert);
@@ -81,7 +81,7 @@ const juce::Path& iconPath(Icon icon) {
 
 void drawIcon(juce::Graphics& g, Icon icon, juce::Rectangle<float> box, juce::Colour colour,
               float strokeWidth) {
-    if (icon == Icon::None || box.isEmpty()) {
+    if (icon == Icon::Empty || box.isEmpty()) {
         return;
     }
     const float scale = box.getWidth() / 24.0F;

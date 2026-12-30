@@ -5,46 +5,52 @@
 ///
 /// It owns afterglow-core's Licensing (licensing.hpp) on one worker thread, the
 /// only thread that touches it:
-/// - start() (from PluginSession::prepare, never a constructor: scan safety) starts the
-///   worker, which loads the licence file and ticks: at once, then when nextTickUnix() passes
-///   and at least every kTickMs, so another format's activation is seen. It also wakes when
-///   the screens' words change with time alone (a borrow's end, a trial's day), and publishes.
+/// - start() (from PluginSession::prepare and the screens once they show, never a constructor:
+///   scan safety) starts the worker, which loads the licence file and ticks: at once, then when
+///   nextTickUnix() passes and at least every kTickMs, so another format's activation is seen. It
+///   also wakes when the screens' words change with time alone (a borrow's end, a trial's day), and
+///   publishes.
 /// - The UI's commands (activate, trial, deactivate, ...) are queued from the message thread
 ///   and run on the worker in order; busy() is true until the last one has run.
 /// - After each step the worker publishes the snapshot to two lock-free atomics, which
 ///   PluginSession reads on the audio thread, and posts a View to the message thread
-///   (callAsync, guarded by a WeakReference), then broadcasts a change.
-/// - The destructor (the last instance closing) cancels the request in flight, gives a
-///   floating seat back within kShutdownReleaseMs (an ordinary lease, never a borrowed seat,
-///   which is held offline until its borrow ends), and joins the worker before the binary can
-///   be unloaded (a thread outliving its plugin crashes the host).
+///   (MessageLink.h), which then broadcasts a change.
+/// - A listener may destroy the controller, as an editor's does when the host closes it. With
+///   JUCE 7 and several listeners it must do so later (MessageManager::callAsync): that
+///   ChangeBroadcaster goes on through its list.
+/// - The destructor (the last instance closing) may run on any thread. It cancels the request in
+///   flight, has the worker give a floating seat back within kShutdownReleaseMs (an ordinary
+///   lease, never a borrowed seat, which is held offline until its borrow ends), and waits for
+///   the worker, as the binary may be unloaded next: up to kCloseMs. A worker still inside a hook
+///   of the seller's then is let go: it owns all it touches (LicenseWorker.h), changes nothing
+///   any more, and the binary stays loaded for it.
 #pragma once
 
 #include "Backend.h"
+#include "MessageLink.h"
 #include "UpdateDownload.h"
 
 #include <afterglow/content.hpp>
 #include <afterglow/coverage.hpp>
 #include <afterglow/licensing.hpp>
+#include <afterglow/platform/closable_thread.hpp>
 #include <atomic>
-#include <condition_variable>
 #include <cstdint>
-#include <deque>
 #include <functional>
 #include <memory>
-#include <mutex>
 #include <string_view>
 
 namespace afterglow::juce_adapter {
 
 namespace detail {
+class LicenseWorker; // what runs on the controller's thread (LicenseWorker.h)
 class ScreenPreview; // the previews' access to made-up Views (ScreenPreview.h)
 } // namespace detail
 
 /// What the UI shows: a copy made on the worker, read on the message thread.
 /// What the customer last asked for, so the screen can say how it went ("Checked at 14:32").
 enum class Action {
-    None,
+    Nothing,
     Activate,
     Trial,
     Check,
@@ -80,14 +86,14 @@ struct View {
     Snapshot snapshot;
     std::optional<Claims> claims; ///< The verified token in hand.
     std::string licenseId;
-    Outcome last;                     ///< The last command's outcome (Idle before the first).
-    Action lastAction = Action::None; ///< The command that answered last.
-    std::int64_t lastAtUnix = 0;      ///< When it answered, Unix seconds.
-    bool seatGivenBack = false;       ///< Licensing::seatGivenBack().
-    bool clockBehind = false;         ///< Licensing::clockBehind(): Expired by the clock guard.
-    /// Licensing::serviceProblem(): the code with which the licence server refuses this build
-    /// itself ("INVALID_API_KEY": its publishable key was revoked), so the licence in hand
-    /// can't be checked and runs on only to the end of its token. Empty when there is none.
+    Outcome last;                        ///< The last command's outcome (Idle before the first).
+    Action lastAction = Action::Nothing; ///< The command that answered last.
+    std::int64_t lastAtUnix = 0;         ///< When it answered, Unix seconds.
+    bool seatGivenBack = false;          ///< Licensing::seatGivenBack().
+    bool clockBehind = false;            ///< Licensing::clockBehind(): Expired by the clock guard.
+    /// Licensing::serviceProblem(): why the licence server won't check a licence for this build
+    /// ("CLIENT_UPGRADE_REQUIRED": it is too old; "INVALID_API_KEY": its publishable key was
+    /// revoked), so the licence in hand runs on only to the end of its token. Empty when it does.
     std::string serviceProblem;
     /// Licensing::borrowHeldUntil(): this computer's borrow counts on the server until then,
     /// given back early or not, and only the seller can remove the computer sooner.
@@ -120,6 +126,8 @@ struct View {
     bool trialOffered = true;
     /// PluginConfig::buyUrl as given; buyLink() is what the screens may open.
     std::string buyUrl;
+    /// The build's publishable key is a test key: the licence window says "Test mode".
+    bool testMode = false;
     /// The start is sending the licence an earlier version left here: busy too.
     bool migrating = false;
     bool busy = false;         ///< A command is queued or running.
@@ -174,21 +182,23 @@ struct View {
     /// decides what a missing entitlement means, such as a feature hidden; the SDK never
     /// silences audio for it. An add-on paid by the month stops here at its own end, online or
     /// not, within a minute: the worker publishes a new View then.
-    bool hasEntitlement(std::string_view code) const noexcept {
-        return claims && allowsNewSession(snapshot) && afterglow::hasEntitlement(*claims, code);
+    [[nodiscard]] bool hasEntitlement(std::string_view code) const noexcept {
+        return claims && allowsNewSession(snapshot) &&
+               afterglow::detail::listsEntitlement(*claims, code);
     }
     /// Whether the licence in hand covers this build (coverage.hpp): pass the plugin's version
     /// (JucePlugin_VersionString) and the release date compiled into it. True without a
     /// licence, which limits nothing; ask the state whether it may play. The plugin decides
     /// what an uncovered build means, such as an upgrade offer; the SDK never silences audio
     /// for it.
-    bool coversBuild(std::string_view version, std::int64_t releaseDateUnix) const noexcept {
+    [[nodiscard]] bool coversBuild(std::string_view version,
+                                   std::int64_t releaseDateUnix) const noexcept {
         return !claims || afterglow::coversBuild(*claims, version, releaseDateUnix);
     }
 };
 
 /// Owns the licence state for this binary and broadcasts changes to the UI.
-class LicenseController : public juce::ChangeBroadcaster, private juce::Thread {
+class LicenseController : public juce::ChangeBroadcaster {
   public:
     static_assert(std::atomic<LicenseState>::is_always_lock_free,
                   "the audio thread reads the published state");
@@ -197,6 +207,9 @@ class LicenseController : public juce::ChangeBroadcaster, private juce::Thread {
     static constexpr int kTickMs = 60'000;
     /// How long shutdown waits to give a floating seat back.
     static constexpr int kShutdownReleaseMs = 2'000;
+    /// The most the destructor waits for the worker: long enough for what closing needs, and the
+    /// limit for a hook of the seller's that is still running (PluginConfig).
+    static constexpr int kCloseMs = 6'000;
 
     /// Makes the ports, on the worker thread when it starts.
     using BackendFactory = std::function<std::unique_ptr<Backend>()>;
@@ -223,22 +236,17 @@ class LicenseController : public juce::ChangeBroadcaster, private juce::Thread {
 
     /// The current snapshot, from any thread (lock-free). The loss time is stored before the
     /// state, so a reader that sees FloatingLeaseLost also sees when it happened.
-    Snapshot published() const noexcept {
-        Snapshot out;
-        out.state = published_.load(std::memory_order_acquire);
-        out.leaseLostAtMs = publishedLostAt_.load(std::memory_order_acquire);
-        return out;
-    }
+    Snapshot published() const noexcept;
 
     /// Increments whenever a transition asks for a notice. The UI remembers the last value it
     /// showed, so a notice cannot be lost when ChangeBroadcaster coalesces messages.
-    std::uint32_t noticeSerial() const noexcept { return notices_.load(std::memory_order_acquire); }
+    std::uint32_t noticeSerial() const noexcept;
 
     /// True while the worker is in its own check (Licensing::tick), which may be waiting on
     /// the server: unlike a command, it doesn't make the View busy. From any thread. For code
     /// that waits for the licence to settle, which must not take the moment before a check's
     /// answer for it: a refused connection takes Windows about two seconds.
-    bool ticking() const noexcept { return ticking_.load(std::memory_order_acquire); }
+    bool ticking() const noexcept;
 
     /// The diagnostics report (diagnosticsReport()) of the latest View, to paste into a
     /// message to support. Message thread only.
@@ -302,88 +310,34 @@ class LicenseController : public juce::ChangeBroadcaster, private juce::Thread {
 
   private:
     friend class detail::ScreenPreview; // shows made-up Views for previewScreens()
+    friend class detail::LicenseWorker; // posts what it finds: show(), showDownload()
     using Command = std::function<Outcome(Licensing&, std::int64_t nowMs)>;
 
     /// The default constructor's backend factory.
     static BackendFactory defaultFactory();
 
-    void run() override;
-    struct Queued {
-        Action action = Action::None;
-        Command run;
-    };
-
     void enqueue(Action action, Command command);
-    void publish(Licensing& licensing, const Outcome* commandOutcome, Action action = Action::None);
-    /// Adds the keys the licence brings to those openContent() uses. Worker.
-    void keepContentKeys(const Licensing& licensing);
-    /// Publishes again when the screens' words have changed with time alone since the last
-    /// View (or the clock went back), so View::nowUnix is never stale for them.
-    void republishWhenDue(Licensing& licensing);
-    /// Posts the download's state to the View (any thread).
-    void downloadChanged();
-    /// Checks for updates when one is due, and publishes the answer.
-    void checkUpdatesWhenDue(Licensing& licensing);
-    /// At the start, sends what an earlier version left here, unless migration is settled.
-    /// loaded: the load's outcome (nothing is sent after a failed load).
-    void migrateIfDue(Licensing& licensing, const Outcome& loaded);
-    /// Settles migration once this computer holds an Afterglow licence or trial.
-    void settleWhenLicensed(const Licensing& licensing);
-    /// Counts a notice, and keeps a storage failure for diagnostics.
-    void note(const Outcome& out);
-    /// The View's diagnostics.
-    Diagnostics diagnose(const Licensing& licensing);
-    /// Gives the diagnostic sink this View's new lines, on the message thread.
-    void emitDiagnostics(const View& view);
+    /// The worker's View, on the message thread; commandsRun: how many commands it follows.
+    void show(View view, std::uint64_t commandsRun);
+    /// The download has moved on.
+    void showDownload();
+    /// The worker ended early: the View says why, and so does every command from now on.
+    void stopped(std::string_view code);
+    /// Tells the listeners soon, once for whatever changes until then. In place of
+    /// sendChangeMessage(), whose message can't tell when the controller has gone meanwhile on
+    /// another thread.
+    void changed();
 
-    BackendFactory factory_;
-    std::mutex backendMutex_;
-    std::unique_ptr<Backend> backend_; // made and used by the worker; cancel() under the mutex
-    std::atomic<LicenseState> published_{LicenseState::Loading};
-    std::atomic<std::int64_t> publishedLostAt_{0};
+    const std::shared_ptr<detail::MessageLink<LicenseController>> link_;
+    const std::shared_ptr<detail::LicenseWorker> worker_;
+    platform::ClosableThread thread_; // runs worker_
     std::atomic<bool> started_{false};
-    std::atomic<bool> ticking_{false};
-    std::atomic<std::uint32_t> notices_{0};
-    std::mutex queueMutex_;
-    std::deque<Queued> queue_; // guarded by queueMutex_
-    mutable std::mutex contentMutex_;
-    mutable std::condition_variable contentReady_;
-    mutable std::atomic<bool> keyWanted_{false}; // content waits for a key no answer brought yet
-    std::vector<ContentKey> contentKeys_;        // guarded by contentMutex_; only ever added to
-    bool contentRead_ = false; // guarded by contentMutex_: the licence file was read
-    // busy is worked out where the view lands, on the message thread: a view the worker posted
-    // before a command was asked for must not clear the busy that command set.
-    std::uint64_t enqueued_ = 0;  // message thread: commands asked for
-    std::uint64_t completed_ = 0; // worker: commands run
-    juce::WaitableEvent wake_;
-    View view_;                         // message thread
-    Outcome lastOutcome_;               // worker
-    Action lastAction_ = Action::None;  // worker
-    std::int64_t lastAt_ = 0;           // worker
-    std::int64_t viewAt_ = 0;           // worker: the last View's nowUnix
-    std::int64_t viewDueAt_ = kNever;   // worker: when the last View is due again
-    std::optional<UpdateCheck> update_; // worker
-    std::int64_t nextUpdateCheck_ = 0;  // worker, Unix seconds
-    std::string updateFor_;             // worker: the licence update_ was checked for
-    std::string borrowingOffFor_;       // worker: the licence a borrow was refused for
-    bool betaUpdates_ = false;          // worker: the customer's opt-in
-    std::string buyUrl_;                // worker: PluginConfig::buyUrl
-    std::string skippedVersion_;        // worker: Backend::skippedVersion()
-    std::unique_ptr<detail::UpdateDownload>
-        download_;                      // made with the controller; reset first at its end
-    bool trialOffered_ = true;          // worker: the build has a trial, and the server agrees
-    bool migrationSettled_ = true;      // worker: Backend::migrationSettled(), as of the start
-    bool migrating_ = false;            // worker: migrateIfDue() is sending
-    DeviceIdentity device_;             // worker: describeDevice(), of the last View
-    std::string storageFailure_;        // worker: the last storage failure's code
-    std::int64_t storageFailureAt_ = 0; // worker
-    std::uint64_t callsShown_ = 0;      // worker: the calls the last View carried
-    std::uint64_t callsLogged_ = 0;     // worker: the calls given to the sink
-    std::optional<LicenseState> stateLogged_;       // worker: the state given to the sink
-    bool hasSink_ = false;                          // worker: the build has an onDiagnostic
-    std::function<void(const juce::String&)> sink_; // message thread; empty once it threw
-
-    JUCE_DECLARE_WEAK_REFERENCEABLE(LicenseController)
+    // The message thread's alone. busy is worked out where the view lands: a view the worker
+    // posted before a command was asked for must not clear the busy that command set.
+    std::uint64_t enqueued_ = 0; // commands asked for
+    bool changePosted_ = false;  // changed()'s message is on its way
+    std::string_view stopped_;   // the worker's end, as an outcome code: it answers nothing more
+    View view_;
 };
 
 } // namespace afterglow::juce_adapter

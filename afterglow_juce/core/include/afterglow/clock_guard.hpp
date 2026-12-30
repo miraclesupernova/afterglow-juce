@@ -97,4 +97,16 @@ struct ClockPace {
 /// clock by more than its rounding.
 std::int64_t paceFloor(ClockPace& pace, std::int64_t wallUnix, std::int64_t monoMs) noexcept;
 
+/// A moment on both of this machine's clocks: what a wait is counted from.
+struct Moment {
+    std::int64_t monoMs = 0;   ///< The monotonic clock, milliseconds.
+    std::int64_t wallUnix = 0; ///< The wall clock, Unix seconds.
+};
+
+/// Whole seconds from then to now, by whichever clock counted more; never negative. The wall
+/// clock alone would make a wait begun on a fast clock last until the clock, once corrected,
+/// gets there again: hours, or a year. The monotonic one alone may stop while the computer
+/// sleeps. A wait can so only end early (a clock set forward), never late.
+std::int64_t secondsSince(const Moment& then, const Moment& now) noexcept;
+
 } // namespace afterglow

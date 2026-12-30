@@ -27,6 +27,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -68,7 +69,12 @@ class ScreenText {
     /// English, with each override that fits in place of its message. One that doesn't, an
     /// unknown ID, an empty text, or other placeholders than the English text's, is left out
     /// and listed in problems(): the screen shows English there rather than a broken sentence.
-    explicit ScreenText(const Overrides& overrides);
+    explicit ScreenText(std::initializer_list<Overrides::value_type> overrides);
+    /// The same from an Overrides made elsewhere. A template, which braces never choose: a plain
+    /// constructor would take {"id", "words"} for a pair of iterators, and compilers disagree on
+    /// whether that makes ScreenText({{"id", "words"}}) ambiguous.
+    template <typename Map, std::enable_if_t<std::is_same_v<Map, Overrides>, int> = 0>
+    explicit ScreenText(const Map& overrides) : ScreenText(ScreenLanguage::English, overrides) {}
     /// As above, on top of language's words rather than the English.
     ScreenText(ScreenLanguage language, const Overrides& overrides);
 

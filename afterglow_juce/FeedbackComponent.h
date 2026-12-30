@@ -126,7 +126,7 @@ class FeedbackComponent : public juce::Component,
     int footTop_ = 0;
 
     FeedbackOutbox::State shown_;
-    FeedbackOutbox::Problem shownProblem_ = FeedbackOutbox::Problem::None;
+    FeedbackOutbox::Problem shownProblem_ = FeedbackOutbox::Problem::NoProblem;
     FeedbackOutbox::Draft synced_; ///< The draft as the fields last had it.
     juce::String supportEmail_;    ///< Asked for when there is a problem.
     bool copied_ = false;          ///< The message was copied: the problem's box says so.

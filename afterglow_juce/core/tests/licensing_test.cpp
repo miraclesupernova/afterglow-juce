@@ -362,60 +362,6 @@ TEST_CASE("licensing: a trial: started, used up, extended, bought", "[licensing]
     CHECK_FALSE((*f)->claims()->trial);
 }
 
-TEST_CASE("licensing: deactivation frees the seat and forgets the licence", "[licensing]") {
-    World w;
-    w.api.addLicense("SERIAL-1");
-    auto& m = w.machine();
-    auto f = activated(w, m);
-    w.api.down = true;
-    CHECK((*f)->deactivate(w.ms).kind == Outcome::Kind::Unreachable);
-    CHECK(f->state() == S::Licensed); // nothing changes until the server agrees
-    w.api.down = false;
-    const Outcome out = (*f)->deactivate(w.ms);
-    CHECK(out.kind == Outcome::Kind::Ok);
-    CHECK(f->state() == S::Unlicensed);
-    CHECK_FALSE(m.file->blob);
-    CHECK((*f)->licenseId().empty());
-    CHECK((*f)->deactivate(w.ms).code == afterglow::outcome::kNoLicense);
-
-    // Another format activates again while this one deactivates: its new file stays.
-    auto h = activated(w, m);
-    m.file->beforeRead = [&, reads = m.file->reads]() {
-        if (m.file->reads == reads + 2) { // after deactivate's sync, before its removal
-            auto other = decodeLicenseCache(*m.file->blob);
-            other->credential = "agdc_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
-            m.file->blob = afterglow::encodeLicenseCache(*other);
-        }
-    };
-    CHECK((*h)->deactivate(w.ms).kind == Outcome::Kind::Ok);
-    m.file->beforeRead = nullptr;
-    CHECK(m.file->blob);
-    m.file->blob.reset();
-
-    // The seller already removed it: the API's "no such credential" means done.
-    auto g = activated(w, m);
-    w.api.removeSeat((*g)->licenseId(), deviceIdFor(kMachineA));
-    CHECK((*g)->deactivate(w.ms).kind == Outcome::Kind::Ok);
-    CHECK(g->state() == S::Unlicensed);
-    CHECK_FALSE(m.file->blob);
-}
-
-TEST_CASE("licensing: a deactivation past the month's cap keeps the licence", "[licensing]") {
-    World w;
-    w.api.addLicense("SERIAL-1");
-    auto& m = w.machine();
-    auto f = activated(w, m);
-    w.api.license((*f)->licenseId()).deactivationsLeft = 0;
-    const auto before = *m.file->blob;
-    const Outcome out = (*f)->deactivate(w.ms);
-    CHECK(out.kind == Outcome::Kind::Refused);
-    CHECK(out.code == "DEACTIVATION_LIMIT");
-    CHECK(out.resetsAtUnix == 1'796'083'200); // 2026-12-01T00:00:00Z, from the answer's meta
-    CHECK(f->state() == S::Licensed);         // the seat is still this computer's
-    CHECK_FALSE((*f)->licenseId().empty());
-    CHECK(*m.file->blob == before);
-}
-
 TEST_CASE("licensing: a seat the seller removed ends at the next check", "[licensing]") {
     World w;
     w.api.addLicense("SERIAL-1");

@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <string>
 
@@ -31,14 +32,16 @@ class FakeClock : public Clock {
     std::atomic<std::int64_t> now_; // a controller's worker reads it while a test moves it
 };
 
-/// One licence file, shared by the Licensing objects (formats) of one machine.
+/// One licence file, shared by the Licensing objects (formats) of one machine: two controllers'
+/// workers use it at once, and a test sets its switches while they run.
 struct SharedFile {
-    std::optional<std::string> blob; ///< Missing when empty.
-    bool failReads = false;
-    bool failWrites = false;
-    bool failRemoves = false;
-    int writes = 0;
-    int reads = 0;
+    std::mutex m;                    ///< Held by MemoryStorage around blob and stamped.
+    std::optional<std::string> blob; ///< Missing when empty. A test's while no worker runs.
+    std::atomic<bool> failReads{false};
+    std::atomic<bool> failWrites{false};
+    std::atomic<bool> failRemoves{false};
+    std::atomic<int> writes{0};
+    std::atomic<int> reads{0};
     std::function<void()> beforeRead; ///< Another process's write, between our reads.
     /// The operating system's clock, which stamps each write (Storage::changedAtUnix); none
     /// by default, as on a platform that gives no stamp.
@@ -54,13 +57,14 @@ class MemoryStorage : public Storage {
     StoredBlob read() override {
         ++file_->reads;
         if (file_->beforeRead) {
-            file_->beforeRead();
+            file_->beforeRead(); // not under the lock: it writes to the file
         }
+        const std::lock_guard<std::mutex> lock(file_->m);
         StoredBlob out;
         if (file_->failReads) {
-            out.status = StoredBlob::Status::Failed;
+            out.status = StoredBlob::Result::Failed;
         } else if (file_->blob) {
-            out.status = StoredBlob::Status::Found;
+            out.status = StoredBlob::Result::Found;
             out.blob = *file_->blob;
         }
         return out;
@@ -69,6 +73,7 @@ class MemoryStorage : public Storage {
         if (file_->failWrites) {
             return false;
         }
+        const std::lock_guard<std::mutex> lock(file_->m);
         file_->blob = blob;
         ++file_->writes;
         if (file_->system) {
@@ -80,11 +85,13 @@ class MemoryStorage : public Storage {
         if (file_->failRemoves) {
             return false;
         }
+        const std::lock_guard<std::mutex> lock(file_->m);
         file_->blob.reset();
         file_->stamped.reset();
         return true;
     }
     std::optional<std::int64_t> changedAtUnix() override {
+        const std::lock_guard<std::mutex> lock(file_->m);
         return file_->blob ? file_->stamped : std::nullopt;
     }
 
@@ -139,7 +146,7 @@ class CountingEntropy : public Entropy {
         if (fail) {
             return false;
         }
-        static std::uint64_t calls = 0; // shared: two formats must not send one nonce
+        static std::atomic<std::uint64_t> calls{0}; // shared: two formats must not send one nonce
         const std::uint64_t n = ++calls;
         for (std::size_t i = 0; i < size; ++i) {
             out[i] = static_cast<std::uint8_t>((n >> (8 * (i % 8))) + i * 7);

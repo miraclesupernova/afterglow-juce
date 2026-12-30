@@ -191,16 +191,45 @@ TEST_CASE("update download: a part file already there is another download's", "[
     juce::TemporaryFile scratch;
     const juce::File folder = scratch.getFile();
     REQUIRE(folder.createDirectory());
-    const juce::File theirs = folder.getChildFile("Meridian 1.4.0.pkg.part");
+    const juce::File theirs = folder.getChildFile("Meridian 1.4.0.pkg.update.part");
     REQUIRE(theirs.replaceWithText("another format's download"));
     auto fetch = std::make_unique<TwoHalves>();
     juce::StringArray during;
     fetch->between = [&] { during = names(folder); };
     const DownloadView v = downloaded(folder, link(), std::move(fetch));
-    CHECK(during == juce::StringArray{"Meridian 1.4.0.pkg (2).part", "Meridian 1.4.0.pkg.part"});
+    CHECK(during == juce::StringArray{"Meridian 1.4.0.pkg.update (2).part",
+                                      "Meridian 1.4.0.pkg.update.part"});
     CHECK(v.phase == DownloadView::Phase::Saved);
     CHECK(v.file.loadFileAsString().toStdString() == kBody);
     CHECK(theirs.loadFileAsString() == "another format's download");
+}
+
+// A host that crashes mid-download leaves its part file, up to a whole installer each time. The
+// next download of that installer clears it away, and nothing else.
+TEST_CASE("update download: a crashed download's part file goes with the next one", "[download]") {
+    juce::TemporaryFile scratch;
+    const juce::File folder = scratch.getFile();
+    REQUIRE(folder.createDirectory());
+    const auto left = [&folder](const char* name) {
+        const juce::File f = folder.getChildFile(name);
+        REQUIRE(f.replaceWithText("half"));
+        REQUIRE(
+            f.setLastModificationTime(juce::Time::getCurrentTime() - juce::RelativeTime::hours(1)));
+    };
+    left("Meridian 1.4.0.pkg.update.part");
+    left("Meridian 1.4.0.pkg.update (3).part");
+    left("Meridian 1.4.0.pkg.part"); // a browser's, paused
+    left("Other 1.0.0.pkg.update.part");
+    auto fetch = std::make_unique<TwoHalves>();
+    juce::StringArray during;
+    fetch->between = [&] { during = names(folder); };
+    const DownloadView v = downloaded(folder, link(), std::move(fetch));
+    CHECK(v.phase == DownloadView::Phase::Saved);
+    CHECK(during == juce::StringArray{"Meridian 1.4.0.pkg.part", "Meridian 1.4.0.pkg.update.part",
+                                      "Other 1.0.0.pkg.update.part"});
+    CHECK(names(folder) == juce::StringArray{"Meridian 1.4.0.pkg", "Meridian 1.4.0.pkg.part",
+                                             "Other 1.0.0.pkg.update.part"});
+    folder.deleteRecursively();
 }
 
 // The hash is of the bytes received, so a part file that another program wrote to meanwhile
@@ -213,7 +242,7 @@ TEST_CASE("update download: a part file another program wrote to is not kept", "
     auto fetch = std::make_unique<TwoHalves>();
     bool otherWrote = false; // set on the download's thread: no REQUIRE there, it would hang
     fetch->between = [&folder, &otherWrote] {
-        juce::FileOutputStream other(folder.getChildFile("Meridian 1.4.0.pkg.part"));
+        juce::FileOutputStream other(folder.getChildFile("Meridian 1.4.0.pkg.update.part"));
         if (other.openedOk()) { // JUCE opens a file that is there and appends
             otherWrote = other.write(kBody.data(), kBody.size());
         }

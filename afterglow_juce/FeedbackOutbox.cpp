@@ -40,7 +40,7 @@ FeedbackOutbox::Problem problemOf(FeedbackAnswer::Kind kind) {
     using Problem = FeedbackOutbox::Problem;
     switch (kind) {
     case Answer::Received:
-        return Problem::None;
+        return Problem::NoProblem;
     case Answer::NoAnswer:
     case Answer::IdReused: // a second new ID refused: nothing a user can change
         return Problem::Unreachable;
@@ -84,9 +84,12 @@ FeedbackPorts FeedbackOutbox::pluginPorts() {
 
 FeedbackOutbox::FeedbackOutbox() : FeedbackOutbox(pluginPorts()) {}
 
-FeedbackOutbox::FeedbackOutbox(FeedbackPorts ports) : ports_(std::move(ports)) {}
+FeedbackOutbox::FeedbackOutbox(FeedbackPorts ports)
+    : link_(std::make_shared<detail::MessageLink<FeedbackOutbox>>(*this)),
+      ports_(std::move(ports)) {}
 
 FeedbackOutbox::~FeedbackOutbox() {
+    link_->close(); // first: no answer on its way finds this object from here on
     {
         const std::lock_guard<std::mutex> lock(mutex_);
         cancelled_ = true;
@@ -96,7 +99,6 @@ FeedbackOutbox::~FeedbackOutbox() {
         line_->cancel();
     }
     joinThread();
-    cancelPendingUpdate();
 }
 
 void FeedbackOutbox::joinThread() {
@@ -111,7 +113,7 @@ void FeedbackOutbox::setDraft(const Draft& draft) {
     }
     emailOffered_ = emailOffered_ || draft.email != draft_.email; // theirs from now on
     draft_ = draft;
-    problem_ = Problem::None;
+    problem_ = Problem::NoProblem;
     changed();
 }
 
@@ -191,7 +193,7 @@ void FeedbackOutbox::send() {
         return;
     }
     state_ = State::Sending;
-    problem_ = Problem::None;
+    problem_ = Problem::NoProblem;
     changed();
 }
 
@@ -214,7 +216,12 @@ void FeedbackOutbox::run(const ApiConfig& api, Feedback feedback) noexcept {
         }
         result_ = std::move(result);
     }
-    triggerAsyncUpdate();
+    tell();
+}
+
+void FeedbackOutbox::tell() {
+    news_ = true;
+    detail::MessageLink<FeedbackOutbox>::post(link_, [](FeedbackOutbox& o) { o.deliver(); });
 }
 
 FeedbackOutbox::Result FeedbackOutbox::tryAll(const ApiConfig& api, Feedback& feedback) {
@@ -231,14 +238,17 @@ FeedbackOutbox::Result FeedbackOutbox::tryAll(const ApiConfig& api, Feedback& fe
             return {answer, feedback.submissionId};
         }
         retrying_ = true;
-        triggerAsyncUpdate();
+        tell();
         if (!pause(ports_.retryWaitsMs[tries++])) {
             return {answer, feedback.submissionId};
         }
     }
 }
 
-void FeedbackOutbox::handleAsyncUpdate() {
+void FeedbackOutbox::deliver() {
+    if (!news_.exchange(false)) {
+        return; // finishNow() was here first
+    }
     std::optional<Result> result;
     {
         const std::lock_guard<std::mutex> lock(mutex_);
@@ -249,7 +259,7 @@ void FeedbackOutbox::handleAsyncUpdate() {
             submissionId_ = result->submissionId;
         }
         problem_ = problemOf(result->answer.kind);
-        state_ = problem_ == Problem::None ? State::Sent : State::Writing;
+        state_ = problem_ == Problem::NoProblem ? State::Sent : State::Writing;
         if (state_ == State::Sent) {
             sent_ = *tried_;
             tried_.reset();
@@ -268,7 +278,7 @@ void FeedbackOutbox::startOver() {
 
 void FeedbackOutbox::finishNow() {
     joinThread();
-    handleUpdateNowIfNeeded();
+    deliver();
 }
 
 } // namespace afterglow::juce_adapter

@@ -104,7 +104,7 @@ TEST_CASE("storage: a symlink in the file's place is Failed", "[storage]") {
                               SYMBOLIC_LINK_FLAG_ALLOW_UNPRIVILEGED_CREATE) == 0) {
         SKIP("cannot create a symlink here (error " << ::GetLastError() << ")");
     }
-    CHECK(storage.read().status == StoredBlob::Status::Failed);
+    CHECK(storage.read().status == StoredBlob::Result::Failed);
 }
 
 // POSIX replaces and deletes a read-only file in a folder the user may write; Windows refuses
@@ -121,7 +121,7 @@ TEST_CASE("storage: a read-only licence file is still replaced and removed", "[s
     CHECK(tmp.entries() == kJustTheLicence);
     REQUIRE(::SetFileAttributesW(file.c_str(), FILE_ATTRIBUTE_READONLY) != 0);
     CHECK(storage.remove());
-    CHECK(storage.read().status == StoredBlob::Status::Missing);
+    CHECK(storage.read().status == StoredBlob::Result::Missing);
     // Whatever failed above, the folder must go.
     for (const auto& name : tmp.entries()) {
         ::SetFileAttributesW(widen(tmp.path() + "\\" + name).c_str(), FILE_ATTRIBUTE_NORMAL);
@@ -166,7 +166,7 @@ TEST_CASE("storage: a file still under its temporary name is waited for, not Mis
     });
     const StoredBlob got = storage.read();
     writer.join();
-    CHECK(got.status == StoredBlob::Status::Found);
+    CHECK(got.status == StoredBlob::Result::Found);
     CHECK(got.blob == blob);
 }
 
@@ -180,14 +180,14 @@ TEST_CASE("storage: a file a failed write kept is adopted, and removed with the 
     const std::string blob = wholeLicence("lic_kept");
     std::ofstream(fsPath(file + ".4242-1.kept"), std::ios::binary) << blob;
     const StoredBlob got = storage.read();
-    CHECK(got.status == StoredBlob::Status::Found);
+    CHECK(got.status == StoredBlob::Result::Found);
     CHECK(got.blob == blob);
     CHECK(tmp.entries() == std::vector<std::string>{"license.agl", "license.lock"});
 
     std::ofstream(fsPath(file + ".4242-2.kept"), std::ios::binary) << blob;
     std::ofstream(fsPath(file + ".4242-3.tmp"), std::ios::binary) << blob;
     CHECK(storage.remove());
-    CHECK(storage.read().status == StoredBlob::Status::Missing);
+    CHECK(storage.read().status == StoredBlob::Result::Missing);
     CHECK(tmp.entries() == std::vector<std::string>{"license.lock"});
 }
 
@@ -200,7 +200,7 @@ TEST_CASE("storage: a crashed write's file cut at a line's end is never adopted"
         FileStorage storage(tmp.path());
         const auto temp = licenseFile(tmp.path()) + ".4242-0.tmp";
         std::ofstream(fsPath(temp), std::ios::binary) << blob.substr(0, at + 1);
-        CHECK(storage.read().status == StoredBlob::Status::Missing);
+        CHECK(storage.read().status == StoredBlob::Result::Missing);
     }
 }
 
@@ -213,9 +213,9 @@ TEST_CASE("storage: a kept file is adopted only under the lock", "[storage]") {
     std::ofstream(fsPath(file + ".4242-1.kept"), std::ios::binary) << wholeLicence("lic_kept");
     FileLock held(afterglow::platform::lockFile(tmp.path()));
     REQUIRE(held.acquire(0));
-    CHECK(storage.read().status == StoredBlob::Status::Failed);
+    CHECK(storage.read().status == StoredBlob::Result::Failed);
     held.release();
-    CHECK(storage.read().status == StoredBlob::Status::Found);
+    CHECK(storage.read().status == StoredBlob::Result::Found);
 }
 
 // A scanner holding a kept file past the retries fails the removal: else the next read would
@@ -230,7 +230,7 @@ TEST_CASE("storage: a kept file that can't be deleted fails the removal", "[stor
     CHECK_FALSE(storage.remove());
     ::CloseHandle(scanner);
     CHECK(storage.remove());
-    CHECK(storage.read().status == StoredBlob::Status::Missing);
+    CHECK(storage.read().status == StoredBlob::Result::Missing);
 }
 
 TEST_CASE("storage: a crashed writer's old temporary file does not delay Missing", "[storage]") {
@@ -251,6 +251,6 @@ TEST_CASE("storage: a crashed writer's old temporary file does not delay Missing
     REQUIRE(::SetFileTime(h, &old, &old, &old) != 0);
     ::CloseHandle(h);
     const auto start = std::chrono::steady_clock::now();
-    CHECK(storage.read().status == StoredBlob::Status::Missing);
+    CHECK(storage.read().status == StoredBlob::Result::Missing);
     CHECK(std::chrono::steady_clock::now() - start < std::chrono::milliseconds(500));
 }

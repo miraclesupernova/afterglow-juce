@@ -15,6 +15,9 @@ Transition stay(const Snapshot& current) noexcept {
 Transition moveTo(const Snapshot& current, LicenseState next, bool notice = false) noexcept {
     Snapshot out = current;
     out.state = next;
+    if (next == S::FloatingLeased) {
+        out.leaseLostAtMs = 0; // held: the next loss is a new one
+    }
     const bool changed = next != current.state;
     return Transition{out, changed, notice && changed};
 }
@@ -50,16 +53,23 @@ Transition onLeaseAcquired(const Snapshot& current, const Event& event) noexcept
 }
 
 /// From Loading too: a floating licence whose stored lease has ended starts without a seat.
+/// The server's own fresh word (NO_SEATS_AVAILABLE) leaves every state: the licence itself is
+/// good again, or it would have been refused as one, and only a seat is missing. A lease that
+/// ran out here, or a call that failed, says nothing of a denial.
 Transition onLeaseRenewFailed(const Snapshot& current, const Event& event) noexcept {
-    if (current.state != S::FloatingLeased && current.state != S::Loading) {
+    const bool held = current.state == S::FloatingLeased || current.state == S::Loading;
+    if (current.state == S::FloatingLeaseLost || (!held && !event.fresh)) {
         return stay(current);
     }
     Transition t = moveTo(current, S::FloatingLeaseLost, true);
-    t.next.leaseLostAtMs = event.nowMs;
+    if (t.next.leaseLostAtMs == 0) { // else no seat was held since: still the same loss
+        t.next.leaseLostAtMs = event.nowMs;
+    }
     return t;
 }
 
-/// The server says this device holds no seat: a copied licence file stops here.
+/// The server says this device holds no seat: a copied licence file stops here. A trial in use
+/// stays: Licensing ends it at the trial's own end (trial.hpp).
 Transition onNotActivated(const Snapshot& current, const Event& event) noexcept {
     switch (current.state) {
     case S::Loading:
@@ -79,21 +89,21 @@ Transition onNotActivated(const Snapshot& current, const Event& event) noexcept 
 }
 
 /// A trial token. A fresh one also lifts an ended or revoked trial the seller extended or
-/// reinstated; it never replaces a paid licence (the server answers TRIAL_USED there).
+/// reinstated, and replaces a licence that is no longer held here (the server answers TRIAL_USED
+/// to a computer that holds one): a trial must never play on as the full product.
 Transition onTrialStarted(const Snapshot& current, const Event& event) noexcept {
     switch (current.state) {
     case S::Loading:
-        return moveTo(current, S::Trial);
+    case S::Licensed:
+    case S::GracePeriod:
+    case S::FloatingLeased:
+        return moveTo(current, S::Trial); // plays already: only as what it now is
     case S::Unlicensed:
     case S::Trial:
     case S::Expired:
     case S::Revoked:
-        return event.fresh ? moveTo(current, S::Trial) : stay(current);
-    case S::Licensed:
-    case S::GracePeriod:
-    case S::FloatingLeased:
     case S::FloatingLeaseLost:
-        return stay(current);
+        return event.fresh ? moveTo(current, S::Trial) : stay(current);
     }
     return stay(current);
 }

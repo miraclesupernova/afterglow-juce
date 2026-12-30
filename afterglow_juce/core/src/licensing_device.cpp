@@ -50,7 +50,7 @@ DeviceIdentity Licensing::identify() const {
         d.basis = DeviceIdentity::Basis::Seller;
         d.source = "the plugin's own machine ID";
         auto id = sellerDeviceId(config_.accountId, d.platform, *seller);
-        d.problem = id ? DeviceIdentity::Problem::None : DeviceIdentity::Problem::Unusable;
+        d.problem = id ? DeviceIdentity::Problem::NoProblem : DeviceIdentity::Problem::Unusable;
         d.deviceId = std::move(id).value_or(std::string());
         return d;
     }
@@ -67,7 +67,7 @@ DeviceIdentity Licensing::identify() const {
             d.basis = DeviceIdentity::Basis::ComputerName;
             d.source = "the computer's name";
             d.platformProblem = d.problem;
-            d.problem = DeviceIdentity::Problem::None;
+            d.problem = DeviceIdentity::Problem::NoProblem;
             d.deviceId = std::move(*byName);
         }
     }

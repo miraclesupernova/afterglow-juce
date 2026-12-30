@@ -81,19 +81,23 @@ bool ActivationComponent::goBack() {
     } else if (controller_.view().signIn) {
         cancelSignIn_.triggerClick();
     } else if (enteringSerial_) {
-        enteringSerial_ = false;
-        refresh();
-        // The focus back on the way in, wherever the state shows it.
-        for (auto* b : {&otherSerial_, &serialLink_}) {
-            if (b->isShowing()) {
-                b->grabKeyboardFocus();
-                break;
-            }
-        }
+        leaveOtherSerial();
     } else {
         return false;
     }
     return true;
+}
+
+void ActivationComponent::leaveOtherSerial() {
+    enteringSerial_ = false;
+    refresh();
+    // The focus back on the way in, wherever the state shows it.
+    for (auto* b : {&otherSerial_, &serialLink_}) {
+        if (b->isShowing()) {
+            b->grabKeyboardFocus();
+            break;
+        }
+    }
 }
 
 bool ActivationComponent::keyPressed(const juce::KeyPress& key) {

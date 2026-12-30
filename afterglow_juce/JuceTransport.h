@@ -20,7 +20,9 @@
 ///   device credential in the clear, so its requests are not sent and answer status 0. This
 ///   computer itself (127.0.0.1, localhost, [::1]) is excepted, for a server under test.
 /// - Nothing outlives the transport: its destructor returns once the system has finished with
-///   every request, so no callback can reach a binary the host has unloaded.
+///   every request, so no callback can reach a binary the host has unloaded. On Linux, with a
+///   libcurl older than 7.87, a name lookup that hangs can't be ended: its thread is left to
+///   finish by itself, uses nothing of the transport's, and keeps the plugin's binary loaded.
 #pragma once
 
 #include <afterglow/ports.hpp>

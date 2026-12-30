@@ -19,6 +19,7 @@ Files are tab-separated, one case per line. A line starting with `#` and a space
 | `coverage.tsv` | release coverage (`updates_until`, `max_major`) and version parsing | `coverage_test.cpp` |
 | `palette.tsv` | an accent's button colours on each theme | `branding_test.cpp` |
 | `client_codes.tsv` | every code the client API can answer a plugin, with its HTTP status and the routes that answer it | `client_codes_test.cpp` |
+| `client_limits.tsv` | the longest value the client API may put in each field a plugin only keeps, shows or sends back | `api_limits_test.cpp` |
 | `content.tsv` | content keys, the claim that carries them and the files sealed with them | `content_test.cpp` |
 | `emails.tsv` | addresses the server and the SDK both take, and both refuse | `feedback_test.cpp` |
 
@@ -80,14 +81,20 @@ against its licence.
 
 `serials.tsv` is the source of truth for both sides. It is **generated** by the server's tests,
 checked for drift there, and read by `afterglow_juce/core/tests/serial_test.cpp`. Each line is `input<TAB>expected`, where expected is the
-canonical serial or `ERROR`; `<NBSP>`, `<TAB>`, `<CR>` and `<LF>` in inputs stand for those characters. Blank input is an error on both sides.
+canonical serial or `ERROR`; `<NBSP>`, `<TAB>`, `<CR>`, `<LF>`, `<VT>`, `<FF>` and `<U+XXXX>` stand for those characters. Blank input is an error on both sides.
 
-Rules (ASCII-only, so Unicode case folding can never make the two sides disagree):
+A *blank* is a character a copy picks up unseen: a space that doesn't break (U+00A0, common when
+pasting from HTML email, U+2007, U+202F), a zero-width character or direction mark (U+200B to
+U+200F, U+2060), the soft hyphen (U+00AD) and the byte order mark (U+FEFF). A *dash* is what a word
+processor makes of `-`: U+2010 to U+2015 and U+2212.
 
-1. Trim ASCII whitespace and NBSP (U+00A0, common when pasting from HTML email) from both ends.
+Rules (letters are folded in ASCII only, so Unicode case folding can never make the two sides
+disagree):
+
+1. Trim ASCII whitespace and blanks from both ends.
 2. A serial is an Afterglow serial if it starts with `AGW` (ASCII, any case). Otherwise it is a
    serial imported from another system: opaque, trimmed only, never rejected locally.
-3. After `AGW`, skip separators (`-`, space, tab, NBSP); uppercase ASCII; read `I`/`L` as `1`
+3. After `AGW`, skip separators (`-`, space, tab, blanks, dashes); uppercase ASCII; read `I`/`L` as `1`
    and `O` as `0`; any other non-Crockford byte is an error. Exactly 20 symbols.
 4. Check symbol over the first 19 symbol values: `s = 0; for v: s = gf2(s) XOR v;
    check = alphabet[gf2(s)]`, where `gf2` multiplies by x in GF(32) with modulus
@@ -162,6 +169,15 @@ the API's operation IDs, separated by spaces; `result` stands for the result cod
 for an error any client route can answer. The server's tests write the file from the API's own
 description and fail when it is stale, so a code the server gains appears here, and
 `client_codes_test.cpp` then fails until the licence window has a sentence for it.
+
+## Client limits
+
+`client_limits.tsv` lists `field<TAB>length`: the `maxLength` that the API's description gives a
+field of the client API's answers. An installed plugin takes a value of that length and refuses a
+longer one, whatever the value looks like within a few rules (visible characters, an ID's prefix),
+and `api_limits_test.cpp` tries both on each. So a limit can go down, never up: raising one would
+break every plugin already shipped. The server's tests write the file, and check that the values
+the server makes up fit.
 
 ## Content
 

@@ -6,5 +6,5 @@
 
 namespace afterglow {
 /// This SDK's version, as released.
-constexpr std::string_view kSdkVersion = "0.13.1";
+constexpr std::string_view kSdkVersion = "1.0.0";
 } // namespace afterglow

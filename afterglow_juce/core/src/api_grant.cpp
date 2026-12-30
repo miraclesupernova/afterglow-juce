@@ -12,50 +12,31 @@ namespace {
 
 using wire::failure;
 using wire::kMaxAnswerBytes;
+using wire::kMaxUserCodeBytes;
 using wire::member;
 using wire::pageShaped;
 using wire::refused;
+using wire::secretShaped;
 using wire::transient;
 using wire::unreachable;
+using wire::visible;
 using wire::withDevice;
 
-/// "agdg_" and 32 base32 symbols: the server's device code.
-bool deviceCodeShaped(std::string_view c) {
-    if (c.size() != 37 || c.substr(0, 5) != "agdg_") {
-        return false;
-    }
-    return std::all_of(c.begin() + 5, c.end(), [](char ch) {
-        return (ch >= 'a' && ch <= 'z') || (ch >= '2' && ch <= '7');
-    });
-}
+/// The longest a code is waited for, and between two polls: a server that says more is asked
+/// again sooner than it needs, no worse.
+constexpr std::int64_t kMaxGrantSeconds = 3600;
+constexpr std::int64_t kMaxIntervalSeconds = 300;
 
-/// "KQ7-4MX": 3, a dash, 3, from 2-9 and A-Z without I and O.
-bool userCodeShaped(std::string_view c) {
-    if (c.size() != 7 || c[3] != '-') {
-        return false;
-    }
-    for (std::size_t i = 0; i < c.size(); ++i) {
-        const char ch = c[i];
-        const bool ok =
-            (ch >= '2' && ch <= '9') || (ch >= 'A' && ch <= 'Z' && ch != 'I' && ch != 'O');
-        if (i != 3 && !ok) {
-            return false;
-        }
-    }
-    return true;
-}
-
-/// A number member within [lo, hi], or nothing.
-std::optional<std::int64_t> numberIn(const detail::JsonValue& doc, std::string_view key,
-                                     std::int64_t lo, std::int64_t hi) {
+/// A whole number of at least 0, brought within 1 to most; nothing for anything else.
+std::optional<std::int64_t> secondsIn(const detail::JsonValue& doc, std::string_view key,
+                                      std::int64_t most) {
     const auto* v = doc.member(key);
     if (v == nullptr || v->type != detail::JsonValue::Type::Number || v->text.empty() ||
-        v->text.size() > 9 ||
         !std::all_of(v->text.begin(), v->text.end(), [](char c) { return c >= '0' && c <= '9'; })) {
         return std::nullopt;
     }
-    const std::int64_t n = std::stoll(v->text);
-    return n >= lo && n <= hi ? std::optional<std::int64_t>(n) : std::nullopt;
+    const std::int64_t n = v->text.size() > 9 ? most : std::stoll(v->text);
+    return std::clamp<std::int64_t>(n, 1, most);
 }
 
 /// The grant in a 200, checked field by field: a garbled one is unreachable, not shown.
@@ -65,16 +46,13 @@ std::optional<DeviceGrant> readGrant(const detail::JsonValue& doc) {
     g.userCode = doc.stringMember("user_code").value_or("");
     g.verificationUri = doc.stringMember("verification_uri").value_or("");
     g.verificationUriComplete = doc.stringMember("verification_uri_complete").value_or("");
-    const auto expires = numberIn(doc, "expires_in", 1, 3600);
-    const auto interval = numberIn(doc, "interval", 1, 300);
-    if (!deviceCodeShaped(g.deviceCode) || !userCodeShaped(g.userCode) ||
-        !pageShaped(g.verificationUri) || !pageShaped(g.verificationUriComplete) ||
-        g.verificationUriComplete.compare(0, g.verificationUri.size(), g.verificationUri) != 0 ||
-        !expires || !interval) {
+    const auto expires = secondsIn(doc, "expires_in", kMaxGrantSeconds);
+    if (!secretShaped(g.deviceCode) || !visible(g.userCode, kMaxUserCodeBytes) ||
+        !pageShaped(g.verificationUri) || !pageShaped(g.verificationUriComplete) || !expires) {
         return std::nullopt;
     }
     g.expiresIn = *expires;
-    g.interval = *interval;
+    g.interval = secondsIn(doc, "interval", kMaxIntervalSeconds).value_or(g.interval);
     return g;
 }
 
@@ -96,12 +74,14 @@ GrantAnswer ApiClient::startDeviceGrant() {
     if (grant) {
         out.kind = Answer::Kind::Done;
         out.grant = *grant;
+    } else if (doc && doc->stringMember("device_code")) {
+        out.errorCode = std::string(outcome::kNotTrusted); // the API's, and not one to go by
     }
     return out;
 }
 
 Answer ApiClient::pollDeviceGrant(std::string_view deviceCode, std::int64_t nowUnix) {
-    if (!deviceCodeShaped(deviceCode)) {
+    if (!secretShaped(deviceCode)) {
         Answer a = refused(HttpResponse{400, {}});
         a.errorCode = "GRANT_EXPIRED"; // nothing to poll: start again
         return a;
@@ -129,7 +109,8 @@ Answer ApiClient::pollDeviceGrant(std::string_view deviceCode, std::int64_t nowU
         a.kind = Answer::Kind::Waiting;
         a.status = response.status;
         a.errorCode = code;
-        a.interval = numberIn(*doc, "interval", 1, 300).value_or(code == "SLOW_DOWN" ? 10 : 5);
+        a.interval =
+            secondsIn(*doc, "interval", kMaxIntervalSeconds).value_or(code == "SLOW_DOWN" ? 10 : 5);
         return a;
     }
     if (code == "ACCESS_DENIED" || code == "GRANT_EXPIRED") {
@@ -140,15 +121,11 @@ Answer ApiClient::pollDeviceGrant(std::string_view deviceCode, std::int64_t nowU
         return a;
     }
     // Approved: the activation, trusted only through its token, as activate() reads it.
-    Answer a = tokenAnswer(response, &*doc, {}, *nonce, nowUnix);
-    if (a.kind == Answer::Kind::Unreachable && doc->stringMember("token")) {
-        a.errorCode = std::string(wire::kTokenNotTrusted);
-    }
-    return a;
+    return tokenAnswer(response, &*doc, {}, *nonce, nowUnix);
 }
 
 bool ApiClient::cancelDeviceGrant(std::string_view deviceCode) {
-    if (!deviceCodeShaped(deviceCode)) {
+    if (!secretShaped(deviceCode)) {
         return false;
     }
     const HttpResponse response =

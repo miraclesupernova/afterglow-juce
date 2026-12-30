@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <ctime>
 #include <stdexcept>
+#include <utility>
 
 extern "C" {
 #include "monocypher-ed25519.h"
@@ -66,6 +67,7 @@ FakeLicense& FakeApi::license(const std::string& id) {
 }
 
 int FakeApi::calls(const std::string& suffix) const {
+    const std::lock_guard<std::recursive_mutex> lock(m_);
     return static_cast<int>(std::count_if(requests_.begin(), requests_.end(), [&](const auto& r) {
         return r.path.size() >= suffix.size() &&
                r.path.compare(r.path.size() - suffix.size(), suffix.size(), suffix) == 0;
@@ -73,6 +75,11 @@ int FakeApi::calls(const std::string& suffix) const {
 }
 
 HttpResponse FakeApi::send(const HttpRequest& http) {
+    const std::lock_guard<std::recursive_mutex> lock(m_);
+    if (std::exchange(loseAnswer, false)) {
+        (void)send(http);
+        return {0, {}};
+    }
     requests_.push_back(http);
     if (down) {
         return {0, {}};
@@ -246,16 +253,15 @@ HttpResponse FakeApi::validate(const Request& r) {
         return answer(r, r.licenseId, "NOT_FOUND", nullptr, 0);
     }
     const FakeLicense& l = *it;
-    const auto& devices = seats_[l.id];
-    const auto seat = devices.find(r.device);
-    if (seat == devices.end()) {
-        return answer(r, l.id, "NOT_ACTIVATED", &l, 0);
-    }
+    // As the server: what is wrong with the licence comes before the computer's seat.
     if (l.code != "VALID") {
         return answer(r, l.id, l.code, &l, 0);
     }
     if (l.expiresAt != 0 && l.expiresAt <= clock_.nowUnixSeconds()) {
         return answer(r, l.id, "EXPIRED", &l, 0);
+    }
+    if (seats_[l.id].count(r.device) == 0) {
+        return answer(r, l.id, "NOT_ACTIVATED", &l, 0);
     }
     return answer(r, l.id, "VALID", &l, 0);
 }

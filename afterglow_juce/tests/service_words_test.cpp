@@ -5,6 +5,7 @@
 #include "screen_probe.hpp"
 
 #include <catch2/catch_test_macros.hpp>
+#include <tuple>
 
 using afterglow::LicenseState;
 using afterglow::Outcome;
@@ -72,6 +73,58 @@ TEST_CASE("words: a refused key and a server in trouble have sentences of their 
         CHECK(outcomeMessage(o) ==
               "The licence server can't answer right now. Try again in a few minutes.");
     }
+}
+
+// The server says the build is too old, or answers with what this build can't verify: updating is
+// what helps, and never the connection or the clock.
+TEST_CASE("words: too old a build and an unverified answer say to update", "[words]") {
+    for (const auto& [code, activation, details] :
+         {std::tuple{"CLIENT_UPGRADE_REQUIRED", "This version of the plugin is too old",
+                     "Your licence can't be checked: this version of the plugin is too old."},
+          {"ANSWER_NOT_TRUSTED", "The licence server's answer couldn't be verified",
+           "Your licence can't be checked: the licence server's answer couldn't be verified."}}) {
+        INFO(code);
+        for (const auto kind : {Outcome::Kind::Unreachable, Outcome::Kind::Failed}) {
+            Outcome o;
+            o.kind = kind;
+            o.code = code;
+            CHECK(outcomeMessage(o).startsWith(activation));
+            CHECK(outcomeMessage(o).containsIgnoreCase("install the latest version"));
+            CHECK_FALSE(outcomeMessage(o).containsIgnoreCase("connection"));
+        }
+        afterglow::juce_adapter::View v;
+        v.snapshot.state = LicenseState::GracePeriod;
+        v.serviceProblem = code;
+        CHECK(detailsLine(v, v.nowUnix).contains(details));
+    }
+}
+
+TEST_CASE("screens: a build too old for the server says so, with the licence it has",
+          "[screens][service]") {
+    Window w(true, 640);
+    w.api.inTheWay = afterglow::HttpResponse{
+        426, R"({"error":{"type":"invalid_request","code":"CLIENT_UPGRADE_REQUIRED"}})"};
+    w.check();
+    CHECK(w.state() == LicenseState::Licensed);
+    CHECK(waitFor([&] {
+        return shows(w.screens, "Your licence can't be checked: this version of the plugin is "
+                                "too old. Install the latest version.");
+    }));
+    w.pass(3 * 86'400);
+    w.check();
+    REQUIRE(waitFor([&] { return w.state() == LicenseState::GracePeriod; }));
+    CHECK(waitFor([&] {
+        return shows(w.screens, "This plugin can't check your licence: this version is too old");
+    }));
+    CHECK_FALSE(shows(w.screens, "Connect this computer"));
+    fitsAndSnapshot(w.screens, "too-old-grace");
+    w.pass(kGrace);
+    w.check();
+    REQUIRE(waitFor([&] { return w.state() == LicenseState::Expired; }));
+    CHECK(waitFor([&] {
+        return shows(w.screens, "This plugin couldn't check your licence: this version is too old");
+    }));
+    fitsAndSnapshot(w.screens, "too-old-expired");
 }
 
 TEST_CASE("screens: a revoked key on activation says to update, not that something went wrong",

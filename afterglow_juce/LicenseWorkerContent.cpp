@@ -1,9 +1,9 @@
-// LicenseController's content keys: taken from the licence on the worker, used from any thread
+// LicenseWorker's content keys: taken from the licence on the worker, used from any thread
 // but the audio one. Included by afterglow_juce.cpp.
 
-namespace afterglow::juce_adapter {
+namespace afterglow::juce_adapter::detail {
 
-void LicenseController::keepContentKeys(const Licensing& l) {
+void LicenseWorker::keepContentKeys(const Licensing& l) {
     const auto released = l.contentKeys();
     {
         const std::lock_guard<std::mutex> lock(contentMutex_);
@@ -20,18 +20,19 @@ void LicenseController::keepContentKeys(const Licensing& l) {
     contentReady_.notify_all();
 }
 
-OpenedContent LicenseController::openContent(const void* data, std::size_t size) const {
+OpenedContent LicenseWorker::openContent(const void* data, std::size_t size, bool wait) const {
     std::vector<ContentKey> keys;
     {
         std::unique_lock<std::mutex> lock(contentMutex_);
-        if (started_.load()) {
-            contentReady_.wait_for(lock, std::chrono::milliseconds(kContentWaitMs),
+        if (wait) {
+            contentReady_.wait_for(lock,
+                                   std::chrono::milliseconds(LicenseController::kContentWaitMs),
                                    [this] { return contentRead_; });
         }
         keys = contentKeys_;
     }
     auto out = afterglow::openContent(keys, data, size);
-    if (out.status == OpenedContent::Status::Locked || out.status == OpenedContent::Status::NoKey) {
+    if (out.status == OpenedContent::Result::Locked || out.status == OpenedContent::Result::NoKey) {
         const std::lock_guard<std::mutex> lock(contentMutex_);
         // Not when a key came while this was opening: that one is tried first.
         if (contentKeys_.size() == keys.size() &&
@@ -42,4 +43,4 @@ OpenedContent LicenseController::openContent(const void* data, std::size_t size)
     return out;
 }
 
-} // namespace afterglow::juce_adapter
+} // namespace afterglow::juce_adapter::detail

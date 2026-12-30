@@ -79,8 +79,46 @@ juce::String eyebrowWords(const Branding& branding, const ScreenText& t) {
                : t(Msg::EyebrowProductVersion, {{"product", product}, {"version", version}});
 }
 
+bool isTestBuild() {
+    try {
+        return keyMode(pluginConfig().api.publishableKey) == "test";
+    } catch (...) { // the plugin's own code: the controller reports a config that fails
+        return false;
+    }
+}
+
+TestModeMark::TestModeMark() : ScreenLabel(TextRole::Caption, true) {}
+
+juce::Font TestModeMark::font() const {
+    return skinOf(*this).uiFont(11.0F, 600);
+}
+
+int TestModeMark::bestWidth() const {
+    return juce::roundToInt(std::ceil(compat::textWidth(font(), getText()))) + 14;
+}
+
+void TestModeMark::paint(juce::Graphics& g) {
+    const Theme& t = themeOf(*this);
+    const auto box = getLocalBounds().toFloat();
+    const juce::Colour fill = t.bg.withAlpha(1.0F).overlaidWith(t.warn.bg);
+    juce::Colour ink = t.text.withAlpha(1.0F);
+    if (contrastRatio(ink, fill) < 4.5) { // a theme's colours can't hide it
+        const auto on = [&fill](juce::Colour c) { return contrastRatio(c, fill); };
+        ink = on(juce::Colours::black) > on(juce::Colours::white) ? juce::Colours::black
+                                                                  : juce::Colours::white;
+    }
+    constexpr float radius = 5.0F;
+    g.setColour(fill);
+    g.fillRoundedRectangle(box, radius);
+    g.setColour(t.warn.fg.withAlpha(0.6F));
+    g.drawRoundedRectangle(box.reduced(0.5F), radius, 1.0F);
+    g.setColour(ink);
+    g.setFont(font());
+    g.drawText(getText(), box, juce::Justification::centred, false);
+}
+
 juce::Rectangle<int> placeHeader(const ScreenFrame& f, int width, ScreenLabel& eyebrow,
-                                 ScreenLabel& headline) {
+                                 ScreenLabel& headline, TestModeMark* mark) {
     const int logo = f.logo;
     const int x = f.pad + logo + 14;
     const int w = width - f.pad - x;
@@ -90,7 +128,18 @@ juce::Rectangle<int> placeHeader(const ScreenFrame& f, int width, ScreenLabel& e
     const int headlineH = SkinLookAndFeel::lineHeight(TextRole::Headline);
     const int eyebrowH = logo - headlineH;
     eyebrow.setBounds(x, f.top, w, eyebrowH);
-    const int top = eyebrow.isVisible() ? f.top + eyebrowH : f.top + (logo - headlineH) / 2;
+    const bool marked = mark != nullptr && mark->isVisible();
+    if (marked) { // after the product line, which gives way, or in its place
+        constexpr int gap = 8;
+        const int markW = std::min(mark->bestWidth(), w);
+        const int words =
+            eyebrow.isVisible() ? std::min(eyebrow.naturalWidth(), w - markW - gap) : 0;
+        eyebrow.setBounds(x, f.top, std::max(0, words), eyebrowH);
+        mark->setBounds(words > 0 ? x + words + gap : x, f.top, markW,
+                        std::min(eyebrowH, TestModeMark::kHeight));
+    }
+    const int top =
+        eyebrow.isVisible() || marked ? f.top + eyebrowH : f.top + (logo - headlineH) / 2;
     headline.setBounds(x, top, w, headlineH);
     return {f.pad, f.top, logo, logo};
 }

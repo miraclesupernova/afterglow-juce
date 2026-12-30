@@ -1,10 +1,20 @@
 // The test runner: JUCE initialised once (the controller posts to its message thread), and
-// the pluginConfig() every module build needs, unused here (the tests pass their backends).
+// the pluginConfig() every module build needs: only its key, for the screens' "Test mode" mark
+// (the tests pass their backends).
+#include "build_key.hpp"
+
 #include <afterglow_juce/afterglow_juce.h>
 #include <catch2/catch_session.hpp>
 
 afterglow::juce_adapter::PluginConfig afterglow::juce_adapter::pluginConfig() {
-    return {};
+    PluginConfig config;
+    config.api.publishableKey = afterglow::test::buildKey();
+    return config;
+}
+
+std::string& afterglow::test::buildKey() {
+    static std::string key;
+    return key;
 }
 
 #if defined(__linux__)

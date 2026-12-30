@@ -57,7 +57,7 @@ OpenedContent openContent(const std::vector<ContentKey>& keys, const void* data,
     const auto* file = static_cast<const std::uint8_t*>(data);
     if (file == nullptr || size < kHeadSize + kNonceSize + kTagSize ||
         std::memcmp(file, kFileMagic.data(), kFileMagic.size()) != 0) {
-        out.status = OpenedContent::Status::Damaged;
+        out.status = OpenedContent::Result::Damaged;
         return out;
     }
     if (keys.empty()) {
@@ -68,7 +68,7 @@ OpenedContent openContent(const std::vector<ContentKey>& keys, const void* data,
         return std::memcmp(id.data(), file + kFileMagic.size(), id.size()) == 0;
     });
     if (key == keys.end()) {
-        out.status = OpenedContent::Status::NoKey;
+        out.status = OpenedContent::Result::NoKey;
         return out;
     }
     out.bytes.resize(size - kHeadSize - kNonceSize - kTagSize);
@@ -76,10 +76,10 @@ OpenedContent openContent(const std::vector<ContentKey>& keys, const void* data,
     const std::string_view head(reinterpret_cast<const char*>(file), kHeadSize);
     if (unlock(key->data(), head, file + kHeadSize, size - kHeadSize,
                out.bytes.empty() ? &none : out.bytes.data())) {
-        out.status = OpenedContent::Status::Opened;
+        out.status = OpenedContent::Result::Opened;
     } else {
         out.bytes.clear();
-        out.status = OpenedContent::Status::Damaged;
+        out.status = OpenedContent::Result::Damaged;
     }
     return out;
 }

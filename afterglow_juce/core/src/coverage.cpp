@@ -95,7 +95,7 @@ std::string wholeVersion(std::string_view version) {
     return std::string(padded(version, buffer));
 }
 
-bool hasEntitlement(const Claims& claims, std::string_view code) noexcept {
+bool detail::listsEntitlement(const Claims& claims, std::string_view code) noexcept {
     if (!claims.valid || code.empty()) {
         return false;
     }
@@ -141,7 +141,7 @@ bool hasEntitlement(const Claims& claims, std::string_view code,
         return false;
     }
     const auto end = ownEnd(claims.entUntil, code);
-    return end ? nowUnixSeconds < *end : hasEntitlement(claims, code);
+    return end ? nowUnixSeconds < *end : detail::listsEntitlement(claims, code);
 }
 
 std::int64_t settleEntitlements(Claims& claims, std::int64_t nowUnixSeconds) {

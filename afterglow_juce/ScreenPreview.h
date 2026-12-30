@@ -1,7 +1,8 @@
 /// @file ScreenPreview.h
 /// Every state of the licence screens drawn to PNG files, in the plugin's branding and words,
 /// for a designer to review the whole set at once, or for the plugin's own tests. Nothing is
-/// asked of a server or read from the licence folder: each state is made up for the picture.
+/// asked of a server or read from the licence folder: each state is made up for the picture. A
+/// build with a test publishable key has its "Test mode" mark in every one, as its window does.
 ///
 ///     juce::ScopedJuceInitialiser_GUI gui; // in a console tool; a plugin or app has it
 ///     afterglow::juce_adapter::previewScreens(myBranding(), juce::File("/tmp/licence-screens"));

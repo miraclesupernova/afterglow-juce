@@ -6,6 +6,9 @@
 #include <csignal>
 #include <mutex>
 #include <thread>
+#if JUCE_MAC
+#include <sys/socket.h>
+#endif
 
 using afterglow::HttpRequest;
 using afterglow::juce_adapter::JuceTransport;
@@ -41,9 +44,21 @@ class Server final : public juce::Thread {
 
   private:
     void run() override {
+        // This server writes on after a client hung up. SIGPIPE is kept from it alone: the client
+        // must do without, as in a host that leaves the signal to end the process.
+#if JUCE_LINUX || JUCE_BSD
+        sigset_t pipe;
+        sigemptyset(&pipe);
+        sigaddset(&pipe, SIGPIPE);
+        pthread_sigmask(SIG_BLOCK, &pipe, nullptr);
+#endif
         while (!threadShouldExit()) {
             std::unique_ptr<juce::StreamingSocket> c(socket_.waitForNextConnection());
             if (c != nullptr) {
+#if JUCE_MAC // where the signal goes to the process, not to the thread that wrote
+                const int on = 1;
+                ::setsockopt(c->getRawSocketHandle(), SOL_SOCKET, SO_NOSIGPIPE, &on, sizeof on);
+#endif
                 serve(*c);
             }
         }
@@ -92,6 +107,9 @@ class Server final : public juce::Thread {
             status = "302 Found";
             extra = "Location: " + base() + "/ok\r\n";
             out = "";
+        } else if (path == "/busy") {
+            status = "503 Service Unavailable";
+            extra = "retry-after: 120\r\n"; // a header's name in any case
         } else if (path == "/big") {
             out = juce::String::repeatedString("x", JuceTransport::kMaxBodyBytes + 1);
         } else if (path == "/cut") {
@@ -235,6 +253,19 @@ TEST_CASE("transport: the request as sent, and its answer", "[transport]") {
     CHECK(s.lastBody() == R"({"product_id":"prd_1"})");
 }
 
+TEST_CASE("transport: an answer's Retry-After comes with it", "[transport]") {
+    Server s;
+    JuceTransport t(s.base());
+    HttpRequest r;
+    r.method = "POST";
+    r.body = "{}";
+    for (const char* path : {"/busy", "/ok", "/busy"}) { // and not with the next answer
+        r.path = path;
+        INFO(path);
+        CHECK(t.send(r).retryAfter == (r.path == "/busy" ? "120" : ""));
+    }
+}
+
 TEST_CASE("transport: an error status comes back with its body", "[transport]") {
     Server s;
     JuceTransport t(s.base());
@@ -315,9 +346,6 @@ TEST_CASE("transport: destroying it waits for the system, and returns", "[transp
 }
 
 TEST_CASE("transport: a trickled answer is cut at the deadline", "[transport]") {
-#ifdef SIGPIPE
-    std::signal(SIGPIPE, SIG_IGN); // the server writes on after the client has hung up
-#endif
     Server s;
     JuceTransport t(s.base());
     t.setDeadlineMs(800);
@@ -356,9 +384,6 @@ TEST_CASE("transport: fetch reads a whole file, sending nothing of ours", "[tran
 }
 
 TEST_CASE("transport: fetch stops when the sink refuses, or the file is cut short", "[transport]") {
-#ifdef SIGPIPE
-    std::signal(SIGPIPE, SIG_IGN); // the server writes on after the client has hung up
-#endif
     Server s;
     JuceTransport t(s.base());
     int pieces = 0;
@@ -399,9 +424,6 @@ TEST_CASE("transport: fetch answers another status without reading its body, and
 }
 
 TEST_CASE("transport: a fetch that stalls is cut; cancel ends one in flight", "[transport]") {
-#ifdef SIGPIPE
-    std::signal(SIGPIPE, SIG_IGN);
-#endif
     Server s;
     JuceTransport t(s.base());
     const auto any = [](const std::uint8_t*, std::size_t) { return true; };
