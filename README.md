@@ -8,6 +8,13 @@ The [JUCE SDK guide](https://docs.afterglow.audio/docs/juce-sdk) covers setup, c
 licence screens, and [Licensing in the plugin](https://docs.afterglow.audio/docs/juce-sdk-licensing)
 covers how the SDK behaves.
 
+| Activating a computer | On a floating seat |
+|---|---|
+| ![The licence window before activation: enter a serial, sign in, start the free trial, or work offline](docs/licence-activate.png) | ![The licence window on a floating seat: give it back, borrow it for 7 days, or remove it from this computer](docs/licence-floating.png) |
+
+The licence window that comes with the SDK, in two of the
+[demo plugins](https://github.com/miraclesupernova/afterglow-demos), each with its own colours.
+
 ## Add it to your plugin
 
 The SDK is one JUCE module, the `afterglow_juce` folder, which compiles everything it needs. Add it
